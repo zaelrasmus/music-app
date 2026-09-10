@@ -2,6 +2,7 @@
     import ScrubBar from "$components/scrub-bar.svelte";
     import CoverArt from "$components/cover-art.svelte";
     import SourceBadge from "$components/source-badge.svelte";
+    import ArtistLink from "$components/artist-link.svelte";
     import { coverSeed } from "$lib/cover";
     import { player } from "$lib/player.svelte";
     import { queueStore } from "$lib/queue.svelte";
@@ -212,9 +213,18 @@
                     {:else if loading}
                         <span>Loading…</span>
                     {:else}
-                        <span class="selectable truncate">
-                            {nowPlaying.artist ?? "Unknown artist"}
-                        </span>
+                        <!-- `player.trackId`, not `nowPlaying.id`: this can
+                             be a queue entry, which carries `trackId`, or a
+                             library row, which carries `id`. The player knows
+                             it unambiguously, and it is what is playing. -->
+                        {#if player.trackId !== null}
+                            <ArtistLink
+                                trackId={player.trackId}
+                                artist={nowPlaying.artist}
+                                source={nowPlaying.source}
+                                class="selectable"
+                            />
+                        {/if}
                         <SourceBadge
                             source={nowPlaying.source}
                             state={nowPlaying.state}

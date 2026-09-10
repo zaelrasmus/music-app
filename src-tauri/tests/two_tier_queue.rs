@@ -31,6 +31,13 @@ struct Captured {
     states: Mutex<Vec<PlayerStatus>>,
     errors: Mutex<Vec<String>>,
     queues: Mutex<Vec<QueueState>>,
+    /// How many times the queue ran out on its own.
+    ///
+    /// Counted rather than flagged: "it ended" and "it ended twice" are
+    /// different bugs, and a natural end that fires on every stop would show
+    /// up here as a number climbing rather than as a boolean that was already
+    /// true.
+    ended: Mutex<usize>,
 }
 
 #[derive(Clone, Default)]
@@ -54,6 +61,10 @@ impl PlayerEvents for Recorder {
     fn queue(&self, queue: QueueState) {
         self.0.queues.lock().unwrap().push(queue);
     }
+
+    fn ended(&self) {
+        *self.0.ended.lock().unwrap() += 1;
+    }
 }
 
 impl Recorder {
@@ -72,6 +83,10 @@ impl Recorder {
 
     fn progress(&self) -> Vec<f64> {
         self.0.progress.lock().unwrap().clone()
+    }
+
+    fn ended(&self) -> usize {
+        *self.0.ended.lock().unwrap()
     }
 
     fn no_audio_device(&self) -> bool {
@@ -516,6 +531,103 @@ async fn a_late_loudness_reading_is_not_applied_to_the_wrong_track() {
         "the second track is playing at {:?} dB, which can only have come from \
          the first track's reading",
         current.track_gain_db,
+    );
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// The signal autoplay is built on: the queue ran out *by itself*.
+///
+/// Autoplay must start a station when a playlist finishes, and must not start
+/// one because somebody pressed stop. "Playback stopped" cannot tell those
+/// apart -- both leave the player halted with nothing loaded -- so the
+/// coordinator says which, and this is what proves it says it in the right
+/// place and only there.
+///
+/// Deliberately end-to-end: the whole point is that the event fires from the
+/// real advance path, and a unit test of `on_finished` cannot see whether the
+/// coordinator wired it up.
+#[tokio::test]
+async fn the_queue_says_when_it_ran_out_on_its_own() {
+    let base = std::env::temp_dir().join("music-app-two-tier-ended");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+
+    let (db, ids) = fixture(&base, 300).await;
+    let (a, b) = (ids[0], ids[1]);
+
+    let recorder = Recorder::default();
+    let handle = player::spawn(recorder.clone(), db.pool.clone(), ffmpeg(), None, None, Default::default());
+
+    handle
+        .send(PlayerCommand::PlayQueue {
+            track_ids: vec![a, b],
+            start_index: 0,
+            context_name: Some("Test context".into()),
+        })
+        .unwrap();
+
+    // Nothing yet: the queue still has somewhere to go.
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    if recorder.no_audio_device() {
+        eprintln!("SKIP: no audio device on this machine");
+        return;
+    }
+    assert_eq!(recorder.ended(), 0, "announced an end while B was still to play");
+
+    // Both 300ms tracks, plus the poll interval that notices each end.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    assert_eq!(recorder.played(), vec![a, b]);
+    assert_eq!(
+        recorder.ended(),
+        1,
+        "a queue that ran out should say so exactly once"
+    );
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Pressing stop is not the queue running out.
+///
+/// The distinction the whole event exists for. If this ever fires, autoplay
+/// would restart the music every time somebody deliberately stopped it --
+/// which is the most annoying possible way for this feature to be wrong.
+#[tokio::test]
+async fn stopping_deliberately_is_not_the_queue_running_out() {
+    let base = std::env::temp_dir().join("music-app-two-tier-stopped");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+
+    let (db, ids) = fixture(&base, 3000).await;
+    let (a, b) = (ids[0], ids[1]);
+
+    let recorder = Recorder::default();
+    let handle = player::spawn(recorder.clone(), db.pool.clone(), ffmpeg(), None, None, Default::default());
+
+    handle
+        .send(PlayerCommand::PlayQueue {
+            track_ids: vec![a, b],
+            start_index: 0,
+            context_name: Some("Test context".into()),
+        })
+        .unwrap();
+
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    if recorder.no_audio_device() {
+        eprintln!("SKIP: no audio device on this machine");
+        return;
+    }
+
+    handle.send(PlayerCommand::Stop).unwrap();
+    tokio::time::sleep(Duration::from_millis(600)).await;
+
+    assert_eq!(
+        recorder.ended(),
+        0,
+        "stopping was reported as the queue running out"
     );
 
     db.pool.close().await;

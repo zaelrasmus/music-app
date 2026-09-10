@@ -3,6 +3,8 @@ mod collections;
 mod covers;
 pub mod db;
 pub mod device_watch;
+pub mod download_dir;
+pub mod radio;
 mod placeholder_art;
 mod download;
 mod downloads;
@@ -80,6 +82,11 @@ pub fn run() {
             app.manage(db);
             app.manage(scanner::ScanLock::new());
             app.manage(download::DownloadLock::new());
+            // Empty until the frontend restores the setting and tells us. Until
+            // then `resolve` answers with the default, which is what a fresh
+            // install wants anyway.
+            app.manage(download_dir::DownloadDir::default());
+            app.manage(download_dir::CacheDir::default());
 
             // The download queue and the one worker that drains it. Managed
             // before the worker starts, because the worker reads the queue
@@ -302,6 +309,12 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             library::add_library_folder,
+            download_dir::download_folder,
+            download_dir::set_download_folder,
+            download_dir::move_downloads,
+            download_dir::cache_folder,
+            download_dir::set_cache_folder,
+            radio::station_for,
             library::list_library_folders,
             library::remove_library_folder,
             tracks::list_tracks,
@@ -309,6 +322,7 @@ pub fn run() {
             tracks::track_details,
             tracks::rescan_library,
             tracks::update_track_metadata,
+            tracks::artist_link,
             tracks::track_file_tags,
             infer::untagged_folders,
             infer::folder_proposals,
@@ -399,6 +413,7 @@ pub fn run() {
             youtube::search_yt_music,
             youtube::save_remote_track,
             youtube::save_remote_tracks,
+            youtube::track_artists,
             collections::search_collections,
             collections::expand_collection,
             collections::max_expanded_tracks,

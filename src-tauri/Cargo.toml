@@ -149,7 +149,15 @@ souvlaki = { version = "0.8", default-features = false }
 # builds nothing new. Two features only: the audio endpoint API and enough COM
 # to create the enumerator. `windows::core::implement`, which builds the
 # callback's vtable, needs no feature.
-windows = { version = "0.61", features = ["Win32_Media_Audio", "Win32_System_Com"] }
+windows = { version = "0.61", features = [
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    # GetDiskFreeSpaceExW, for "how much room is left on that drive" in the
+    # download-folder setting. The whole point of choosing a folder is that the
+    # current one is full, so the number has to be visible before the download
+    # that would fail.
+    "Win32_Storage_FileSystem",
+] }
 # Named directly because `#[implement]` expands to `windows_core::` paths, which
 # only resolve if the crate is a dependency by that name. Same version the
 # `windows` facade re-exports, so it is the same crate either way.

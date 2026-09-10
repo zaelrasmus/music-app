@@ -82,6 +82,22 @@
         );
     }
 
+    /**
+     * Whether the byline covers more than one person.
+     *
+     * Either the credits are already in hand — YouTube Music names and links
+     * each artist — or the row is a co-owned upload whose byline reads "and 2
+     * more" and whose credits cost an extraction to fetch.
+     */
+    function several(result: SearchResult) {
+        return result.artists.length > 1 || result.collaboration;
+    }
+
+    /** Whether clicking the byline leads anywhere. */
+    function followable(result: SearchResult) {
+        return result.channelUrl !== null || several(result);
+    }
+
     /** The collection being looked inside, if any. */
     const opened = $derived(providerSearch.opened);
 
@@ -535,22 +551,28 @@
                             {result.title}
                         </span>
                         <span class="text-muted-foreground truncate text-xs">
-                            {#if result.channelUrl}
+                            {#if followable(result)}
                                 <!--
                                   The uploader's name is the way to their other
                                   uploads, and the only one that works on both
                                   services: SoundCloud cannot be searched for
                                   artists at all, but every result it returns
                                   still says whose it is.
+
+                                  A co-owned upload has no channel URL at all,
+                                  so this used to be dead text on exactly the
+                                  rows with the most artists to reach. It now
+                                  asks which one -- see `artist-picker`.
                                 -->
                                 <button
                                     type="button"
                                     class="hover:text-foreground underline-offset-2 transition-colors hover:underline"
-                                    title="See everything by {uploaderLabel(
-                                        result,
-                                    )}"
+                                    title={several(result)
+                                        ? "Several artists are credited — choose one"
+                                        : "See everything by " +
+                                          uploaderLabel(result)}
                                     onclick={() =>
-                                        providerSearch.openArtistOf(result)}
+                                        providerSearch.chooseArtistOf(result)}
                                 >
                                     {uploaderLabel(result)}
                                 </button>

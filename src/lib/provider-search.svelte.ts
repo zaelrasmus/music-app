@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "svelte-sonner";
+import { nav } from "$lib/nav.svelte";
 import { player } from "$lib/player.svelte";
 import { trackStore } from "$lib/tracks.svelte";
 import { libraryView } from "$lib/library-view.svelte";
@@ -72,6 +73,68 @@ export type SearchResult = {
    */
   channelUrl: string | null;
   isLive: boolean;
+  /**
+   * Everyone credited, when the search already knows who they are.
+   *
+   * YouTube Music names them individually and links each one, so this arrives
+   * filled and the picker needs no network. A plain YouTube search knows only
+   * the byline, so this is empty and `collaboration` is what says there is
+   * more behind it.
+   */
+  artists: Artist[];
+  /**
+   * Whether `channel` is a byline rather than a name.
+   *
+   * YouTube lets several channels co-own an upload and then reports the row as
+   * "benny blanco and 2 more", with no channel to open. Two things follow: the
+   * name shown is nobody's, and "go to the artist" has nowhere to go until the
+   * credits are fetched.
+   */
+  collaboration: boolean;
+};
+
+/** One of the people a track is credited to. */
+export type Artist = {
+  name: string;
+  /**
+   * Their own page, when the provider names one for *them*.
+   *
+   * Null for a guest on a plain YouTube result: yt-dlp reports every credited
+   * name but only the owning channel's URL. Searching for the name is the
+   * honest fallback — inventing a URL would open the wrong artist.
+   */
+  url: string | null;
+};
+
+/**
+ * The artists of one track, offered as a choice.
+ *
+ * A collaboration has no single answer to "whose is this", so the app stops
+ * guessing and asks. `loading` is the seconds a plain YouTube result spends
+ * fetching the credits it never had.
+ */
+export type ArtistChoice = {
+  /** What the row said, so the dialog names the track it was opened from. */
+  title: string;
+  artists: Artist[];
+  loading: boolean;
+  error: string | null;
+};
+
+/** Where a track's artist can be reached, and by which route. */
+export type ArtistLink = {
+  /** Null for a local file, which has no artist page anywhere. */
+  provider: Provider | null;
+  name: string | null;
+  url: string | null;
+  trackUrl: string | null;
+  /**
+   * Everyone credited, when the row was saved knowing more than one.
+   *
+   * Empty means `name` and `url` are the whole answer. When it holds several,
+   * the click is a question — `url` alone is only the first of them.
+   */
+  artists: Artist[];
 };
 
 /**
@@ -477,6 +540,19 @@ class ProviderSearchStore {
 
   /** The playlist or artist being looked inside, if any. */
   opened = $state<OpenedCollection | null>(null);
+  /** The track whose artists are being chosen between, if any. */
+  artistChoice = $state<ArtistChoice | null>(null);
+  /**
+   * Which credit lookup is the current one.
+   *
+   * A number rather than the choice object it belongs to. `$state` hands back
+   * a *proxy* of whatever is assigned to it, so `this.artistChoice !== choice`
+   * compares a proxy against the raw object and is true on every path,
+   * including the successful one -- which left the dialog saying "Asking
+   * YouTube who is on this track…" forever. Proven rather than guessed: a
+   * compiled rune module returns `store.value === original` as `false`.
+   */
+  #artistRequest = 0;
   expanding = $state(false);
   importing = $state(false);
 
@@ -556,6 +632,227 @@ class ProviderSearchStore {
     } finally {
       this.expanding = false;
     }
+  }
+
+  /**
+   * Follows a track's byline, asking first when it covers more than one person.
+   *
+   * Three cases, and the row itself says which:
+   *
+   * - The credits are already in hand (YouTube Music names and links each
+   *   artist) — the choice opens instantly.
+   * - The row is a collaboration, so the credits exist but were never sent: a
+   *   plain YouTube search reports "benny blanco and 2 more" and no channel at
+   *   all. They cost a full extraction, ~4s, which is why it is paid here on a
+   *   click rather than for all twenty-five rows of every search.
+   * - Anything else is one artist, and a dialog offering the only option would
+   *   be a click for nothing.
+   */
+  async chooseArtistOf(result: SearchResult) {
+    if (result.artists.length > 1) {
+      this.artistChoice = {
+        title: result.title,
+        artists: result.artists,
+        loading: false,
+        error: null,
+      };
+      return;
+    }
+
+    if (!result.collaboration) {
+      await this.openArtistOf(result);
+      return;
+    }
+
+    await this.#askWhoIsOn(result.remoteUrl, result.title, this.provider);
+  }
+
+  /**
+   * Asks the provider who is on a track, and shows the answer.
+   *
+   * The dialog is opened *before* the question is asked, because the answer
+   * takes a full extraction — measured at 4.2s for an ordinary video and up to
+   * 6.5s for a collaboration — and a click with nothing on screen for six
+   * seconds reads as a click that did not register.
+   *
+   * One artist means there was never a choice to make, so it opens their page
+   * instead of showing a list of one. That is the ordinary outcome for a track
+   * saved before the channel URL was stored, and the lookup has just taught the
+   * row its page, so it is the last time that track pays for this.
+   */
+  async #askWhoIsOn(trackUrl: string, title: string, provider: Provider) {
+    const request = ++this.#artistRequest;
+
+    this.artistChoice = { title, artists: [], loading: true, error: null };
+
+    try {
+      const artists = await invoke<Artist[]>("track_artists", { url: trackUrl });
+
+      // Still the one being asked about? Opening another row's credits while
+      // this was in flight would otherwise fill this dialog with the other's
+      // people. Compared by request number rather than by object identity:
+      // `$state` stores a proxy, so `this.artistChoice !== choice` is true
+      // even for the object that was just assigned — which is what made this
+      // dialog load forever.
+      if (request !== this.#artistRequest) return;
+
+      // One artist was never a choice, so there is nothing to ask.
+      if (artists.length === 1) {
+        await this.goToArtist(artists[0], provider);
+        return;
+      }
+      this.artistChoice = { title, artists, loading: false, error: null };
+    } catch (e) {
+      if (request !== this.#artistRequest) return;
+      this.artistChoice = { title, artists: [], loading: false, error: String(e) };
+    }
+  }
+
+  closeArtistChoice() {
+    // Bumped so a lookup still in flight cannot reopen a dialog the user has
+    // just dismissed.
+    this.#artistRequest++;
+    this.artistChoice = null;
+  }
+
+  /**
+   * Follows the artist of a track in the library, the player bar or a queue.
+   *
+   * A library row is not a search result: it has no channel URL attached to
+   * it, only whatever the database recorded. So the route is decided by what
+   * the row actually knows, worst case last:
+   *
+   * - a stored channel page — opened directly, and instant
+   * - a YouTube track with no stored page — asked, which is exact and teaches
+   *   the row its page for next time
+   * - anything else with a name — searched for, which is a lead rather than an
+   *   answer but costs nothing
+   * - a local file — nothing to open, and saying so beats a dead click
+   */
+  async openArtistOfTrack(trackId: number) {
+    let link: ArtistLink;
+    try {
+      link = await invoke<ArtistLink>("artist_link", { trackId });
+    } catch (e) {
+      toast.error(String(e));
+      return;
+    }
+
+    // A local file has no page of its own anywhere. Its artist may still be
+    // out there though, so the name is worth searching for rather than
+    // refusing — "there is no page" is true of the file, not of the artist.
+    if (!link.provider) {
+      if (link.name) {
+        await this.searchArtists(link.name);
+        return;
+      }
+      toast("Nothing on this track says who made it.");
+      return;
+    }
+
+    nav.go("search");
+
+    // Asked before anything is opened, and before `url` is consulted. A row
+    // stores one channel page, and for a song by three people that page is
+    // whichever of them the provider listed first — so going there is not a
+    // shortcut, it is quietly answering a question that has three answers.
+    if (link.artists.length > 1) {
+      this.artistChoice = {
+        title: link.name ?? "this track",
+        artists: link.artists,
+        loading: false,
+        error: null,
+      };
+      return;
+    }
+
+    if (link.url) {
+      await this.openCollection({
+        provider: link.provider,
+        kind: "artist",
+        url: link.url,
+        title: link.name ?? "Artist",
+        uploader: null,
+        itemCount: null,
+        followerCount: null,
+        thumbnailUrl: null,
+      });
+      return;
+    }
+
+    // Only YouTube can be asked. SoundCloud reports its uploader on every
+    // result it returns, so a row missing one is simply older than the column
+    // — and its name is a reliable thing to search for, because SoundCloud
+    // has no co-owned uploads to turn a name into a byline.
+    if (link.provider === "youtube" && link.trackUrl) {
+      await this.#askWhoIsOn(link.trackUrl, link.name ?? "this track", "youtube");
+      return;
+    }
+
+    if (link.name) {
+      await this.searchArtists(link.name, link.provider);
+      return;
+    }
+
+    toast("Nothing was recorded about who made this track.");
+  }
+
+  /**
+   * Opens one chosen artist.
+   *
+   * A guest on a plain YouTube result has no page reported for them, so this
+   * searches for the name instead of guessing at a URL. That is also the more
+   * honest answer: several channels can carry the same artist's name, and
+   * which one is theirs is a judgement the user can make and this cannot.
+   */
+  async goToArtist(artist: Artist, provider: Provider = this.provider) {
+    this.artistChoice = null;
+
+    if (artist.url) {
+      nav.go("search");
+      await this.openCollection({
+        provider,
+        kind: "artist",
+        url: artist.url,
+        title: artist.name,
+        uploader: null,
+        itemCount: null,
+        followerCount: null,
+        // Unknown from a credit line — the artist page fills them in from the
+        // page itself the moment it opens.
+        thumbnailUrl: null,
+      });
+      return;
+    }
+
+    await this.searchArtists(artist.name, provider);
+  }
+
+  /** Runs an artist search for a name, whatever tab the user was on. */
+  async searchArtists(name: string, provider: Provider = this.provider) {
+    clearTimeout(this.#debounce);
+    nav.go("search");
+    this.opened = null;
+
+    // The tab has to reach the right service, or the search runs against the
+    // wrong one: following a SoundCloud track's artist from the library while
+    // the Search view happens to be on YouTube would look up the name there.
+    if (this.provider !== provider) this.source = provider;
+
+    // The YT Music tab searches tracks and nothing else, so leaving it
+    // selected would put the tab bar on a tab it does not have and run a
+    // search it cannot answer. Falling back to the service the tab reaches --
+    // ytmusic is YouTube -- keeps the UI and the request in step.
+    if (!this.kinds.includes("artist")) this.source = this.provider;
+
+    this.kind = "artist";
+    this.query = name;
+    this.results = [];
+    this.collections = [];
+    this.searched = false;
+    this.error = null;
+
+    await this.search(name);
   }
 
   /** Opens the artist behind a track, without needing artist search. */

@@ -10,6 +10,7 @@
 	import LyricsView from "$components/lyrics-view.svelte";
 	import PromptDialog from "$components/prompt-dialog.svelte";
 	import MetadataDialog from "$components/metadata-dialog.svelte";
+	import ArtistPicker from "$components/artist-picker.svelte";
 	import { chrome } from "$lib/chrome.svelte";
 	import { sidebar } from "$lib/sidebar.svelte";
 	import { queueStore } from "$lib/queue.svelte";
@@ -122,6 +123,7 @@
 <Toaster position="bottom-center" />
 <PromptDialog />
 <MetadataDialog />
+<ArtistPicker />
 
 <!--
   The shell.

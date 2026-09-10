@@ -5,6 +5,7 @@
     import { selection } from "$lib/selection.svelte";
     import TrackMenu from "$components/track-menu.svelte";
     import SourceBadge from "$components/source-badge.svelte";
+    import ArtistLink from "$components/artist-link.svelte";
     import TagChip from "$components/tag-chip.svelte";
     import CoverArt from "$components/cover-art.svelte";
     import PlayingBars from "$components/playing-bars.svelte";
@@ -395,9 +396,11 @@
                     <span
                         class="text-muted-foreground flex items-center gap-1.5 text-[11px] leading-tight"
                     >
-                        <span class="truncate">
-                            {track.artist ?? "Unknown artist"}
-                        </span>
+                        <ArtistLink
+                            trackId={track.id}
+                            artist={track.artist}
+                            source={track.source}
+                        />
                         <SourceBadge
                             source={track.source}
                             state={track.state}

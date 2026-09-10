@@ -66,12 +66,12 @@ impl LibraryPath {
 /// one folder and must collapse to one key. Linux and macOS-with-a-case-
 /// sensitive-volume treat them as two, so the path is left alone there.
 #[cfg(windows)]
-fn comparison_key(path: &str) -> String {
+pub(crate) fn comparison_key(path: &str) -> String {
     path.to_lowercase()
 }
 
 #[cfg(not(windows))]
-fn comparison_key(path: &str) -> String {
+pub(crate) fn comparison_key(path: &str) -> String {
     path.to_string()
 }
 
@@ -79,7 +79,7 @@ fn comparison_key(path: &str) -> String {
 ///
 /// The separator check is what stops `D:\Music` from swallowing
 /// `D:\Musicology`, which a plain `starts_with` would wrongly match.
-fn is_inside(child: &str, parent: &str) -> bool {
+pub(crate) fn is_inside(child: &str, parent: &str) -> bool {
     let Some(rest) = child.strip_prefix(parent) else {
         return false;
     };
@@ -99,6 +99,10 @@ pub async fn add_library_folder(
     app: tauri::AppHandle,
     path: String,
     db: State<'_, Db>,
+    // Where downloads are kept is now a choice, and this guard is only as good
+    // as its knowing the current answer -- the default folder stops being the
+    // one to check the moment somebody picks another drive.
+    chosen: State<'_, crate::download_dir::DownloadDir>,
 ) -> Result<LibraryFolder, String> {
     let candidate = tauri::async_runtime::spawn_blocking(move || LibraryPath::parse(&path))
         .await
@@ -107,7 +111,7 @@ pub async fn add_library_folder(
     // Downloaded YouTube audio lives in the app's own folder. Scanning it would
     // have the scanner try to claim those files as separate local tracks, so
     // adding it -- or anything containing it -- is refused up front.
-    if let Ok(downloads) = crate::download::downloads_dir(&app) {
+    if let Ok(downloads) = crate::download_dir::resolve(&app, &chosen) {
         if let Some(downloads_key) = downloads.to_str().map(comparison_key) {
             if candidate.key == downloads_key || is_inside(&downloads_key, &candidate.key) {
                 return Err(

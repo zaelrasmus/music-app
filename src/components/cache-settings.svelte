@@ -2,6 +2,8 @@
     import { Button } from "$components/ui/button";
     import SettingsSection from "$components/settings-section.svelte";
     import { cacheStore, formatBytes, LIMIT_CHOICES } from "$lib/cache.svelte";
+    import { cacheFolder } from "$lib/download-folder.svelte";
+    import { onMount } from "svelte";
     import HardDriveIcon from "@lucide/svelte/icons/hard-drive";
 
     const used = $derived(formatBytes(cacheStore.usedBytes));
@@ -15,6 +17,11 @@
     );
 
     const tracksCached = $derived(cacheStore.cachedIds.size);
+
+    onMount(() => void cacheFolder.refresh());
+
+    const folder = $derived(cacheFolder.folder);
+    const moved = $derived(cacheFolder.lastMove);
 </script>
 
 <SettingsSection
@@ -71,6 +78,64 @@
                     </button>
                 {/each}
             </div>
+        </div>
+
+        <!--
+          Where it lives, in the panel that already answers "how much of my disk
+          is this". Its own section would separate two halves of one question.
+        -->
+        <div class="flex flex-col gap-2 border-t pt-3">
+            <div class="flex items-center justify-between gap-3">
+                <span class="text-muted-foreground text-xs">Kept in</span>
+                <div class="flex shrink-0 items-center gap-1">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={cacheFolder.busy}
+                        onclick={() => cacheFolder.choose()}
+                    >
+                        {cacheFolder.busy ? "Moving…" : "Change…"}
+                    </Button>
+                    {#if folder && !folder.isDefault}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={cacheFolder.busy}
+                            onclick={() => cacheFolder.useDefault()}
+                        >
+                            Default
+                        </Button>
+                    {/if}
+                </div>
+            </div>
+
+            {#if folder}
+                <p
+                    class="bg-muted/60 text-muted-foreground truncate rounded-lg px-2.5 py-2 font-mono text-xs"
+                    title={folder.path}
+                >
+                    {folder.path}
+                </p>
+                <div class="text-muted-foreground flex flex-wrap items-baseline gap-x-4 text-xs">
+                    {#if folder.freeBytes !== null}
+                        <span class="tabular-nums" class:text-destructive={cacheFolder.low}>
+                            {formatBytes(folder.freeBytes)} free on this drive
+                        </span>
+                    {/if}
+                    <!-- Said plainly, because it is the one surprising part:
+                         changing this moves the files, and it has to. -->
+                    <span>Changing this moves what is already cached</span>
+                </div>
+            {/if}
+
+            {#if moved && (moved.moved > 0 || moved.dropped > 0)}
+                <p class="text-muted-foreground text-xs tabular-nums">
+                    Moved {moved.moved}
+                    {#if moved.dropped > 0}
+                        · {moved.dropped} could not be moved and will download again
+                    {/if}
+                </p>
+            {/if}
         </div>
 
         <label

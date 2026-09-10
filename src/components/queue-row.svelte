@@ -3,6 +3,7 @@
     import CoverArt from "$components/cover-art.svelte";
     import PlayingBars from "$components/playing-bars.svelte";
     import SourceBadge from "$components/source-badge.svelte";
+    import ArtistLink from "$components/artist-link.svelte";
     import { coverSeed } from "$lib/cover";
     import { cacheStore } from "$lib/cache.svelte";
     import { player } from "$lib/player.svelte";
@@ -120,7 +121,11 @@
         <span
             class="text-muted-foreground flex items-center gap-1.5 text-[11px] leading-tight"
         >
-            <span class="truncate">{entry.artist ?? "Unknown artist"}</span>
+            <ArtistLink
+                trackId={entry.trackId}
+                artist={entry.artist}
+                source={entry.source}
+            />
             <SourceBadge
                 source={entry.source}
                 state={entry.state}

@@ -7,6 +7,8 @@
     import EqualizerSettings from "$components/equalizer-settings.svelte";
     import OutputSettings from "$components/output-settings.svelte";
     import GaplessSettings from "$components/gapless-settings.svelte";
+    import RadioSettings from "$components/radio-settings.svelte";
+    import DownloadFolderSettings from "$components/download-folder-settings.svelte";
     import SilenceSettings from "$components/silence-settings.svelte";
     import ExtrasSettings from "$components/extras-settings.svelte";
     import ExtractorSettings from "$components/extractor-settings.svelte";
@@ -284,10 +286,16 @@
         <LoudnessSettings />
         <EqualizerSettings />
         <GaplessSettings />
+
+        <RadioSettings />
         <SilenceSettings />
         <ExtrasSettings />
 
         <CacheSettings />
+
+        <!-- Beside the streaming cache, because both are "where audio lands on
+             this disk and how much of it there is". -->
+        <DownloadFolderSettings />
 
         <ExtractorSettings />
 

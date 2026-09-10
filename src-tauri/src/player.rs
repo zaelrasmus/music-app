@@ -23,6 +23,13 @@ pub const PLAYER_STATE_EVENT: &str = "player-state";
 pub const PLAYER_ERROR_EVENT: &str = "player-error";
 pub const PLAYER_PROGRESS_EVENT: &str = "player-progress";
 pub const PLAYER_QUEUE_EVENT: &str = "player-queue";
+/// The queue ran out on its own.
+///
+/// Not the same as "playback stopped", which also covers pressing stop,
+/// hitting an error, and being handed a queue that was empty to begin with.
+/// This fires only where a track ended and there was nothing after it, which
+/// is the one moment "and now play something similar" can mean anything.
+pub const PLAYER_ENDED_EVENT: &str = "player-ended";
 
 /// Below this, Previous goes to the previous track; above it, Previous
 /// restarts the current one. Matches what every other player does.
@@ -428,6 +435,8 @@ pub trait PlayerEvents: Send + Sync + Clone + 'static {
     fn progress(&self, progress: PlayerProgress);
     fn error(&self, message: String);
     fn queue(&self, queue: QueueState);
+    /// The last track finished and nothing followed it.
+    fn ended(&self);
     /// A background cache fill started or finished.
     ///
     /// Routed through this trait rather than an `AppHandle` because the
@@ -451,6 +460,10 @@ impl<R: Runtime> PlayerEvents for AppHandle<R> {
 
     fn queue(&self, queue: QueueState) {
         let _ = self.emit(PLAYER_QUEUE_EVENT, queue);
+    }
+
+    fn ended(&self) {
+        let _ = self.emit(PLAYER_ENDED_EVENT, ());
     }
 
     fn caching(&self, track_id: i64, title: Option<String>) {
@@ -1221,7 +1234,10 @@ impl<E: PlayerEvents> Coordinator<E> {
                     .or_else(|| self.queue.promote_loop_to_repeat())
                 {
                     Some(track_id) => self.start(Some(track_id)),
-                    None => self.halt(),
+                    None => {
+                        self.halt();
+                        self.events.ended();
+                    }
                 }
 
                 self.emit_state();
@@ -1779,7 +1795,10 @@ impl<E: PlayerEvents> Coordinator<E> {
             self.loaded = None;
             match advanced {
                 Some(track_id) => self.start(Some(track_id)),
-                None => self.halt(),
+                None => {
+                    self.halt();
+                    self.events.ended();
+                }
             }
             self.emit_state();
             self.emit_queue().await;

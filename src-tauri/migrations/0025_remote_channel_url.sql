@@ -1,0 +1,22 @@
+-- Where a remote track's artist lives, so a saved row can get back to them.
+--
+-- Every search result already carries the uploader's page -- it is what makes
+-- "go to the artist" work from a search row on both services -- and saving a
+-- track threw it away. The library therefore had a name and no way to use it:
+-- clicking an artist could only ever guess, by searching for the text.
+--
+-- Searching is still the fallback, and a good one for the 954 rows already
+-- saved without this. But it is a guess: several channels carry the same
+-- artist's name, and "Infinite" or "memento" as a search finds a great many
+-- things that are not the uploader. The stored URL is the answer rather than
+-- a lead, so it is worth the column.
+--
+-- NULL means one of three things, and the caller tells them apart by what else
+-- the row has:
+--
+--   * saved before this migration        -- search for the artist's name
+--   * a co-owned YouTube upload          -- the flat listing reports a byline
+--                                           and no channel at all, so the
+--                                           credits have to be fetched
+--   * a local file                       -- there is no artist page to open
+ALTER TABLE tracks ADD COLUMN remote_channel_url TEXT;

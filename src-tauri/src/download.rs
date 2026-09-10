@@ -54,24 +54,6 @@ impl Drop for DownloadGuard<'_> {
     }
 }
 
-/// Where downloaded audio lives.
-///
-/// Under the app's own data directory on purpose: it must never fall inside a
-/// folder the user would add to their library, or the scanner would try to
-/// claim these files as local tracks.
-pub fn downloads_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Could not locate the app data directory: {e}"))?
-        .join("downloads");
-
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Could not create the downloads folder: {e}"))?;
-
-    Ok(dir)
-}
-
 /// What a finished download writes back to the row.
 ///
 /// Downloading is the strongest "I want to keep this" there is, so it also
@@ -141,7 +123,10 @@ pub(crate) async fn fetch_track(
 
     let yt_dlp = sidecar::resolve(app, Tool::YtDlp)?.path;
     let ffmpeg = sidecar::resolve(app, Tool::Ffmpeg)?.path;
-    let dir = downloads_dir(app)?;
+    // Read per download rather than once at startup, because it is a setting:
+    // the answer can change between one download and the next. Taken from
+    // managed state the same way `DownloadLock` above is.
+    let dir = crate::download_dir::resolve(app, &app.state::<crate::download_dir::DownloadDir>())?;
 
     // Names are keyed by provider *and* id: SoundCloud ids are plain integers,
     // so an id alone could collide with another provider's in one directory.

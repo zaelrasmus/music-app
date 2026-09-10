@@ -1,5 +1,5 @@
 use serde::Serialize;
-use sqlx::FromRow;
+use sqlx::{FromRow, Row};
 use tauri::{AppHandle, Emitter, State};
 
 use crate::db::Db;
@@ -36,6 +36,136 @@ pub struct Track {
     /// played or queued but never explicitly kept -- it still exists, and is
     /// still in history, but the library does not list it.
     pub in_library: bool,
+}
+
+/// Fills in what a saved remote track never learned about its artist.
+///
+/// Every column is wrapped in `COALESCE(column, ?)`, so this can only ever
+/// fill a hole. It cannot rename an artist, cannot move a channel link, and
+/// needs no "has the user edited this" guard, because there is nothing here
+/// for an edit to lose. That is what makes it safe to run from anywhere that
+/// happens to learn the answer.
+pub(crate) const NAME_REMOTE_TRACK: &str = "UPDATE tracks
+        SET artist = COALESCE(artist, ?),
+            remote_uploader = COALESCE(remote_uploader, ?),
+            remote_channel_url = COALESCE(remote_channel_url, ?),
+            remote_artists = COALESCE(remote_artists, ?)
+      WHERE remote_url = ?
+        -- Stops firing once there is nothing left to learn. The last clause
+        -- has to name the incoming value as well as the stored one, because
+        -- remote_artists is NULL for every single-artist track by design
+        -- (see 0026) -- without it this would match, and rewrite, an
+        -- ordinary row on every play for the rest of its life.
+        AND (artist IS NULL
+          OR remote_channel_url IS NULL
+          OR (remote_artists IS NULL AND ? IS NOT NULL))";
+
+/// Records an artist's name and page against whichever track has this URL.
+///
+/// Two holes, both from the same cause: a listing that did not repeat what its
+/// page had already said. A channel's uploads carry no uploader per row --
+/// measured, 192 of 192 on one channel -- so anything saved from one before
+/// that was noticed has no artist at all; and nothing saved before `0025` has
+/// a channel URL, so clicking its artist can only guess by searching the name.
+///
+/// Best effort by design: both callers already have what the user asked for,
+/// and a failure here costs nothing but the hole staying a hole.
+pub(crate) async fn name_remote_track(
+    pool: &sqlx::SqlitePool,
+    page_url: &str,
+    name: Option<&str>,
+    channel_url: Option<&str>,
+    artists: &[crate::youtube::Artist],
+) {
+    let credited = crate::youtube::credited_json(artists);
+
+    if name.is_none() && channel_url.is_none() && credited.is_none() {
+        return;
+    }
+
+    let _ = sqlx::query(NAME_REMOTE_TRACK)
+        .bind(name)
+        .bind(name)
+        .bind(channel_url)
+        .bind(&credited)
+        .bind(page_url)
+        .bind(&credited)
+        .execute(pool)
+        .await;
+}
+
+/// Where a track's artist can be reached, and by which route.
+///
+/// Sent on demand rather than on every row of `list_tracks`: a library of a
+/// thousand tracks would carry three more columns for a click almost none of
+/// them get, and this is one indexed read at the moment somebody asks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistLink {
+    /// Which service, or `None` for a local file -- which has no artist page
+    /// anywhere, and is the one case the UI can only answer with a message.
+    pub provider: Option<String>,
+    /// The artist as the library has it. Good enough to search for, except on
+    /// a co-owned YouTube upload where it is a byline naming nobody.
+    pub name: Option<String>,
+    /// Their page, when the row knows it. The answer rather than a lead.
+    pub url: Option<String>,
+    /// Everyone credited, when the row was saved knowing more than one.
+    ///
+    /// Empty is the ordinary case and means "`name` and `url` are the whole
+    /// answer", not "nobody made this". When it holds several, the click is a
+    /// question rather than a destination -- `url` alone would silently pick
+    /// the first of them, which is how a song by three people ended up opening
+    /// one of their channels with no sign the other two existed.
+    pub artists: Vec<crate::youtube::Artist>,
+    /// The track's own page, for asking the provider who is on it when the row
+    /// does not know. Costs a full extraction, so only worth it on a click.
+    pub track_url: Option<String>,
+}
+
+/// What clicking a track's artist should open.
+#[tauri::command]
+pub async fn artist_link(db: State<'_, Db>, track_id: i64) -> Result<ArtistLink, String> {
+    artist_link_for(&db.pool, track_id).await
+}
+
+/// Same, against a pool rather than the managed state, so it can be tested.
+pub(crate) async fn artist_link_for(
+    pool: &sqlx::SqlitePool,
+    track_id: i64,
+) -> Result<ArtistLink, String> {
+    let row = sqlx::query(
+        "SELECT source, artist, remote_url, remote_channel_url, remote_artists
+           FROM tracks WHERE id = ?",
+    )
+    .bind(track_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| e.to_string())?
+    .ok_or("That track is no longer in the library.")?;
+
+    let source: String = row.get("source");
+    let local = source == "local";
+
+    // Unreadable JSON is treated as absent rather than as an error. It would
+    // be this app's own writing gone stale, and the row still has a name and
+    // usually a page -- refusing to open anything over it would turn a
+    // degraded click into a broken one.
+    let artists: Vec<crate::youtube::Artist> = row
+        .get::<Option<String>, _>("remote_artists")
+        .filter(|_| !local)
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+
+    Ok(ArtistLink {
+        artists,
+        provider: (!local).then_some(source),
+        name: row.get("artist"),
+        // Both are meaningless for a local file, and sending them would invite
+        // the UI to try opening a page for one.
+        url: if local { None } else { row.get("remote_channel_url") },
+        track_url: if local { None } else { row.get("remote_url") },
+    })
 }
 
 #[tauri::command]
@@ -925,5 +1055,347 @@ mod editor_tests {
 
         db.pool.close().await;
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod artist_link_tests {
+    use super::*;
+    use sqlx::SqlitePool;
+
+    const PAGE: &str = "https://www.youtube.com/watch?v=g5hNb0mPu2Y";
+
+    async fn pool(name: &str) -> SqlitePool {
+        let dir = std::env::temp_dir().join(format!("music-app-artist-link-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        crate::db::init(&dir).await.unwrap().pool
+    }
+
+    /// A track saved from a channel listing before anybody noticed those
+    /// listings name nobody: no artist, and no page to open.
+    async fn nameless(pool: &SqlitePool) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO tracks (source, title, state, remote_id, remote_url, in_library)
+             VALUES ('youtube', 'Bury The Flame', 'saved', 'g5hNb0mPu2Y', ?, 1)
+             RETURNING id",
+        )
+        .bind(PAGE)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn read(pool: &SqlitePool, id: i64) -> (Option<String>, Option<String>, Option<String>) {
+        let row = sqlx::query(
+            "SELECT artist, remote_uploader, remote_channel_url FROM tracks WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        (
+            row.get("artist"),
+            row.get("remote_uploader"),
+            row.get("remote_channel_url"),
+        )
+    }
+
+    /// The 11 rows in the real library that read "Unknown artist" and could
+    /// not be clicked through: both holes filled from one lookup.
+    #[tokio::test]
+    async fn a_nameless_track_learns_its_artist_and_their_page() {
+        let pool = pool("fills").await;
+        let id = nameless(&pool).await;
+
+        name_remote_track(
+            &pool,
+            PAGE,
+            Some("Illyagd11"),
+            Some("https://www.youtube.com/channel/UCabcdefghijklmnopqrstu"),
+            &[],
+        )
+        .await;
+
+        let (artist, uploader, url) = read(&pool, id).await;
+        assert_eq!(artist.as_deref(), Some("Illyagd11"));
+        assert_eq!(uploader.as_deref(), Some("Illyagd11"));
+        assert_eq!(
+            url.as_deref(),
+            Some("https://www.youtube.com/channel/UCabcdefghijklmnopqrstu")
+        );
+    }
+
+    /// The property the whole design rests on: this fills holes and nothing
+    /// else. It runs in the background off a play, so it must be impossible
+    /// for it to undo an edit -- there is no "was this touched" guard because
+    /// there is nothing here for a touch to lose.
+    #[tokio::test]
+    async fn an_artist_already_recorded_is_never_replaced() {
+        let pool = pool("keeps").await;
+        let id = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO tracks (source, title, artist, state, remote_id, remote_url,
+                                 remote_uploader, remote_channel_url, in_library)
+             VALUES ('youtube', 'Bury The Flame', 'My Own Name', 'saved', 'g5hNb0mPu2Y', ?,
+                     'The Uploader', 'https://www.youtube.com/@mine', 1)
+             RETURNING id",
+        )
+        .bind(PAGE)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        name_remote_track(
+            &pool,
+            PAGE,
+            Some("Somebody Else"),
+            Some("https://evil.example/x"),
+            &[],
+        )
+        .await;
+
+        let (artist, uploader, url) = read(&pool, id).await;
+        assert_eq!(artist.as_deref(), Some("My Own Name"));
+        assert_eq!(uploader.as_deref(), Some("The Uploader"));
+        assert_eq!(url.as_deref(), Some("https://www.youtube.com/@mine"));
+    }
+
+    /// Half-known is the common case after this ships: an artist recorded at
+    /// save time, a page only learned later. The one hole gets filled and the
+    /// name that was already there survives it.
+    ///
+    /// The two halves have to be asserted together. A row that is *complete*
+    /// is protected by the `WHERE` clause and never reaches the `SET` at all,
+    /// so it cannot show that `COALESCE(artist, ?)` is the right way round.
+    /// This row does reach it -- and the extraction deliberately reports a
+    /// different name, which is what a re-upload or a renamed channel looks
+    /// like.
+    #[tokio::test]
+    async fn a_known_artist_can_still_gain_a_page() {
+        let pool = pool("half").await;
+        let id = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO tracks (source, title, artist, state, remote_id, remote_url,
+                                 remote_uploader, in_library)
+             VALUES ('youtube', 'Bury The Flame', 'Illyagd11', 'saved', 'g5hNb0mPu2Y', ?,
+                     'Illyagd11', 1)
+             RETURNING id",
+        )
+        .bind(PAGE)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        name_remote_track(
+            &pool,
+            PAGE,
+            Some("A Different Name"),
+            Some("https://www.youtube.com/@illya"),
+            &[],
+        )
+        .await;
+
+        let (artist, uploader, url) = read(&pool, id).await;
+        assert_eq!(artist.as_deref(), Some("Illyagd11"), "the name was replaced");
+        assert_eq!(uploader.as_deref(), Some("Illyagd11"));
+        assert_eq!(url.as_deref(), Some("https://www.youtube.com/@illya"));
+    }
+
+    /// One track's artist must not land on another's. Only the page URL
+    /// identifies the upload.
+    #[tokio::test]
+    async fn only_the_track_at_that_page_is_named() {
+        let pool = pool("scoped").await;
+        let other = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO tracks (source, title, state, remote_id, remote_url, in_library)
+             VALUES ('youtube', 'Something Else', 'saved', 'aaaaaaaaaaa',
+                     'https://www.youtube.com/watch?v=aaaaaaaaaaa', 1)
+             RETURNING id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        nameless(&pool).await;
+
+        name_remote_track(&pool, PAGE, Some("Illyagd11"), None, &[]).await;
+
+        let (artist, _, _) = read(&pool, other).await;
+        assert_eq!(artist, None);
+    }
+
+    fn three() -> Vec<crate::youtube::Artist> {
+        vec![
+            crate::youtube::Artist {
+                name: "Metro Boomin".to_string(),
+                url: Some("https://www.youtube.com/channel/UCFYaIRiUe_1hvOtXu5IiBWQ".to_string()),
+            },
+            crate::youtube::Artist {
+                name: "The Weeknd".to_string(),
+                url: Some("https://www.youtube.com/channel/UClYV6hHlupm_S_ObS1W-DYw".to_string()),
+            },
+            crate::youtube::Artist {
+                name: "21 Savage".to_string(),
+                url: None,
+            },
+        ]
+    }
+
+    /// The reported bug, one level down: with several artists recorded, the
+    /// click has to be a question rather than a jump to whoever was first.
+    #[tokio::test]
+    async fn every_credited_artist_survives_the_round_trip_to_the_ui() {
+        let pool = pool("several").await;
+        let id = nameless(&pool).await;
+
+        name_remote_track(&pool, PAGE, Some("Metro Boomin"), None, &three()).await;
+        let link = artist_link_for(&pool, id).await.unwrap();
+
+        assert_eq!(link.artists.len(), 3);
+        assert_eq!(link.artists[0].name, "Metro Boomin");
+        assert_eq!(link.artists[2].name, "21 Savage");
+        // A guest whose page the provider never named stays honest about it.
+        assert_eq!(link.artists[2].url, None);
+    }
+
+    /// A single artist is `artist` plus `remote_channel_url` and nothing more.
+    /// A one-element list would put a picker in front of every ordinary track.
+    #[tokio::test]
+    async fn a_lone_artist_is_not_recorded_as_a_list() {
+        let pool = pool("lone").await;
+        let id = nameless(&pool).await;
+
+        name_remote_track(
+            &pool,
+            PAGE,
+            Some("Illyagd11"),
+            Some("https://www.youtube.com/@illya"),
+            &three()[..1],
+        )
+        .await;
+
+        assert!(artist_link_for(&pool, id).await.unwrap().artists.is_empty());
+    }
+
+    /// The clause that stops the backfill running forever.
+    ///
+    /// `remote_artists` is NULL on every ordinary track by design, so a
+    /// `remote_artists IS NULL` test alone would match a fully-known row on
+    /// every play for the rest of its life -- rewriting it, and firing the FTS
+    /// triggers, to store exactly nothing.
+    #[tokio::test]
+    async fn a_row_with_nothing_left_to_learn_is_not_touched() {
+        let pool = pool("settled").await;
+        sqlx::query(
+            "INSERT INTO tracks (source, title, artist, state, remote_id, remote_url,
+                                 remote_uploader, remote_channel_url, in_library)
+             VALUES ('youtube', 'Bury The Flame', 'Illyagd11', 'saved', 'g5hNb0mPu2Y', ?,
+                     'Illyagd11', 'https://www.youtube.com/@illya', 1)",
+        )
+        .bind(PAGE)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // The real statement, so the row count is the real answer.
+        let settled = sqlx::query(NAME_REMOTE_TRACK)
+            .bind(Some("Illyagd11"))
+            .bind(Some("Illyagd11"))
+            .bind(Some("https://www.youtube.com/@illya"))
+            .bind(None::<String>)
+            .bind(PAGE)
+            .bind(None::<String>)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(settled.rows_affected(), 0, "a settled row was rewritten");
+
+        // But a list it has never seen is still worth storing.
+        let credited = crate::youtube::credited_json(&three());
+        let learned = sqlx::query(NAME_REMOTE_TRACK)
+            .bind(Some("Illyagd11"))
+            .bind(Some("Illyagd11"))
+            .bind(Some("https://www.youtube.com/@illya"))
+            .bind(&credited)
+            .bind(PAGE)
+            .bind(&credited)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(learned.rows_affected(), 1);
+    }
+
+    /// Filling holes, still. A list already recorded is never replaced.
+    #[tokio::test]
+    async fn a_recorded_list_of_artists_is_never_replaced() {
+        let pool = pool("keeps-list").await;
+        let id = nameless(&pool).await;
+
+        name_remote_track(&pool, PAGE, Some("Metro Boomin"), None, &three()).await;
+        name_remote_track(&pool, PAGE, Some("Someone"), None, &three()[..2]).await;
+
+        assert_eq!(artist_link_for(&pool, id).await.unwrap().artists.len(), 3);
+    }
+
+    /// What the UI branches on. A remote row with a page is the instant route.
+    #[tokio::test]
+    async fn a_stored_page_is_reported_as_the_route() {
+        let pool = pool("route").await;
+        sqlx::query(
+            "INSERT INTO tracks (source, title, artist, state, remote_id, remote_url,
+                                 remote_channel_url, in_library)
+             VALUES ('youtube', 'Bury The Flame', 'Illyagd11', 'saved', 'g5hNb0mPu2Y', ?,
+                     'https://www.youtube.com/@illya', 1)",
+        )
+        .bind(PAGE)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let id: i64 = sqlx::query_scalar("SELECT id FROM tracks")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let link = artist_link_for(&pool, id).await.unwrap();
+
+        assert_eq!(link.provider.as_deref(), Some("youtube"));
+        assert_eq!(link.url.as_deref(), Some("https://www.youtube.com/@illya"));
+        assert_eq!(link.track_url.as_deref(), Some(PAGE));
+    }
+
+    /// A local file has no artist page anywhere, and neither field is sent --
+    /// there is nothing for the UI to try opening.
+    ///
+    /// The row is deliberately contrived: it is `local` and *also* carries
+    /// remote columns, which nothing produces today but the schema permits and
+    /// a future source change could leave behind. Written this way because the
+    /// realistic version proves nothing -- a local row's remote columns are
+    /// NULL anyway, so dropping the guard entirely would still pass.
+    #[tokio::test]
+    async fn a_local_file_offers_no_page_to_open() {
+        let pool = pool("local").await;
+        sqlx::query(
+            "INSERT INTO tracks (source, title, artist, state, local_path, in_library,
+                                 remote_url, remote_channel_url, remote_artists)
+             VALUES ('local', 'A File', 'Somebody', 'present', 'D:/music/a.mp3', 1,
+                     'https://www.youtube.com/watch?v=g5hNb0mPu2Y',
+                     'https://www.youtube.com/@leftover',
+                     '[{\"name\":\"Leftover\",\"url\":null},{\"name\":\"Also\",\"url\":null}]')",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let id: i64 = sqlx::query_scalar("SELECT id FROM tracks")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let link = artist_link_for(&pool, id).await.unwrap();
+
+        assert_eq!(link.provider, None);
+        assert_eq!(link.url, None);
+        assert_eq!(link.track_url.as_deref(), None);
+        assert!(link.artists.is_empty());
+        // The name survives, because an artist on a local file is still worth
+        // searching for even though the file itself leads nowhere.
+        assert_eq!(link.name.as_deref(), Some("Somebody"));
     }
 }

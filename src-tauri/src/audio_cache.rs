@@ -16,7 +16,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use serde::Serialize;
@@ -111,7 +111,11 @@ impl PendingCache {
 /// reaches the copy the player is already holding.
 #[derive(Clone)]
 pub struct AudioCache {
-    dir: PathBuf,
+    /// Shared, for the same reason the limit is: every clone has to see a
+    /// change made in settings, including the one the player is already
+    /// holding. A plain `PathBuf` here meant the folder could only ever be
+    /// chosen once, at startup.
+    dir: Arc<Mutex<PathBuf>>,
     max_bytes: Arc<AtomicU64>,
 }
 
@@ -124,9 +128,33 @@ impl AudioCache {
     /// which is where a number actually arrives from outside.
     pub fn with_limit(dir: PathBuf, max_bytes: u64) -> Self {
         Self {
-            dir,
+            dir: Arc::new(Mutex::new(dir)),
             max_bytes: Arc::new(AtomicU64::new(max_bytes)),
         }
+    }
+
+    /// Where cached audio is kept right now.
+    ///
+    /// A snapshot rather than a borrow: the lock is held for the read and
+    /// nothing else, so a slow filesystem call can never be holding it while
+    /// the settings panel tries to change the folder.
+    /// Points the cache at another folder.
+    ///
+    /// Private to this module: callers go through `relocate`, which moves the
+    /// files too. Setting the folder without moving them would silently make
+    /// every cached track a miss and leave the bytes stranded.
+    fn set_dir(&self, dir: PathBuf) {
+        match self.dir.lock() {
+            Ok(mut current) => *current = dir,
+            Err(poisoned) => *poisoned.into_inner() = dir,
+        }
+    }
+
+    pub fn dir(&self) -> PathBuf {
+        self.dir
+            .lock()
+            .map(|dir| dir.clone())
+            .unwrap_or_else(|poisoned| poisoned.into_inner().clone())
     }
 
     pub fn set_limit(&self, max_bytes: u64) {
@@ -134,7 +162,7 @@ impl AudioCache {
             .store(max_bytes.max(MIN_MAX_BYTES), Ordering::Relaxed);
         // Applied at once: lowering the limit should free space now, not at
         // some unpredictable later moment.
-        evict(&self.dir, self.limit());
+        evict(&self.dir(), self.limit());
     }
 
     pub fn limit(&self) -> u64 {
@@ -150,7 +178,7 @@ impl AudioCache {
 
     /// Empties the cache. Downloads are untouched -- those were deliberate.
     pub fn clear(&self) {
-        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+        let Ok(entries) = std::fs::read_dir(self.dir()) else {
             return;
         };
         for entry in entries.flatten() {
@@ -165,7 +193,7 @@ impl AudioCache {
     /// Touches the file so eviction can tell recently played tracks from
     /// forgotten ones.
     pub fn lookup(&self, source: &str, remote_id: &str) -> Option<PathBuf> {
-        let path = self.dir.join(file_name(source, remote_id, EXTENSION));
+        let path = self.dir().join(file_name(source, remote_id, EXTENSION));
         if !path.is_file() {
             return None;
         }
@@ -184,26 +212,26 @@ impl AudioCache {
     /// `None` when the cache directory cannot be created, which makes caching
     /// silently inert rather than breaking playback.
     pub fn reserve(&self, source: &str, remote_id: &str) -> Option<PendingCache> {
-        std::fs::create_dir_all(&self.dir).ok()?;
-        evict(&self.dir, self.limit());
+        std::fs::create_dir_all(self.dir()).ok()?;
+        evict(&self.dir(), self.limit());
 
-        let complete = self.dir.join(file_name(source, remote_id, EXTENSION));
+        let complete = self.dir().join(file_name(source, remote_id, EXTENSION));
         // The extension stays last, matching the downloads convention -- and a
         // leftover `.part` from a killed process is never a usable cache hit,
         // because `lookup` only ever names the completed form.
         let partial = self
-            .dir
+            .dir()
             .join(file_name(source, remote_id, &format!("part.{EXTENSION}")));
 
         // Sweeps every temp file for this track, not just the bare base:
         // decodes append a nonce, so a crash can leave several behind and they
         // would otherwise sit in the cache eating its budget forever.
-        sweep_partials(&self.dir, &partial);
+        sweep_partials(&self.dir(), &partial);
 
         Some(PendingCache {
             partial,
             complete,
-            dir: self.dir.clone(),
+            dir: self.dir(),
             max_bytes: Arc::clone(&self.max_bytes),
         })
     }
@@ -222,18 +250,18 @@ impl AudioCache {
         if self.lookup(source, remote_id).is_some() {
             return None;
         }
-        std::fs::create_dir_all(&self.dir).ok()?;
+        std::fs::create_dir_all(self.dir()).ok()?;
 
-        let complete = self.dir.join(file_name(source, remote_id, EXTENSION));
+        let complete = self.dir().join(file_name(source, remote_id, EXTENSION));
         let partial = self
-            .dir
+            .dir()
             .join(file_name(source, remote_id, &format!("dl.part.{EXTENSION}")));
 
         let _ = std::fs::remove_file(&partial);
         Some(PendingCache {
             partial,
             complete,
-            dir: self.dir.clone(),
+            dir: self.dir(),
             max_bytes: Arc::clone(&self.max_bytes),
         })
     }
@@ -244,7 +272,7 @@ impl AudioCache {
     /// of these hundreds of tracks are cached" one `is_file` at a time is a
     /// syscall per row for a question the directory listing answers once.
     pub fn cached_names(&self) -> std::collections::HashSet<String> {
-        std::fs::read_dir(&self.dir)
+        std::fs::read_dir(self.dir())
             .into_iter()
             .flatten()
             .flatten()
@@ -253,7 +281,7 @@ impl AudioCache {
     }
 
     pub fn used_bytes(&self) -> u64 {
-        std::fs::read_dir(&self.dir)
+        std::fs::read_dir(self.dir())
             .into_iter()
             .flatten()
             .flatten()
@@ -661,5 +689,266 @@ mod tests {
         assert_eq!(file_name("youtube", "../../etc/passwd", "mka"), "youtube-etcpasswd.mka");
         assert_eq!(file_name("../x", "abc", "mka"), "x-abc.mka");
         assert_eq!(file_name("", "", "mka"), "unknown-unknown.mka");
+    }
+}
+
+// --- choosing where the cache lives -------------------------------------
+
+/// What became of one cached file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Taken {
+    Moved,
+    /// It could not be moved, so it was deleted.
+    Dropped,
+}
+
+/// Takes one cached file to the new folder, or gives up on it.
+///
+/// Its own function so the giving-up path can be tested: `rename` succeeds
+/// within a volume, so nothing that just calls [`relocate`] on a temp
+/// directory ever reaches it.
+///
+/// Deleting on failure is the point, not a shortcut. A cache entry is a copy of
+/// something the provider still has, so losing one costs a re-download -- while
+/// leaving it is a file nothing can ever reach again, on the drive that was
+/// full. That is the outcome this whole feature exists to stop.
+fn take_file(from: &std::path::Path, to: &std::path::Path) -> Taken {
+    // `rename` first because it is instant within a volume; the copy is the
+    // path this actually takes, since the point of choosing a folder is that it
+    // is on another drive.
+    if std::fs::rename(from, to).is_ok() {
+        return Taken::Moved;
+    }
+
+    match std::fs::copy(from, to) {
+        Ok(_) => {
+            let _ = std::fs::remove_file(from);
+            Taken::Moved
+        }
+        Err(_) => {
+            let _ = std::fs::remove_file(from);
+            Taken::Dropped
+        }
+    }
+}
+
+/// Moves the cache to `destination` and uses it from now on.
+///
+/// The files are moved rather than left, and that is the difference from the
+/// download folder. Nothing records a cached file's path -- `lookup` derives it
+/// from the folder and the track's id -- so a cache left behind is not merely
+/// untidy, it is unreachable: those tracks silently stop being playable offline
+/// and the bytes sit on the drive that was full forever. There is no version of
+/// "leave them" that is not a leak.
+///
+/// A file that cannot be moved is **deleted**, not reported. A cache entry is a
+/// copy of something the provider still has, so losing one costs a re-download
+/// and nothing else -- and the alternative is exactly the stranded file this
+/// exists to avoid.
+///
+/// Returns how many were moved and how many had to be dropped.
+pub fn relocate(cache: &AudioCache, destination: &std::path::Path) -> (u64, u64) {
+    let from = cache.dir();
+    if from == destination {
+        return (0, 0);
+    }
+    if std::fs::create_dir_all(destination).is_err() {
+        return (0, 0);
+    }
+
+    let mut moved = 0;
+    let mut dropped = 0;
+
+    if let Ok(entries) = std::fs::read_dir(&from) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !entry.metadata().is_ok_and(|m| m.is_file()) {
+                continue;
+            }
+            let Some(name) = path.file_name() else {
+                continue;
+            };
+            match take_file(&path, &destination.join(name)) {
+                Taken::Moved => moved += 1,
+                Taken::Dropped => dropped += 1,
+            }
+        }
+    }
+
+    // Last, so nothing can look the cache up in the new folder before the files
+    // are in it -- a miss there would re-download a track that was about to be
+    // there anyway.
+    cache.set_dir(destination.to_path_buf());
+
+    (moved, dropped)
+}
+
+#[cfg(test)]
+mod relocate_tests {
+    use super::*;
+
+    fn dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("music-app-cache-move-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The reason this moves the files instead of leaving them.
+    ///
+    /// Nothing records a cached file's path -- `lookup` derives it from the
+    /// folder and the track id -- so a cache left in the old folder is
+    /// unreachable, not merely misplaced. Every one of those tracks silently
+    /// stops being playable offline while its bytes stay on the drive that was
+    /// full.
+    #[test]
+    fn changing_the_folder_takes_the_cache_with_it() {
+        let base = dir("with-it");
+        let from = base.join("old");
+        let to = base.join("new");
+        std::fs::create_dir_all(&from).unwrap();
+
+        let cache = AudioCache::new(from.clone());
+        let name = file_name("youtube", "g5hNb0mPu2Y", EXTENSION);
+        std::fs::write(from.join(&name), b"cached audio").unwrap();
+
+        let (moved, dropped) = relocate(&cache, &to);
+
+        assert_eq!((moved, dropped), (1, 0));
+        assert_eq!(cache.dir(), to, "the cache should be using the new folder");
+        assert!(to.join(&name).is_file(), "the file did not arrive");
+        assert!(!from.join(&name).exists(), "the old copy was left behind");
+    }
+
+    /// And the track is still a cache *hit* afterwards. Moving the bytes
+    /// without the folder, or the folder without the bytes, both end here.
+    #[test]
+    fn a_moved_track_is_still_playable_offline() {
+        let base = dir("still-hits");
+        let from = base.join("old");
+        let to = base.join("new");
+        std::fs::create_dir_all(&from).unwrap();
+
+        let cache = AudioCache::new(from.clone());
+        std::fs::write(
+            from.join(file_name("youtube", "g5hNb0mPu2Y", EXTENSION)),
+            b"cached audio",
+        )
+        .unwrap();
+        assert!(cache.lookup("youtube", "g5hNb0mPu2Y").is_some());
+
+        relocate(&cache, &to);
+
+        assert!(
+            cache.lookup("youtube", "g5hNb0mPu2Y").is_some(),
+            "the track stopped being a cache hit"
+        );
+    }
+
+    /// Every clone shares the folder, for the same reason they share the limit:
+    /// the player is holding one, and a change made in settings has to reach
+    /// it. A plain field meant the folder could only be chosen at startup.
+    #[test]
+    fn a_clone_the_player_is_holding_sees_the_change() {
+        let base = dir("clone");
+        let from = base.join("old");
+        let to = base.join("new");
+        std::fs::create_dir_all(&from).unwrap();
+
+        let cache = AudioCache::new(from);
+        let held_by_the_player = cache.clone();
+
+        relocate(&cache, &to);
+
+        assert_eq!(held_by_the_player.dir(), to);
+    }
+
+    /// Choosing the folder it is already in is not a move.
+    #[test]
+    fn relocating_to_the_same_folder_does_nothing() {
+        let base = dir("same");
+        let cache = AudioCache::new(base.clone());
+        std::fs::write(base.join(file_name("youtube", "aaaaaaaaaaa", EXTENSION)), b"x").unwrap();
+
+        assert_eq!(relocate(&cache, &base), (0, 0));
+        assert!(cache.lookup("youtube", "aaaaaaaaaaa").is_some());
+    }
+
+    /// Partial writes from a killed process are moved like anything else --
+    /// they are junk either way, and `sweep_partials` cleans them where it
+    /// finds them. What matters is that none are stranded.
+    #[test]
+    fn nothing_is_left_in_the_old_folder() {
+        let base = dir("nothing-left");
+        let from = base.join("old");
+        let to = base.join("new");
+        std::fs::create_dir_all(&from).unwrap();
+
+        let cache = AudioCache::new(from.clone());
+        for name in ["a.m4a", "b.m4a", "c.part.m4a"] {
+            std::fs::write(from.join(name), b"x").unwrap();
+        }
+
+        let (moved, dropped) = relocate(&cache, &to);
+
+        assert_eq!(moved + dropped, 3);
+        assert_eq!(
+            std::fs::read_dir(&from).unwrap().count(),
+            0,
+            "the old folder still holds files nothing can reach"
+        );
+    }
+
+    /// The giving-up path, which is unreachable through `relocate` on a temp
+    /// directory because a rename inside one volume always works.
+    ///
+    /// A cached file that cannot be taken along is deleted rather than left.
+    /// Leaving it is a file nothing can reach again, sitting on the drive that
+    /// was full -- the exact outcome this feature exists to stop -- while
+    /// deleting it costs one re-download.
+    #[test]
+    fn a_cached_file_that_cannot_be_moved_is_dropped_rather_than_stranded() {
+        let base = dir("dropped");
+        let from = base.join("a.m4a");
+        std::fs::write(&from, b"cached audio").unwrap();
+
+        // A file where the destination folder would have to be, so the copy
+        // cannot land.
+        let blocker = base.join("blocked");
+        std::fs::write(&blocker, b"not a directory").unwrap();
+
+        assert_eq!(take_file(&from, &blocker.join("a.m4a")), Taken::Dropped);
+        assert!(!from.exists(), "the file was stranded in the old folder");
+    }
+
+    /// The ordinary outcome, through the same function.
+    #[test]
+    fn a_cached_file_that_can_be_moved_is_moved() {
+        let base = dir("taken");
+        let from = base.join("a.m4a");
+        let to = base.join("b.m4a");
+        std::fs::write(&from, b"cached audio").unwrap();
+
+        assert_eq!(take_file(&from, &to), Taken::Moved);
+        assert!(!from.exists());
+        assert_eq!(std::fs::read(&to).unwrap(), b"cached audio");
+    }
+
+    /// A destination that cannot be created leaves the cache exactly where it
+    /// was. Half-moving it would be the worst outcome available.
+    #[test]
+    fn an_impossible_destination_leaves_the_cache_alone() {
+        let base = dir("impossible");
+        let from = base.join("old");
+        std::fs::create_dir_all(&from).unwrap();
+        let blocker = base.join("blocked");
+        std::fs::write(&blocker, b"not a directory").unwrap();
+
+        let cache = AudioCache::new(from.clone());
+        std::fs::write(from.join(file_name("youtube", "aaaaaaaaaaa", EXTENSION)), b"x").unwrap();
+
+        assert_eq!(relocate(&cache, &blocker.join("audio")), (0, 0));
+        assert_eq!(cache.dir(), from);
+        assert!(cache.lookup("youtube", "aaaaaaaaaaa").is_some());
     }
 }

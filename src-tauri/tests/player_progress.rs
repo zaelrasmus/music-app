@@ -115,6 +115,11 @@ impl PlayerEvents for Recorder {
         self.0.caching.lock().unwrap().push((track_id, title));
     }
 
+    /// Not recorded here. This file is about progress ticks and gapless
+    /// handover; the natural-end signal is exercised in `two_tier_queue`,
+    /// which is where "what plays after what" is already being asserted.
+    fn ended(&self) {}
+
     fn queue(&self, queue: QueueState) {
         let seq = self
             .0

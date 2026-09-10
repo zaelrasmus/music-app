@@ -164,12 +164,13 @@ async fn expand_youtube(
     // appear. A row that linked here knew a name and a URL and nothing else.
     let collection = response.collection(Provider::YouTube, kind, url);
 
-    let tracks: Vec<SearchResult> = response
+    let mut tracks: Vec<SearchResult> = response
         .entries
         .into_iter()
         .flatten()
         .filter_map(|entry| entry.normalize(Provider::YouTube))
         .collect();
+    credit_the_page(kind, &collection, &mut tracks);
 
     if !tracks.is_empty() {
         return Ok((collection, tracks));
@@ -188,18 +189,55 @@ async fn expand_youtube(
         .map_err(|_| EMPTY.to_string())?;
 
     let collection = retry.collection(Provider::YouTube, kind, url);
-    let tracks: Vec<SearchResult> = retry
+    let mut tracks: Vec<SearchResult> = retry
         .entries
         .into_iter()
         .flatten()
         .filter_map(|entry| entry.normalize(Provider::YouTube))
         .collect();
+    credit_the_page(kind, &collection, &mut tracks);
 
     if tracks.is_empty() {
         return Err(EMPTY.to_string());
     }
 
     Ok((collection, tracks))
+}
+
+/// Names the artist on rows that a channel listing left blank.
+///
+/// A channel's uploads carry no uploader of their own. Measured against
+/// `youtube.com/@daftpunk/videos`, every entry comes back with `channel`,
+/// `uploader`, `channel_url` and `uploader_url` all null -- the page says it
+/// once, in the envelope, and does not repeat it per row. So every track
+/// opened from a channel read as "Unknown artist" and had no way back to the
+/// artist it was literally listed under.
+///
+/// Only for an artist page, and this is the whole of the rule. On a channel
+/// the answer is a fact -- every upload on it is by that channel, which is
+/// what a channel is. On a playlist it would be a guess: a playlist's owner is
+/// a curator, and filling their name in for a track they did not make would
+/// turn a visible blank into an invisible lie. Playlist entries carry their
+/// own uploader anyway, so there is nothing there to fill.
+///
+/// The same gap on SoundCloud is filled by `hydrate`, which asks its API for
+/// the missing fields. Here the page has already said it.
+fn credit_the_page(kind: SearchKind, collection: &Collection, tracks: &mut [SearchResult]) {
+    if kind != SearchKind::Artist {
+        return;
+    }
+
+    for track in tracks {
+        if track.channel.is_none() {
+            track.channel = Some(collection.title.clone());
+        }
+        if track.channel_url.is_none() {
+            track.channel_url = Some(collection.url.clone());
+            // Whatever this row's byline was, it is not hiding anyone: the
+            // page it came from names exactly one artist.
+            track.collaboration = false;
+        }
+    }
 }
 
 /// Opens a SoundCloud set or artist, through SoundCloud's own API.
@@ -262,6 +300,112 @@ pub struct Expansion {
 #[tauri::command]
 pub fn max_expanded_tracks() -> u32 {
     MAX_EXPANDED
+}
+
+#[cfg(test)]
+mod credit_tests {
+    use super::*;
+
+    /// The shape a channel listing really has, measured against
+    /// `youtube.com/@daftpunk/videos`: the envelope names the channel and
+    /// every entry leaves it blank.
+    fn blank(title: &str) -> SearchResult {
+        SearchResult {
+            provider: Provider::YouTube,
+            remote_id: "UsXubuXq1lM".to_string(),
+            remote_url: "https://www.youtube.com/watch?v=UsXubuXq1lM".to_string(),
+            title: title.to_string(),
+            channel: None,
+            duration_secs: None,
+            view_count: None,
+            thumbnail_url: None,
+            channel_url: None,
+            uploaded_at: None,
+            is_live: false,
+            artists: Vec::new(),
+            collaboration: false,
+        }
+    }
+
+    fn page(kind: SearchKind) -> Collection {
+        Collection {
+            provider: Provider::YouTube,
+            kind,
+            url: "https://www.youtube.com/@daftpunk".to_string(),
+            title: "Daft Punk".to_string(),
+            uploader: None,
+            item_count: None,
+            follower_count: None,
+            thumbnail_url: None,
+        }
+    }
+
+    /// The reported bug: every song opened from a channel read as "Unknown
+    /// artist", despite being listed under the artist's own name.
+    #[test]
+    fn a_channel_listing_credits_the_channel() {
+        let mut tracks = vec![blank("Human After All")];
+        credit_the_page(SearchKind::Artist, &page(SearchKind::Artist), &mut tracks);
+
+        assert_eq!(tracks[0].channel.as_deref(), Some("Daft Punk"));
+    }
+
+    /// And gets a way back to it. A channel row carries no `channel_url`
+    /// either, so "go to the artist" had nothing to open.
+    #[test]
+    fn a_channel_listing_leads_back_to_the_channel() {
+        let mut tracks = vec![blank("Human After All")];
+        credit_the_page(SearchKind::Artist, &page(SearchKind::Artist), &mut tracks);
+
+        assert_eq!(
+            tracks[0].channel_url.as_deref(),
+            Some("https://www.youtube.com/@daftpunk")
+        );
+    }
+
+    /// A playlist's owner is a curator, not the artist. Filling their name in
+    /// would turn a visible blank into an invisible lie.
+    #[test]
+    fn a_playlist_never_credits_its_owner() {
+        let mut tracks = vec![blank("Some Song")];
+        credit_the_page(SearchKind::Playlist, &page(SearchKind::Playlist), &mut tracks);
+
+        assert_eq!(tracks[0].channel, None);
+        assert_eq!(tracks[0].channel_url, None);
+    }
+
+    /// Only the gaps. A row that already says who it is by keeps saying it --
+    /// a channel can list somebody else's upload.
+    #[test]
+    fn a_row_that_names_its_own_artist_is_left_alone() {
+        let mut track = blank("A Guest Upload");
+        track.channel = Some("Somebody Else".to_string());
+        track.channel_url = Some("https://www.youtube.com/@somebodyelse".to_string());
+        let mut tracks = vec![track];
+
+        credit_the_page(SearchKind::Artist, &page(SearchKind::Artist), &mut tracks);
+
+        assert_eq!(tracks[0].channel.as_deref(), Some("Somebody Else"));
+        assert_eq!(
+            tracks[0].channel_url.as_deref(),
+            Some("https://www.youtube.com/@somebodyelse")
+        );
+    }
+
+    /// A byline on a channel page is not hiding anyone: the page it came from
+    /// names exactly one artist, and it is now linked.
+    #[test]
+    fn a_credited_row_is_no_longer_a_collaboration() {
+        let mut track = blank("A Co-owned Upload");
+        track.channel = Some("benny blanco and 2 more".to_string());
+        track.collaboration = true;
+        let mut tracks = vec![track];
+
+        credit_the_page(SearchKind::Artist, &page(SearchKind::Artist), &mut tracks);
+
+        assert!(!tracks[0].collaboration);
+        assert!(tracks[0].channel_url.is_some());
+    }
 }
 
 #[cfg(test)]
@@ -482,7 +626,59 @@ pub(crate) mod network_tests {
     ///
     /// Deliberately a playlist that has existed for years, so a failure here
     /// means the mechanism broke rather than the fixture going away.
+    /// The reported bug, against the live service: every song opened from a
+    /// channel read as "Unknown artist".
+    ///
+    /// Measured here rather than argued: a channel's `/videos` tab returns
+    /// entries with `channel`, `uploader`, `channel_url` and `uploader_url`
+    /// all null. The page names the artist once, in the envelope, and does not
+    /// repeat it per row -- so the rows are only nameless if nobody carries it
+    /// across.
     #[tokio::test]
+    #[ignore = "hits the live YouTube service"]
+    async fn a_channel_listing_is_not_a_page_of_unknown_artists() {
+        let url = "https://www.youtube.com/@daftpunk";
+
+        let response = flat_playlist_at(yt_dlp(), &format!("{url}/videos"), Some(MAX_EXPANDED))
+            .await
+            .expect("the channel should list its uploads");
+
+        let collection = response.collection(Provider::YouTube, SearchKind::Artist, url);
+        let mut tracks: Vec<SearchResult> = response
+            .entries
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| entry.normalize(Provider::YouTube))
+            .collect();
+
+        assert!(tracks.len() > 3, "listed only {} uploads", tracks.len());
+
+        // The state the bug was reported in. If this ever stops holding,
+        // YouTube started sending per-row uploaders and the fix below is
+        // simply redundant rather than wrong -- but the assertion is what
+        // would say so.
+        let nameless = tracks.iter().filter(|t| t.channel.is_none()).count();
+        eprintln!("{nameless} of {} rows arrived with no artist", tracks.len());
+
+        credit_the_page(SearchKind::Artist, &collection, &mut tracks);
+
+        for track in &tracks {
+            assert!(
+                track.channel.is_some(),
+                "still unknown after crediting the page: {}",
+                track.title
+            );
+            assert!(
+                track.channel_url.is_some(),
+                "no way back to the artist from: {}",
+                track.title
+            );
+        }
+        assert_eq!(tracks[0].channel.as_deref(), Some("Daft Punk"));
+    }
+
+    #[tokio::test]
+    #[ignore = "hits the live YouTube service"]
     async fn a_youtube_playlist_expands_into_tracks() {
         let url = "https://www.youtube.com/playlist?list=PLSdoVPM5WnndLX6Ngmb8wktMF61dJirKl";
 

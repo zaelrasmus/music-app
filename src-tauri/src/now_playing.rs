@@ -172,6 +172,12 @@ impl<R: Runtime> PlayerEvents for NowPlaying<R> {
         self.app.queue(queue);
     }
 
+    fn ended(&self) {
+        // Nothing for the OS panel to do -- the state event above already told
+        // it playback stopped. Forwarded so the webview still hears it.
+        self.app.ended();
+    }
+
     fn caching(&self, track_id: i64, title: Option<String>) {
         self.app.caching(track_id, title);
     }

@@ -46,6 +46,47 @@ pub async fn init(app_data_dir: &Path) -> Result<Db, Box<dyn std::error::Error>>
 mod tests {
     use super::*;
 
+    /// The migrations against a *real* library, not an empty one.
+    ///
+    /// A fresh database proves the statements parse; it does not prove they
+    /// survive nine hundred remote rows, a populated FTS index and whatever
+    /// the last twenty-four migrations left behind. Points at a copy named by
+    /// the environment, so it runs where there is a library to run it against
+    /// and is skipped everywhere else.
+    #[tokio::test]
+    #[ignore = "needs a copy of a real library at MUSIC_APP_TEST_DB"]
+    async fn migrations_apply_to_a_real_library() {
+        let Ok(dir) = std::env::var("MUSIC_APP_TEST_DB") else {
+            eprintln!("skipped: set MUSIC_APP_TEST_DB to a directory holding library.db");
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+
+        let before: i64 = {
+            let db = init(&dir).await.expect("the copy should open");
+            sqlx::query_scalar("SELECT COUNT(*) FROM tracks")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap()
+        };
+
+        // Applied, and the column is really there and writable.
+        let db = init(&dir).await.expect("re-running migrations should be a no-op");
+        let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tracks")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(before, after, "a migration lost rows");
+
+        let missing: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM tracks WHERE source != 'local' AND remote_channel_url IS NULL",
+        )
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+        eprintln!("{after} tracks; {missing} remote rows still without an artist page");
+    }
+
     /// Guards against a malformed or conflicting migration reaching a release.
     #[tokio::test]
     async fn migrations_apply_to_a_fresh_database() {

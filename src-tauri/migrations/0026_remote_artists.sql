@@ -1,0 +1,23 @@
+-- Everyone a remote track is credited to, not just whoever it opens to.
+--
+-- `0025` gave a saved row one artist page, which is the whole answer for the
+-- overwhelming majority of tracks and the wrong shape for the rest. A song by
+-- three people has three pages, and storing one of them meant clicking the
+-- artist in the library silently picked the first and went there -- the same
+-- "and 2 more" problem one level down, except now it looked like it worked.
+--
+-- A JSON array of `{ "name": ..., "url": ... }`, in the order the provider
+-- credits them. `url` is null for anyone whose page the provider did not name:
+-- YouTube Music links every artist, while yt-dlp reports all the names and
+-- only the owning channel's URL.
+--
+-- NULL, not `[]`, when there is nothing to say -- and deliberately so for a
+-- track with a *single* artist, which `artist` and `remote_channel_url`
+-- already describe completely. Writing a one-element array for every ordinary
+-- track would be a column full of nothing, and it is what lets the backfill
+-- know it has finished with a row rather than rewriting it on every play.
+--
+-- Not a table of artists with a join. That is the right shape for an app that
+-- browses by artist, and this one does not: nothing here queries across
+-- tracks by artist, and every read is "who is on this one row".
+ALTER TABLE tracks ADD COLUMN remote_artists TEXT;

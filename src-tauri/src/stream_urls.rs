@@ -117,6 +117,8 @@ impl StreamUrlCache {
         if let Some(uploaded_at) = resolved.uploaded_at {
             self.remember_upload_date(page_url, uploaded_at);
         }
+        self.remember_credits(page_url, &resolved.credits);
+        self.name_track(page_url, &resolved.credits);
 
         Ok(resolved.url)
     }
@@ -141,6 +143,105 @@ impl StreamUrlCache {
             .bind(uploaded_at)
             .bind(&page_url)
             .execute(&pool)
+            .await;
+        });
+    }
+
+    /// The statement behind [`remember_credits`](Self::remember_credits).
+    ///
+    /// A named const so the test exercises this exact SQL. Two of its clauses
+    /// are the whole point and both are silent when broken.
+    ///
+    /// `artist IS remote_uploader` is "the user has not touched this". A
+    /// remote track is saved with the two equal -- `title`/`artist` are the
+    /// editable display copy of `remote_title`/`remote_uploader` -- so they
+    /// part company only when someone edits the artist by hand. `IS` rather
+    /// than `=` because both are NULL on a track whose uploader was never
+    /// reported, and `=` is NULL there rather than true.
+    ///
+    /// `source = 'youtube'` because that is the only provider that reports a
+    /// byline in place of a name.
+    pub(crate) const CREDIT_TRACK: &'static str = "UPDATE tracks
+            SET artist = ?, remote_uploader = ?
+          WHERE remote_url = ?
+            AND source = 'youtube'
+            AND artist IS remote_uploader";
+
+    /// Files the credited artists against whichever track has this page URL.
+    ///
+    /// The fix for a real bug with no other moment to fix it in. A YouTube
+    /// upload can be co-owned by several channels, and the flat listing behind
+    /// a search then reports the *byline* as the channel -- "benny blanco and
+    /// 2 more" -- which is the name of nobody, and which is what got saved as
+    /// the artist. A full extraction of the same video says "benny blanco" and
+    /// credits `["benny blanco", "Selena Gomez", "Becky G"]`, and a resolve is
+    /// a full extraction: the answer is already in hand and costs nothing.
+    ///
+    /// Fire-and-forget, like the upload date beside it. Failure costs nothing
+    /// because the next play resolves again.
+    ///
+    /// Only when the extraction actually credited somebody. An upload that
+    /// credits nobody reports `NA`, and the channel name is then already the
+    /// best answer there is -- rewriting it with itself would be churn, and
+    /// rewriting it with something else would be inventing.
+    fn remember_credits(&self, page_url: &str, credits: &crate::youtube::Credits) {
+        let Some(pool) = self.pool.clone() else {
+            return;
+        };
+        if credits.creators.is_empty() {
+            return;
+        }
+        let Some(channel) = credits.channel.clone() else {
+            return;
+        };
+
+        let artist = credits.creators.join(", ");
+        let page_url = page_url.to_string();
+
+        tauri::async_runtime::spawn(async move {
+            let _ = sqlx::query(Self::CREDIT_TRACK)
+                .bind(&artist)
+                .bind(&channel)
+                .bind(&page_url)
+                .execute(&pool)
+                .await;
+        });
+    }
+
+    /// Fills in what a saved track never learned.
+    ///
+    /// Two holes, both from the same cause: a listing that did not repeat what
+    /// its page had already said. A channel's uploads carry no uploader per
+    /// row -- measured, 192 of 192 on one channel -- so anything saved from
+    /// one before that was noticed has no artist at all; and nothing saved
+    /// before `0025` has a channel URL, so clicking its artist can only guess
+    /// by searching for the name.
+    ///
+    /// A resolve is a full extraction and knows both. Like the upload date
+    /// beside it this is fire-and-forget and only ever additive, so the worst
+    /// case is that the hole stays a hole until the next play.
+    fn name_track(&self, page_url: &str, credits: &crate::youtube::Credits) {
+        let Some(pool) = self.pool.clone() else {
+            return;
+        };
+        if credits.channel.is_none() && credits.channel_url.is_none() && credits.creators.is_empty()
+        {
+            return;
+        }
+
+        let channel = credits.channel.clone();
+        let channel_url = credits.channel_url.clone();
+        let artists = credits.artists();
+        let page_url = page_url.to_string();
+
+        tauri::async_runtime::spawn(async move {
+            crate::tracks::name_remote_track(
+                &pool,
+                &page_url,
+                channel.as_deref(),
+                channel_url.as_deref(),
+                &artists,
+            )
             .await;
         });
     }
@@ -364,5 +465,133 @@ mod tests {
 
         assert_eq!(cache.lookup("one", Encoding::Preferred, at(1_000_000_100)), Some(YT.to_string()));
         assert_eq!(cache.lookup("two", Encoding::Preferred, at(1_000_000_100)), Some(SC.to_string()));
+    }
+}
+
+#[cfg(test)]
+mod credit_tests {
+    use super::*;
+    use sqlx::Row;
+
+    const PAGE: &str = "https://www.youtube.com/watch?v=XGKJxb2b3ZI";
+
+    async fn pool(name: &str) -> SqlitePool {
+        let dir = std::env::temp_dir().join(format!("music-app-credits-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        crate::db::init(&dir).await.unwrap().pool
+    }
+
+    /// A remote track as `save_remote_track` leaves it: the byline saved as
+    /// both the display artist and the recorded uploader.
+    async fn save(pool: &SqlitePool, artist: &str, uploader: &str) -> i64 {
+        sqlx::query_scalar(
+            "INSERT INTO tracks (source, title, artist, state, remote_id, remote_url,
+                                 remote_uploader, remote_title, in_library)
+             VALUES ('youtube', 'Te Olvido', ?, 'saved', 'XGKJxb2b3ZI', ?, ?, 'Te Olvido', 1)
+             RETURNING id",
+        )
+        .bind(artist)
+        .bind(PAGE)
+        .bind(uploader)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn read(pool: &SqlitePool, id: i64) -> (Option<String>, Option<String>) {
+        let row = sqlx::query("SELECT artist, remote_uploader FROM tracks WHERE id = ?")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        (row.get("artist"), row.get("remote_uploader"))
+    }
+
+    /// Runs the statement the resolve runs, so the test exercises the real SQL
+    /// rather than a paraphrase of it.
+    async fn credit(pool: &SqlitePool, artist: &str, channel: &str) {
+        sqlx::query(StreamUrlCache::CREDIT_TRACK)
+            .bind(artist)
+            .bind(channel)
+            .bind(PAGE)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    /// The reported bug, in the database: a co-owned upload was saved under a
+    /// byline that names nobody.
+    #[tokio::test]
+    async fn a_byline_is_replaced_by_everyone_it_was_hiding() {
+        let pool = pool("replaced").await;
+        let id = save(&pool, "benny blanco and 2 more", "benny blanco and 2 more").await;
+
+        credit(&pool, "benny blanco, Selena Gomez, Becky G", "benny blanco").await;
+
+        let (artist, uploader) = read(&pool, id).await;
+        assert_eq!(artist.as_deref(), Some("benny blanco, Selena Gomez, Becky G"));
+        // The recorded uploader becomes the channel's real name too, so the
+        // guard below still recognises an untouched row next time.
+        assert_eq!(uploader.as_deref(), Some("benny blanco"));
+    }
+
+    /// The load-bearing clause. `title`/`artist` are the *editable* copy, and
+    /// a resolve happening in the background must never undo an edit.
+    #[tokio::test]
+    async fn an_artist_the_user_edited_is_left_alone() {
+        let pool = pool("edited").await;
+        let id = save(&pool, "My Own Name For It", "benny blanco and 2 more").await;
+
+        credit(&pool, "benny blanco, Selena Gomez, Becky G", "benny blanco").await;
+
+        let (artist, _) = read(&pool, id).await;
+        assert_eq!(artist.as_deref(), Some("My Own Name For It"));
+    }
+
+    /// Both are NULL on a track whose uploader was never reported, and `=`
+    /// is NULL there rather than true -- which would skip exactly the rows
+    /// that have the most to gain.
+    #[tokio::test]
+    async fn a_track_with_no_uploader_at_all_is_still_credited() {
+        let pool = pool("null").await;
+        let id = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO tracks (source, title, state, remote_id, remote_url, in_library)
+             VALUES ('youtube', 'Te Olvido', 'saved', 'XGKJxb2b3ZI', ?, 1)
+             RETURNING id",
+        )
+        .bind(PAGE)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        credit(&pool, "benny blanco, Selena Gomez, Becky G", "benny blanco").await;
+
+        let (artist, _) = read(&pool, id).await;
+        assert_eq!(artist.as_deref(), Some("benny blanco, Selena Gomez, Becky G"));
+    }
+
+    /// One track's credits must not land on another's. Two rows can share an
+    /// artist and a title; only the page URL identifies the upload.
+    #[tokio::test]
+    async fn only_the_track_at_that_page_is_touched() {
+        let pool = pool("other").await;
+        let other = sqlx::query_scalar::<_, i64>(
+            "INSERT INTO tracks (source, title, artist, state, remote_id, remote_url,
+                                 remote_uploader, in_library)
+             VALUES ('youtube', 'Something Else', 'benny blanco and 2 more', 'saved',
+                     'aaaaaaaaaaa', 'https://www.youtube.com/watch?v=aaaaaaaaaaa',
+                     'benny blanco and 2 more', 1)
+             RETURNING id",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        save(&pool, "benny blanco and 2 more", "benny blanco and 2 more").await;
+
+        credit(&pool, "benny blanco, Selena Gomez, Becky G", "benny blanco").await;
+
+        let (artist, _) = read(&pool, other).await;
+        assert_eq!(artist.as_deref(), Some("benny blanco and 2 more"));
     }
 }

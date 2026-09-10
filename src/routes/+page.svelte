@@ -6,6 +6,8 @@
     import { player } from "$lib/player.svelte";
     import { providerSearch } from "$lib/provider-search.svelte";
     import { cacheStore } from "$lib/cache.svelte";
+    import { downloadFolder, cacheFolder } from "$lib/download-folder.svelte";
+    import { radio } from "$lib/radio.svelte";
     import { loudnessStore } from "$lib/loudness.svelte";
     import { decoder } from "$lib/decoder.svelte";
     import { equalizer } from "$lib/equalizer.svelte";
@@ -43,6 +45,11 @@
         libraryView.restore();
         providerSearch.loadProviders();
         cacheStore.restore();
+        // The only thing that tells the backend where downloads go: it starts
+        // with no choice at all, so skipping this writes to the default folder.
+        downloadFolder.restore();
+        cacheFolder.restore();
+        radio.restore();
         loudnessStore.refresh();
         decoder.refresh();
         historyStore.load();
@@ -63,6 +70,9 @@
         const queue = queueStore.listenForQueue();
         const extractor = ytDlp.listenForUpdates();
         const activity = downloads.listenForActivity();
+        // Its own subscription to the same queue event the panel uses, rather
+        // than being called from the queue store -- see `radio.svelte.ts`.
+        const station = radio.watch();
 
         // Artwork for a just-saved track arrives after the save returned, so
         // the lists holding that row have to be told. Reloading them is a few
@@ -81,6 +91,7 @@
             extractor.then((off) => off());
             activity.then((off) => off());
             artwork.then((off) => off());
+            station.then((off) => off());
         };
     });
 </script>

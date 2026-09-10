@@ -212,8 +212,26 @@ fn read_song(item: &Value) -> Option<SearchResult> {
 
     // Second column reads "Artist • Album • 3:31", with any part omitted.
     let rest = columns.get(1).map(runs).unwrap_or_default();
-    let artist = rest.first().cloned();
     let duration_secs = rest.iter().rev().find_map(|part| parse_duration(part));
+
+    // Everyone credited, which on this endpoint is known for free -- see
+    // `credited_artists`. The single name stays `channel` so every existing
+    // reader is unaffected, and the list is what the picker uses.
+    let artists = columns.get(1).map(credited_artists).unwrap_or_default();
+    let artist = if artists.is_empty() {
+        rest.first().cloned()
+    } else {
+        // Joined rather than truncated to the first. This string is what gets
+        // saved as the track's artist, and "Metro Boomin" alone for a song by
+        // three people is the same wrong answer YouTube's own byline gives.
+        Some(
+            artists
+                .iter()
+                .map(|artist| artist.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        )
+    };
 
     Some(SearchResult {
         provider: Provider::YouTube,
@@ -222,6 +240,10 @@ fn read_song(item: &Value) -> Option<SearchResult> {
         title,
         channel: artist,
         duration_secs,
+        // Never a byline here. This endpoint names the artists individually,
+        // so there is nothing hidden behind an "and 2 more".
+        collaboration: false,
+        artists,
         // The catalogue does not report play counts, and a zero here would be
         // shown as a real figure.
         view_count: None,
@@ -232,6 +254,62 @@ fn read_song(item: &Value) -> Option<SearchResult> {
         // rather than as 1970.
         uploaded_at: None,
     })
+}
+
+/// Everyone credited in the second column, each with their own page.
+///
+/// The column reads "Artist • Album • 3:31", but structurally it is a row of
+/// runs, and a song by several people spells them out one run each:
+/// `["Metro Boomin", ", ", "The Weeknd", " & ", "21 Savage", " • ", ...]`.
+/// Every name carries its own artist endpoint, so all three are reachable --
+/// which is what makes this endpoint worth preferring over yt-dlp, whose flat
+/// listing collapses the same song to the byline "Metro Boomin and 2 more"
+/// with a link to nobody at all.
+///
+/// Reading stops at the first bullet, because everything past it is the album
+/// and the duration. The joiners between names are matched as punctuation
+/// rather than as words: "and" is part of a name in "Florence and the
+/// Machine", where "," and "&" never are.
+///
+/// Empty for a single artist, which is the ordinary case and needs no picker
+/// -- `channel` already says it.
+fn credited_artists(column: &Value) -> Vec<crate::youtube::Artist> {
+    /// Separates the artists from the album that follows them.
+    const SECTION: [&str; 2] = ["•", "·"];
+    /// Separates one artist from the next.
+    const JOINERS: [&str; 3] = [",", "&", "/"];
+
+    let Some(runs) = column
+        .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
+        .and_then(Value::as_array)
+    else {
+        return Vec::new();
+    };
+
+    let mut artists = Vec::new();
+    for run in runs {
+        let Some(text) = run.get("text").and_then(Value::as_str).map(str::trim) else {
+            continue;
+        };
+        if SECTION.contains(&text) {
+            break;
+        }
+        if text.is_empty() || JOINERS.contains(&text) {
+            continue;
+        }
+
+        artists.push(crate::youtube::Artist {
+            name: text.to_string(),
+            url: run_artist_url(run),
+        });
+    }
+
+    // One name is not a collaboration, and a list of one would put a picker in
+    // front of the only thing it could pick.
+    if artists.len() < 2 {
+        return Vec::new();
+    }
+    artists
 }
 
 /// The artist's channel, from whichever run carries a link to one.
@@ -247,44 +325,45 @@ fn read_song(item: &Value) -> Option<SearchResult> {
 /// artist page at all, which was simply wrong: it carries one per song, and
 /// the feature was missing because nobody looked.
 fn artist_url(column: &Value) -> Option<String> {
-    let runs = column
+    column
         .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")?
-        .as_array()?;
+        .as_array()?
+        .iter()
+        .find_map(run_artist_url)
+}
 
-    for run in runs {
-        let endpoint = match run.pointer("/navigationEndpoint/browseEndpoint") {
-            Some(endpoint) => endpoint,
-            None => continue,
-        };
+/// One run's artist page, when that run links to one.
+///
+/// Split out of [`artist_url`] so a column naming several artists can ask the
+/// question once per name rather than once for the row.
+fn run_artist_url(run: &Value) -> Option<String> {
+    let endpoint = run.pointer("/navigationEndpoint/browseEndpoint")?;
 
-        let is_artist = endpoint
-            .pointer(
-                "/browseEndpointContextSupportedConfigs\
-                 /browseEndpointContextMusicConfig/pageType",
-            )
-            .and_then(Value::as_str)
-            .is_some_and(|page| page == "MUSIC_PAGE_TYPE_ARTIST");
+    let is_artist = endpoint
+        .pointer(
+            "/browseEndpointContextSupportedConfigs\
+             /browseEndpointContextMusicConfig/pageType",
+        )
+        .and_then(Value::as_str)
+        .is_some_and(|page| page == "MUSIC_PAGE_TYPE_ARTIST");
 
-        if !is_artist {
-            continue;
-        }
-
-        let browse_id = endpoint.get("browseId").and_then(Value::as_str)?;
-        // Channel ids are `UC` plus 22 more characters. Checked because this
-        // becomes a URL handed to yt-dlp.
-        if !browse_id.starts_with("UC")
-            || browse_id.len() != 24
-            || !browse_id
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-        {
-            return None;
-        }
-
-        return Some(format!("https://www.youtube.com/channel/{browse_id}"));
+    if !is_artist {
+        return None;
     }
 
-    None
+    let browse_id = endpoint.get("browseId").and_then(Value::as_str)?;
+    // Channel ids are `UC` plus 22 more characters. Checked because this
+    // becomes a URL handed to yt-dlp.
+    if !browse_id.starts_with("UC")
+        || browse_id.len() != 24
+        || !browse_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return None;
+    }
+
+    Some(format!("https://www.youtube.com/channel/{browse_id}"))
 }
 
 /// `"3:31"` or `"1:02:11"` to seconds.
@@ -366,8 +445,6 @@ fn upscale(url: &str) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-
     /// The artist link, which an earlier version of this file wrongly claimed
     /// the response did not contain.
     #[test]
@@ -392,6 +469,139 @@ mod tests {
             artist_url(&column).as_deref(),
             Some("https://www.youtube.com/channel/UC5J__UU0Y7ZAVluolcIjrbw"),
         );
+    }
+
+    /// The second column of a real three-artist row, copied run for run from a
+    /// live response for "Creepin'".
+    fn three_artists() -> Value {
+        let artist = |name: &str, id: &str| {
+            serde_json::json!({
+                "text": name,
+                "navigationEndpoint": { "browseEndpoint": {
+                    "browseId": id,
+                    "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ARTIST" } } } }
+            })
+        };
+
+        serde_json::json!({
+            "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                artist("Metro Boomin", "UCVFF-2vgS_Ee1BUXPKUqTAg"),
+                { "text": ", " },
+                artist("The Weeknd", "UC0WP5P-ufpRfjbNrmOWwLBQ"),
+                { "text": " & " },
+                artist("21 Savage", "UCF6d2nSaLqrbrH-2wXpOaBw"),
+                { "text": " • " },
+                { "text": "HEROES & VILLAINS", "navigationEndpoint": { "browseEndpoint": {
+                    "browseId": "MPREb_someAlbumId",
+                    "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ALBUM" } } } } },
+                { "text": " • " },
+                { "text": "3:42" }
+            ]}}
+        })
+    }
+
+    /// The bug this fixes: only the first of three artists was read, so a song
+    /// by three people was filed under one of them.
+    #[test]
+    fn every_credited_artist_is_read() {
+        let names: Vec<String> = credited_artists(&three_artists())
+            .into_iter()
+            .map(|artist| artist.name)
+            .collect();
+
+        assert_eq!(names, ["Metro Boomin", "The Weeknd", "21 Savage"]);
+    }
+
+    /// And each of them is reachable. This is what yt-dlp cannot do: its flat
+    /// listing gives the byline "Metro Boomin and 2 more" and no link at all.
+    #[test]
+    fn each_credited_artist_carries_its_own_page() {
+        let artists = credited_artists(&three_artists());
+
+        assert!(
+            artists.iter().all(|artist| artist.url.is_some()),
+            "got {artists:?}"
+        );
+        assert_ne!(artists[0].url, artists[1].url);
+    }
+
+    /// Reading stops at the bullet. The album and the duration are not people.
+    #[test]
+    fn the_album_and_the_duration_are_not_artists() {
+        let names: Vec<String> = credited_artists(&three_artists())
+            .into_iter()
+            .map(|artist| artist.name)
+            .collect();
+
+        assert!(!names.iter().any(|name| name == "HEROES & VILLAINS"));
+        assert!(!names.iter().any(|name| name == "3:42"));
+    }
+
+    /// One artist is not a collaboration, and a picker over a list of one
+    /// would offer the only thing it could pick.
+    #[test]
+    fn a_single_artist_is_not_a_list() {
+        let column = serde_json::json!({
+            "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                { "text": "Set It Off" },
+                { "text": " • " },
+                { "text": "Duality" },
+                { "text": " • " },
+                { "text": "3:31" }
+            ]}}
+        });
+
+        assert!(credited_artists(&column).is_empty());
+    }
+
+    /// "and" is part of a name; "," and "&" never are. Splitting on the word
+    /// would file this band as two.
+    #[test]
+    fn a_name_containing_and_is_one_artist() {
+        let column = serde_json::json!({
+            "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                { "text": "Florence and the Machine" },
+                { "text": " • " },
+                { "text": "Lungs" },
+                { "text": " • " },
+                { "text": "3:52" }
+            ]}}
+        });
+
+        assert!(
+            credited_artists(&column).is_empty(),
+            "one artist, however many words"
+        );
+    }
+
+    /// The whole point of reading them: the saved artist names everyone,
+    /// rather than whichever one YouTube happened to list first.
+    #[test]
+    fn a_multi_artist_row_is_saved_under_every_name() {
+        let item = serde_json::json!({
+            "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                    { "text": "Creepin'", "navigationEndpoint": { "watchEndpoint": {
+                        "videoId": "2Ekiqhhr8fY" } } }
+                ]}}},
+                three_artists()
+            ]
+        });
+
+        let song = read_song(&item).expect("the row should parse");
+        assert_eq!(
+            song.channel.as_deref(),
+            Some("Metro Boomin, The Weeknd, 21 Savage")
+        );
+        assert_eq!(song.artists.len(), 3);
+        assert_eq!(song.duration_secs, Some(222.0));
+        // Nothing is hidden behind a byline here, so there is nothing to
+        // fetch: the picker already has every name and every link.
+        assert!(!song.collaboration);
     }
 
     /// Position is not the signal. A song with no album has one link fewer,
@@ -434,6 +644,8 @@ mod tests {
         });
         assert_eq!(artist_url(&column), None);
     }
+
+    #[test]
     fn durations_are_read_in_both_shapes() {
         assert_eq!(parse_duration("3:31"), Some(211.0));
         assert_eq!(parse_duration("0:45"), Some(45.0));
@@ -456,8 +668,6 @@ mod tests {
         });
         assert_eq!(best_thumbnail(&item).as_deref(), Some("large"));
     }
-
-    #[test]
 
     /// The response offers 60 and 120 pixels; both are soft at the size the
     /// app draws artwork.
@@ -485,6 +695,8 @@ mod tests {
             assert_eq!(upscale(url), url, "{url} should have been left as it was");
         }
     }
+
+    #[test]
     fn a_response_with_no_artwork_is_not_an_error() {
         assert_eq!(best_thumbnail(&serde_json::json!({})), None);
     }
@@ -584,6 +796,51 @@ mod tests {
 #[cfg(test)]
 mod network_tests {
     use super::*;
+
+    /// The multi-artist reading, against the live endpoint.
+    ///
+    /// The unit tests above parse a column copied from a real response, so
+    /// they prove the reading and nothing about the shape still arriving. This
+    /// is the part that changes without anybody here touching a file.
+    ///
+    /// A song credited to three people, which yt-dlp's flat listing would
+    /// collapse to the byline "Metro Boomin and 2 more" with a link to nobody.
+    #[tokio::test]
+    #[ignore = "hits the live YouTube Music endpoint"]
+    async fn a_song_by_three_people_names_all_three() {
+        let results = match search("Creepin Metro Boomin The Weeknd 21 Savage", 10).await {
+            Ok(results) => results,
+            Err(e) => {
+                eprintln!("skipped: {e}");
+                return;
+            }
+        };
+
+        let song = results
+            .iter()
+            .find(|song| song.artists.len() > 1)
+            .expect("a song credited to several people should be in these results");
+
+        println!("{} - {:?}", song.title, song.artists);
+
+        // Everyone, in the order the catalogue lists them -- and the saved
+        // artist says all of them rather than only the first.
+        assert!(song.artists.len() >= 2, "got {:?}", song.artists);
+        let joined = song
+            .artists
+            .iter()
+            .map(|artist| artist.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        assert_eq!(song.channel.as_deref(), Some(joined.as_str()));
+
+        // Each of them is reachable, which is the thing yt-dlp cannot offer.
+        assert!(
+            song.artists.iter().all(|artist| artist.url.is_some()),
+            "every credited artist should carry a page: {:?}",
+            song.artists
+        );
+    }
 
     /// The claim this module exists for, against the live endpoint.
     ///

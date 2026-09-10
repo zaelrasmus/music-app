@@ -93,6 +93,20 @@ pub(crate) fn explain(stderr: &str) -> String {
 /// mostly buys waiting.
 const MAX_RESULTS: u32 = 25;
 
+/// One of the people a track is credited to, and the way to their page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Artist {
+    pub name: String,
+    /// Their own page, when the provider names one for *them*.
+    ///
+    /// YouTube Music carries a link per credited artist, so every one of them
+    /// is reachable. yt-dlp does not: it reports all the credited names but
+    /// only the owning channel's URL, so the rest arrive with `None` and the
+    /// UI falls back to searching for the name.
+    pub url: Option<String>,
+}
+
 /// One row in the results list.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -121,6 +135,30 @@ pub struct SearchResult {
     pub channel_url: Option<String>,
     /// Live streams have no duration, so the UI shows this instead of a blank.
     pub is_live: bool,
+    /// Everyone credited, when the provider says who they are.
+    ///
+    /// Empty on an ordinary result, where `channel` is the whole answer.
+    /// Filled by YouTube Music, which lists the credited artists as separate
+    /// linked runs. yt-dlp's flat listing does not carry them at all, and
+    /// [`collaboration`](SearchResult::collaboration) is what marks the rows
+    /// where they exist but have not been fetched.
+    #[serde(default)]
+    pub artists: Vec<Artist>,
+    /// Whether `channel` is a byline covering several people.
+    ///
+    /// YouTube lets channels co-own an upload, and the flat listing then
+    /// reports `channel` as the *byline* -- "benny blanco and 2 more",
+    /// "Latto and Doja Cat" -- which is the name of no channel at all, and is
+    /// what was being saved as the artist.
+    ///
+    /// Read structurally rather than off the string: a co-owned upload is the
+    /// one case where yt-dlp reports a channel name and **no** `channel_url`.
+    /// Measured over 40 live search results, 34 carried a URL and the 6 that
+    /// did not were exactly the collaborations, while no ordinary channel was
+    /// ever missing one. A string test would have to tell "Latto and Doja Cat"
+    /// from "Simon and Garfunkel", which nothing in the text can do.
+    #[serde(default)]
+    pub collaboration: bool,
     /// Publication time in unix seconds, or `None` when the provider does not
     /// say. Never guessed -- an unknown date sorts last rather than as 1970.
     pub uploaded_at: Option<i64>,
@@ -384,25 +422,46 @@ impl SearchEntry {
             .chain(provider.page_url(&self.id))
             .find(|url| provider.accepts_url(url))?;
 
+        // `channel` is the canonical name; `uploader` is the older field, and
+        // the only one SoundCloud sends.
+        let channel = self.channel.or(self.uploader);
+        let channel_url = self
+            .channel_url
+            .or(self.uploader_url)
+            .filter(|url| provider.accepts_url(url));
+
         Some(SearchResult {
             provider,
             remote_id: self.id,
             remote_url,
             title: self.title.unwrap_or_else(|| "(untitled)".to_string()),
-            // `channel` is the canonical name; `uploader` is the older field,
-            // and the only one SoundCloud sends.
-            channel: self.channel.or(self.uploader),
             duration_secs: self.duration,
             view_count: self.view_count,
             thumbnail_url: pick_thumbnail(&self.thumbnails),
-            channel_url: self
-                .channel_url
-                .or(self.uploader_url)
-                .filter(|url| provider.accepts_url(url)),
             uploaded_at: self.timestamp.or(self.release_timestamp),
             is_live: self.live_status.as_deref() == Some("is_live"),
+            // Nobody is listed here. The flat listing names one byline and
+            // stops; who is behind it costs a full extraction, which
+            // `credited` pays only when someone asks.
+            artists: Vec::new(),
+            collaboration: is_collaboration(provider, channel.as_deref(), channel_url.as_deref()),
+            channel,
+            channel_url,
         })
     }
+}
+
+/// Whether a flat listing's channel name is a byline rather than a channel.
+///
+/// See [`SearchResult::collaboration`] for the measurement behind this. Kept a
+/// free function so the rule has one home and both the normaliser and its
+/// tests reach the same one.
+///
+/// SoundCloud is excluded outright. Expanding one of its sets yields entries
+/// with neither a name nor a URL until `hydrate` fills them, and a stub is not
+/// a collaboration.
+fn is_collaboration(provider: Provider, channel: Option<&str>, channel_url: Option<&str>) -> bool {
+    provider == Provider::YouTube && channel.is_some() && channel_url.is_none()
 }
 
 /// Chooses a list-sized thumbnail.
@@ -548,6 +607,13 @@ pub async fn resolve_stream_url(
             // learns its date the first time it is played.
             "--print".to_string(),
             "timestamp".to_string(),
+            // Free for the same reason the timestamp is: the extraction that
+            // produced the URL already holds the credits. This is the only
+            // moment a YouTube collaboration's real artists can be had without
+            // spending a second process on it, so a track learns who is on it
+            // the first time it is played.
+            "--print".to_string(),
+            CREDITS_TEMPLATE.to_string(),
             "--no-warnings".to_string(),
             "--no-playlist".to_string(),
             page_url.to_string(),
@@ -564,6 +630,190 @@ pub struct ResolvedStream {
     pub url: String,
     /// Publication time in unix seconds, when the provider reported one.
     pub uploaded_at: Option<i64>,
+    /// Who the upload credits, as the same extraction happened to report it.
+    pub credits: Credits,
+}
+
+/// What a full extraction says about who made a track.
+///
+/// The flat listing behind a search knows none of this. For a co-owned upload
+/// it reports `channel` as the byline -- "benny blanco and 2 more" -- and no
+/// `channel_url` at all, so the credited names are unknown and not one of the
+/// artists is reachable. A full extraction has both: the owning channel under
+/// its own name, and `creators`, the list YouTube shows under the video.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Credits {
+    /// The channel that owns the upload, under its own name rather than the
+    /// byline: "benny blanco", never "benny blanco and 2 more".
+    pub channel: Option<String>,
+    pub channel_url: Option<String>,
+    /// Everyone credited, in the order YouTube lists them. Empty when the
+    /// upload credits nobody beyond whoever posted it, which is most of them.
+    pub creators: Vec<String>,
+}
+
+impl Credits {
+    /// The credits as rows for a picker, each with a page where there is one.
+    ///
+    /// Only the owning channel has a URL, because only it has one to report --
+    /// see [`Artist::url`]. Matching by name is what pairs them up, and it is
+    /// case- and space-insensitive because the two fields are written by
+    /// different parts of YouTube and need not agree on either.
+    pub fn artists(&self) -> Vec<Artist> {
+        let same = |name: &str| {
+            self.channel
+                .as_deref()
+                .is_some_and(|channel| channel.trim().eq_ignore_ascii_case(name.trim()))
+        };
+
+        if self.creators.is_empty() {
+            // Nothing was credited: the channel is the whole answer, which is
+            // the ordinary case and needs no picker.
+            return self
+                .channel
+                .clone()
+                .map(|name| {
+                    vec![Artist {
+                        name,
+                        url: self.channel_url.clone(),
+                    }]
+                })
+                .unwrap_or_default();
+        }
+
+        self.creators
+            .iter()
+            .map(|name| Artist {
+                name: name.clone(),
+                url: if same(name) {
+                    self.channel_url.clone()
+                } else {
+                    None
+                },
+            })
+            .collect()
+    }
+}
+
+/// Tells a full extraction to report the credits alongside everything else.
+///
+/// One `--print` template rather than three, so the fields arrive on a single
+/// line in a known order and cannot be confused with the URL `-g` writes to
+/// the same stream. The literal prefix is what identifies the line: a URL
+/// starts with `http` and a timestamp parses as a number, and neither can
+/// begin with this.
+const CREDITS_TEMPLATE: &str = "credits\t%(channel_url)s\t%(channel)s\t%(creators)j";
+
+/// The prefix [`CREDITS_TEMPLATE`] writes, and what [`parse_resolved`] looks
+/// for.
+const CREDITS_PREFIX: &str = "credits\t";
+
+/// Reads the line [`CREDITS_TEMPLATE`] produces.
+///
+/// yt-dlp writes `NA` for a field it has no value for, and `null` for a JSON
+/// one, so both are absences rather than names. Anything it cannot parse comes
+/// back as empty credits: this is decoration on a resolve whose real job is to
+/// return a stream URL, and it must never be the reason a track will not play.
+fn parse_credits(line: &str) -> Credits {
+    let rest = line.strip_prefix(CREDITS_PREFIX).unwrap_or_default();
+    let mut fields = rest.splitn(3, '\t');
+
+    let clean = |value: Option<&str>| {
+        value
+            .map(str::trim)
+            .filter(|value| !value.is_empty() && *value != "NA")
+            .map(str::to_string)
+    };
+
+    let channel_url = clean(fields.next()).filter(|url| Provider::YouTube.accepts_url(url));
+    let channel = clean(fields.next());
+    let creators = clean(fields.next())
+        .and_then(|json| serde_json::from_str::<Vec<String>>(&json).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|name| name.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect();
+
+    Credits {
+        channel,
+        channel_url,
+        creators,
+    }
+}
+
+/// Everyone credited on one track, for the picker behind a collaboration.
+///
+/// A command rather than something the search fills in per row: this is a full
+/// extraction, measured at 4.2s for an ordinary video and 4.8s for a
+/// collaboration, so twenty-five results would be two minutes of waiting for
+/// something almost nobody clicks.
+#[tauri::command]
+pub async fn track_artists(
+    app: AppHandle,
+    db: tauri::State<'_, crate::db::Db>,
+    url: String,
+) -> Result<Vec<Artist>, String> {
+    // The URL reaches a subprocess and arrives from the frontend.
+    if !Provider::YouTube.accepts_url(&url) {
+        return Err("That is not a YouTube link.".to_string());
+    }
+
+    let tool = sidecar::resolve(&app, Tool::YtDlp)?;
+    let credits = credits_at(tool.path, &url).await?;
+
+    let artists = credits.artists();
+
+    // The expensive part is over and the answer is in hand, so the row keeps
+    // it. That is what stops this being paid twice for the same track -- and
+    // it is the only route by which a co-owned upload, which never had a
+    // channel URL to save, ever gets one. Keeping the *list* is what stops the
+    // next click going straight to whoever happens to be first.
+    crate::tracks::name_remote_track(
+        &db.pool,
+        &url,
+        credits.channel.as_deref(),
+        credits.channel_url.as_deref(),
+        &artists,
+    )
+    .await;
+
+    if artists.is_empty() {
+        return Err("YouTube does not say who is on that track.".to_string());
+    }
+    Ok(artists)
+}
+
+/// Same, for callers that already know where yt-dlp lives.
+///
+/// Split for the same reason `flat_playlist_at` is: it makes the lookup
+/// reachable without an `AppHandle`, which is what lets a test point it at the
+/// real service and check what actually comes back.
+pub(crate) async fn credits_at(
+    yt_dlp: std::path::PathBuf,
+    page_url: &str,
+) -> Result<Credits, String> {
+    let stdout = run_at(
+        yt_dlp,
+        vec![
+            "--print".to_string(),
+            CREDITS_TEMPLATE.to_string(),
+            // No formats to select and nothing to fetch: this asks only what
+            // the extraction already knows.
+            "--skip-download".to_string(),
+            "--no-warnings".to_string(),
+            "--no-playlist".to_string(),
+            page_url.to_string(),
+        ],
+    )
+    .await?;
+
+    Ok(stdout
+        .lines()
+        .map(str::trim)
+        .find(|line| line.starts_with(CREDITS_PREFIX))
+        .map(parse_credits)
+        .unwrap_or_default())
 }
 
 /// Picks the URL and the timestamp out of yt-dlp's output.
@@ -575,9 +825,12 @@ pub struct ResolvedStream {
 fn parse_resolved(stdout: &str) -> Result<ResolvedStream, String> {
     let mut url = None;
     let mut uploaded_at = None;
+    let mut credits = Credits::default();
 
     for line in stdout.lines().map(str::trim) {
-        if line.starts_with("http") {
+        if line.starts_with(CREDITS_PREFIX) {
+            credits = parse_credits(line);
+        } else if line.starts_with("http") {
             url.get_or_insert_with(|| line.to_string());
         } else if let Ok(seconds) = line.parse::<i64>() {
             // A zero or negative timestamp is a provider saying nothing
@@ -591,6 +844,7 @@ fn parse_resolved(stdout: &str) -> Result<ResolvedStream, String> {
     Ok(ResolvedStream {
         url: url.ok_or("yt-dlp returned no playable stream for that track.")?,
         uploaded_at,
+        credits,
     })
 }
 
@@ -642,6 +896,135 @@ mod resolve_tests {
         assert!(parse_resolved("").is_err());
     }
 
+    /// The exact line a collaboration produces, copied from a live run
+    /// against `youtube.com/watch?v=XGKJxb2b3ZI`.
+    #[test]
+    fn a_collaboration_yields_the_owning_channel_and_everyone_credited() {
+        let resolved = parse_resolved(&[
+            "1737504000",
+            "credits\thttps://www.youtube.com/channel/UCjDsGV6fgTtXiNsKqwKIxJQ\tbenny blanco\t\
+             [\"benny blanco\", \"Selena Gomez\", \"Becky G\"]",
+            "https://rr4.googlevideo.com/x?a=b",
+        ]
+        .join("\n"))
+        .unwrap();
+
+        assert_eq!(resolved.url, "https://rr4.googlevideo.com/x?a=b");
+        assert_eq!(resolved.uploaded_at, Some(1_737_504_000));
+        // The *channel*, not the byline the search showed: "benny blanco",
+        // never "benny blanco and 2 more".
+        assert_eq!(resolved.credits.channel.as_deref(), Some("benny blanco"));
+        assert_eq!(
+            resolved.credits.creators,
+            ["benny blanco", "Selena Gomez", "Becky G"]
+        );
+    }
+
+    /// The ordinary case, also copied from a live run: a video credits nobody
+    /// beyond the channel that posted it, and yt-dlp prints `NA`.
+    #[test]
+    fn an_ordinary_video_credits_only_its_channel() {
+        let resolved = parse_resolved(&[
+            "credits\thttps://www.youtube.com/channel/UC_kRDKYrUlrbtrSiyu5Tflg\tDaft Punk\tNA",
+            "https://cdn.example/a",
+        ]
+        .join("\n"))
+        .unwrap();
+
+        assert_eq!(resolved.credits.channel.as_deref(), Some("Daft Punk"));
+        assert!(resolved.credits.creators.is_empty());
+        // One artist, so nothing to pick between.
+        assert_eq!(
+            resolved.credits.artists(),
+            [Artist {
+                name: "Daft Punk".to_string(),
+                url: Some("https://www.youtube.com/channel/UC_kRDKYrUlrbtrSiyu5Tflg".to_string()),
+            }]
+        );
+    }
+
+    /// Only the owning channel has a page, because only it has one reported.
+    /// The rest are names to search for, and saying so is the point -- a
+    /// fabricated URL would open the wrong artist.
+    #[test]
+    fn only_the_owning_channel_carries_a_link() {
+        let credits = Credits {
+            channel: Some("Latto".to_string()),
+            channel_url: Some("https://www.youtube.com/channel/UCGm22n-02oom5R_1lITZyAw".to_string()),
+            creators: vec!["Latto".to_string(), "Doja Cat".to_string()],
+        };
+
+        let artists = credits.artists();
+        assert_eq!(artists.len(), 2);
+        assert!(artists[0].url.is_some(), "the owner should be reachable");
+        assert_eq!(artists[1].name, "Doja Cat");
+        assert_eq!(artists[1].url, None, "no URL was reported for a guest");
+    }
+
+    /// The two fields come from different parts of YouTube and need not agree
+    /// on case or spacing, so pairing them up must not either.
+    #[test]
+    fn the_owner_is_matched_regardless_of_case_or_spacing() {
+        let credits = Credits {
+            channel: Some("benny blanco".to_string()),
+            channel_url: Some("https://www.youtube.com/channel/UCjDsGV6fgTtXiNsKqwKIxJQ".to_string()),
+            creators: vec![" Benny Blanco ".to_string(), "Becky G".to_string()],
+        };
+
+        assert!(credits.artists()[0].url.is_some());
+    }
+
+    /// A URL that is not YouTube's is refused rather than passed on. It would
+    /// go straight back into a subprocess as a page to open.
+    #[test]
+    fn a_channel_url_from_somewhere_else_is_dropped() {
+        let credits = parse_credits("credits\thttps://evil.example/x\tSomeone\tNA");
+
+        assert_eq!(credits.channel_url, None);
+        assert_eq!(credits.channel.as_deref(), Some("Someone"));
+    }
+
+    /// Credits are decoration on a resolve whose job is to return a stream
+    /// URL. Nothing about them may stop a track playing.
+    #[test]
+    fn unreadable_credits_do_not_fail_the_resolve() {
+        let resolved =
+            parse_resolved("credits\tnot\twhat\twas expected\nhttps://cdn.example/a").unwrap();
+
+        assert_eq!(resolved.url, "https://cdn.example/a");
+        assert!(resolved.credits.creators.is_empty());
+    }
+
+    /// The whole feature, against the live service.
+    ///
+    /// The unit tests above parse a line that was copied from a real run, so
+    /// they prove the reading and nothing about the asking. This proves yt-dlp
+    /// still answers that question in that shape -- which is the part that can
+    /// change without anybody here touching a file.
+    ///
+    /// Pinned to a video that is genuinely co-owned: three channels, a byline
+    /// of "benny blanco and 2 more", and no channel URL in the flat listing
+    /// that a search would have used.
+    #[tokio::test]
+    #[ignore = "hits the live YouTube service"]
+    async fn a_real_collaboration_names_all_three_artists() {
+        let yt_dlp = std::path::PathBuf::from("binaries/yt-dlp-x86_64-pc-windows-msvc.exe");
+        let started = std::time::Instant::now();
+
+        let artists = credits_at(yt_dlp, "https://www.youtube.com/watch?v=XGKJxb2b3ZI")
+            .await
+            .expect("the lookup should answer")
+            .artists();
+
+        println!("{} artists in {:?}: {artists:#?}", artists.len(), started.elapsed());
+
+        let names: Vec<&str> = artists.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["benny blanco", "Selena Gomez", "Becky G"]);
+        // The owner is reachable directly; the guests are names to search for.
+        assert!(artists[0].url.is_some(), "the owning channel has a page");
+        assert!(artists[1].url.is_none());
+    }
+
     /// Some extractors emit several formats. The first URL is the chosen one,
     /// and a later line must not replace it.
     #[test]
@@ -658,7 +1041,7 @@ mod resolve_tests {
 #[cfg(test)]
 mod save_tests {
     use super::*;
-    use sqlx::SqlitePool;
+    use sqlx::{Row, SqlitePool};
 
     async fn pool(name: &str) -> SqlitePool {
         let dir = std::env::temp_dir().join(format!("music-app-save-{name}"));
@@ -680,6 +1063,7 @@ mod save_tests {
             .bind("A Song")
             .bind(Some("https://i1.sndcdn.com/t300.jpg"))
             .bind(uploaded_at)
+            .bind(Some("https://soundcloud.com/u"))
             .fetch_one(pool)
             .await
             .unwrap()
@@ -692,6 +1076,188 @@ mod save_tests {
             .await
             .unwrap()
             != 0
+    }
+
+    /// A result as the frontend hands one back.
+    fn result() -> SearchResult {
+        SearchResult {
+            provider: Provider::SoundCloud,
+            remote_id: "199428706".to_string(),
+            remote_url: "https://soundcloud.com/daftpunk/one-more-time".to_string(),
+            title: "One More Time".to_string(),
+            channel: Some("Daft Punk".to_string()),
+            duration_secs: Some(322.606),
+            view_count: Some(5),
+            thumbnail_url: Some("https://i1.sndcdn.com/t300.jpg".to_string()),
+            channel_url: Some("https://soundcloud.com/daftpunk".to_string()),
+            uploaded_at: Some(1_366_236_325),
+            is_live: false,
+            artists: Vec::new(),
+            collaboration: false,
+        }
+    }
+
+    /// Below two there is nothing to choose between, and the column stays
+    /// NULL -- which is what tells the backfill a row is finished with.
+    #[test]
+    fn a_single_artist_is_not_stored_as_a_list() {
+        let one = [Artist { name: "Daft Punk".to_string(), url: None }];
+
+        assert_eq!(credited_json(&[]), None);
+        assert_eq!(credited_json(&one), None);
+        assert!(credited_json(&[
+            one[0].clone(),
+            Artist { name: "Pharrell".to_string(), url: None },
+        ])
+        .is_some());
+    }
+
+    /// The list a saved row keeps, read back as the UI will read it.
+    #[tokio::test]
+    async fn a_result_with_several_artists_keeps_all_of_them() {
+        let pool = pool("artists").await;
+        let mut result = result();
+        result.artists = vec![
+            Artist {
+                name: "Daft Punk".to_string(),
+                url: Some("https://soundcloud.com/daftpunk".to_string()),
+            },
+            Artist { name: "Pharrell Williams".to_string(), url: None },
+        ];
+
+        let id = save_one(&pool, &result).await.unwrap();
+
+        let json: Option<String> =
+            sqlx::query_scalar("SELECT remote_artists FROM tracks WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let back: Vec<Artist> = serde_json::from_str(&json.expect("a list should be stored"))
+            .expect("it should read back");
+
+        assert_eq!(back, result.artists);
+    }
+
+    /// Every value the save path binds, against the columns it should land in.
+    ///
+    /// Eleven binds, four of them the same two strings twice over. Nothing
+    /// about a mismatch would fail -- the uploader would simply be filed as
+    /// the title -- so the whole list is read back rather than sampled.
+    #[tokio::test]
+    async fn every_field_of_a_result_lands_in_its_own_column() {
+        let pool = pool("bindings").await;
+        let id = save_one(&pool, &result()).await.expect("the save should run");
+
+        let row = sqlx::query(
+            "SELECT source, title, artist, duration_secs, remote_id, remote_url,
+                    remote_uploader, remote_title, remote_thumbnail_url, uploaded_at,
+                    remote_channel_url, state, in_library
+               FROM tracks WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        assert_eq!(row.get::<String, _>("source"), "soundcloud");
+        assert_eq!(row.get::<String, _>("title"), "One More Time");
+        assert_eq!(row.get::<Option<String>, _>("artist").as_deref(), Some("Daft Punk"));
+        // Rounded, not truncated: 322.606 seconds is 323, not 322.
+        assert_eq!(row.get::<Option<i64>, _>("duration_secs"), Some(323));
+        assert_eq!(row.get::<String, _>("remote_id"), "199428706");
+        assert_eq!(
+            row.get::<String, _>("remote_url"),
+            "https://soundcloud.com/daftpunk/one-more-time"
+        );
+        // The verbatim copies, which the metadata editor must not touch.
+        assert_eq!(
+            row.get::<Option<String>, _>("remote_uploader").as_deref(),
+            Some("Daft Punk")
+        );
+        assert_eq!(
+            row.get::<Option<String>, _>("remote_title").as_deref(),
+            Some("One More Time")
+        );
+        assert_eq!(
+            row.get::<Option<String>, _>("remote_thumbnail_url").as_deref(),
+            Some("https://i1.sndcdn.com/t300.jpg")
+        );
+        assert_eq!(row.get::<Option<i64>, _>("uploaded_at"), Some(1_366_236_325));
+        // The way back to the artist, which saving used to throw away.
+        assert_eq!(
+            row.get::<Option<String>, _>("remote_channel_url").as_deref(),
+            Some("https://soundcloud.com/daftpunk")
+        );
+        assert_eq!(row.get::<String, _>("state"), "saved");
+        assert_eq!(row.get::<i64, _>("in_library"), 0);
+    }
+
+    /// A page already known survives a result that carries none.
+    ///
+    /// The two routes to a row do not know the same things: a channel listing
+    /// reports no uploader per entry at all, so re-saving the same track from
+    /// one must not blank the page an earlier save recorded.
+    #[tokio::test]
+    async fn a_known_artist_page_is_not_blanked_by_a_result_without_one() {
+        let pool = pool("channel-url-keep").await;
+        let id = save(&pool, "199428706", None).await;
+
+        // The same track again, this time from a listing that named nobody.
+        sqlx::query(SAVE_REMOTE_TRACK)
+            .bind("soundcloud")
+            .bind("A Song")
+            .bind(None::<String>)
+            .bind(None::<i64>)
+            .bind("199428706")
+            .bind("https://soundcloud.com/u/199428706")
+            .bind(None::<String>)
+            .bind("A Song")
+            .bind(None::<String>)
+            .bind(None::<i64>)
+            .bind(None::<String>)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let url: Option<String> =
+            sqlx::query_scalar("SELECT remote_channel_url FROM tracks WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+
+        assert_eq!(url.as_deref(), Some("https://soundcloud.com/u"));
+    }
+
+    /// The same rule as the channel page above, for the list of artists.
+    ///
+    /// A plain YouTube search names nobody individually, so re-saving a song
+    /// found that way must not erase the three artists a YouTube Music result
+    /// already recorded for it.
+    #[tokio::test]
+    async fn a_known_artist_list_is_not_blanked_by_a_result_without_one() {
+        let pool = pool("artists-keep").await;
+        let mut rich = result();
+        rich.artists = vec![
+            Artist { name: "Daft Punk".to_string(), url: None },
+            Artist { name: "Pharrell Williams".to_string(), url: None },
+        ];
+        let id = save_one(&pool, &rich).await.unwrap();
+
+        // The same track again, from a route that credits nobody.
+        save_one(&pool, &result()).await.unwrap();
+
+        let json: Option<String> =
+            sqlx::query_scalar("SELECT remote_artists FROM tracks WHERE id = ?")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        let back: Vec<Artist> =
+            serde_json::from_str(&json.expect("the list should have survived")).unwrap();
+
+        assert_eq!(back.len(), 2);
     }
 
     /// The whole point of the change: auditioning is not keeping.
@@ -827,6 +1393,11 @@ mod tests {
             channel_url: Some("https://soundcloud.com/daftpunk".to_string()),
             uploaded_at: None,
             is_live: false,
+            artists: vec![Artist {
+                name: "Daft Punk".to_string(),
+                url: Some("https://soundcloud.com/daftpunk".to_string()),
+            }],
+            collaboration: false,
         };
 
         let json = serde_json::to_string(&result).unwrap();
@@ -834,6 +1405,8 @@ mod tests {
         assert!(json.contains("\"remoteUrl\""), "got {json}");
         assert!(json.contains("\"viewCount\""), "got {json}");
         assert!(json.contains("\"channelUrl\""), "got {json}");
+        assert!(json.contains("\"artists\""), "got {json}");
+        assert!(json.contains("\"collaboration\""), "got {json}");
         assert!(json.contains("\"soundcloud\""), "got {json}");
 
         let back: SearchResult = serde_json::from_str(&json).expect("should parse back");
@@ -1097,6 +1670,61 @@ mod search_tests {
     }
 
     /// Older listings carry `uploader` where newer ones carry `channel`.
+    /// A co-owned upload, copied field for field from a live search for
+    /// "benny blanco Selena Gomez Becky G Te Olvido".
+    ///
+    /// The byline is where "and 2 more" was coming from, and the missing
+    /// `channel_url` is why the row could not open any artist at all.
+    #[test]
+    fn a_co_owned_upload_is_marked_as_a_collaboration() {
+        let results = parse(
+            r#"{ "entries": [ {
+                "id": "XGKJxb2b3ZI",
+                "webpage_url": "https://www.youtube.com/watch?v=XGKJxb2b3ZI",
+                "title": "benny blanco, Selena Gomez, Becky G - Te Olvido (La La)",
+                "channel": "benny blanco and 2 more",
+                "uploader": "benny blanco and 2 more"
+            } ] }"#,
+        );
+
+        assert!(results[0].collaboration);
+        assert_eq!(results[0].channel_url, None);
+        // Who they are is not known yet. It costs a full extraction, which
+        // `track_artists` pays only when the user asks.
+        assert!(results[0].artists.is_empty());
+    }
+
+    /// An ordinary row, from the same search. A name *and* a page is a
+    /// channel, and the overwhelming majority of rows are this.
+    #[test]
+    fn an_ordinary_upload_is_not_a_collaboration() {
+        let results = parse(
+            r#"{ "entries": [ {
+                "id": "JaQzshX4-WM",
+                "webpage_url": "https://www.youtube.com/watch?v=JaQzshX4-WM",
+                "title": "Te Olvido (La La)",
+                "channel": "Creative Chaos",
+                "channel_url": "https://www.youtube.com/channel/UCAKAf5d5-O5t58gEjXhF3mg"
+            } ] }"#,
+        );
+
+        assert!(!results[0].collaboration);
+    }
+
+    /// SoundCloud has no co-owned uploads. Expanding one of its sets yields
+    /// entries with neither a name nor a page until `hydrate` fills them in,
+    /// and a stub is not a collaboration.
+    #[test]
+    fn a_soundcloud_stub_is_never_a_collaboration() {
+        let entry: SearchEntry = serde_json::from_str(
+            r#"{ "id": "199428706", "url": "https://soundcloud.com/a/b", "channel": "Someone" }"#,
+        )
+        .unwrap();
+
+        let result = entry.normalize(Provider::SoundCloud).unwrap();
+        assert!(!result.collaboration);
+    }
+
     #[test]
     fn uploader_stands_in_when_channel_is_absent() {
         let results = parse(
@@ -1118,11 +1746,22 @@ mod search_tests {
 pub(crate) const SAVE_REMOTE_TRACK: &str = "INSERT INTO tracks (
          source, title, artist, duration_secs, state,
          remote_id, remote_url, remote_uploader, remote_title,
-         remote_thumbnail_url, uploaded_at, in_library
+         remote_thumbnail_url, uploaded_at, remote_channel_url, remote_artists,
+         in_library
      )
-     VALUES (?, ?, ?, ?, 'saved', ?, ?, ?, ?, ?, ?, 0)
+     VALUES (?, ?, ?, ?, 'saved', ?, ?, ?, ?, ?, ?, ?, ?, 0)
      ON CONFLICT(source, remote_id) DO UPDATE SET
          remote_thumbnail_url = excluded.remote_thumbnail_url,
+         -- Filled in rather than replaced: a row saved before there was a
+         -- column for this, or one whose byline hid the channel, learns the
+         -- page the next time the same track is seen. A URL already known is
+         -- not overwritten with a NULL from a result that carried none.
+         remote_channel_url = COALESCE(excluded.remote_channel_url, tracks.remote_channel_url),
+         -- Same rule, same reason: the two routes to a row do not know the
+         -- same things. A plain YouTube search names nobody individually, so
+         -- re-saving a song from one must not erase the three artists a
+         -- YouTube Music result already recorded.
+         remote_artists = COALESCE(excluded.remote_artists, tracks.remote_artists),
          -- Deliberately absent: in_library. Re-auditioning a track the user
          -- added must not silently remove it, and re-auditioning one they did
          -- not add must not silently add it.
@@ -1131,6 +1770,61 @@ pub(crate) const SAVE_REMOTE_TRACK: &str = "INSERT INTO tracks (
          -- which would leave the stored link resolving to nothing.
          remote_url = excluded.remote_url
      RETURNING id";
+
+/// The credited artists as `remote_artists` stores them.
+///
+/// `None` below two, which is the column's whole convention -- see `0026`. A
+/// single artist is already fully described by `artist` and
+/// `remote_channel_url`, and a one-element array would only make every
+/// ordinary track look like it had something to decide.
+pub(crate) fn credited_json(artists: &[Artist]) -> Option<String> {
+    if artists.len() < 2 {
+        return None;
+    }
+    // A serialisation failure here is not worth failing a save over: the
+    // track still saves, and the artists are re-learnable from the provider.
+    serde_json::to_string(artists).ok()
+}
+
+/// Runs [`SAVE_REMOTE_TRACK`] for one result.
+///
+/// One place rather than two. The statement takes eleven values, four of which
+/// are the same two strings bound twice -- `title` and `channel` go to both
+/// the editable columns and the verbatim `remote_` ones -- and the single and
+/// bulk save paths each bound the whole list by hand. A disagreement between
+/// them would not fail: it would quietly file the uploader as the title, or
+/// drop a column off the end, on one path only.
+///
+/// Remote metadata is dirty -- a slowed+reverb upload has no clean artist tag
+/// -- so the upload's own title and uploader are kept verbatim in their own
+/// columns while `title`/`artist` become the editable display copy.
+///
+/// Generic over the executor so the bulk path can hand it a transaction and a
+/// test can hand it a pool.
+pub(crate) async fn save_one<'c, E>(executor: E, result: &SearchResult) -> Result<i64, String>
+where
+    E: sqlx::Executor<'c, Database = sqlx::Sqlite>,
+{
+    sqlx::query_scalar(SAVE_REMOTE_TRACK)
+        .bind(result.provider.as_str())
+        .bind(&result.title)
+        .bind(&result.channel)
+        .bind(result.duration_secs.map(|d| d.round() as i64))
+        .bind(&result.remote_id)
+        .bind(&result.remote_url)
+        .bind(&result.channel)
+        .bind(&result.title)
+        .bind(&result.thumbnail_url)
+        .bind(result.uploaded_at)
+        // The way back to whoever made it. Every search result already carries
+        // this; saving used to drop it, which left the library with a name and
+        // no page to open.
+        .bind(&result.channel_url)
+        .bind(credited_json(&result.artists))
+        .fetch_one(executor)
+        .await
+        .map_err(|e| e.to_string())
+}
 
 /// Turns a chosen search result into a `saved` track and returns its id.
 ///
@@ -1162,25 +1856,7 @@ pub async fn save_remote_track(
         ));
     }
 
-    // Remote metadata is dirty -- a slowed+reverb upload has no clean artist
-    // tag -- so the upload title and uploader are kept verbatim in their own
-    // columns while `title`/`artist` become the editable display copy.
-    let duration_secs = result.duration_secs.map(|d| d.round() as i64);
-
-    let id: i64 = sqlx::query_scalar(SAVE_REMOTE_TRACK)
-    .bind(result.provider.as_str())
-    .bind(&result.title)
-    .bind(&result.channel)
-    .bind(duration_secs)
-    .bind(&result.remote_id)
-    .bind(&result.remote_url)
-    .bind(&result.channel)
-    .bind(&result.title)
-    .bind(&result.thumbnail_url)
-    .bind(result.uploaded_at)
-    .fetch_one(&db.pool)
-    .await
-    .map_err(|e| e.to_string())?;
+    let id = save_one(&db.pool, &result).await?;
 
     // No artwork is fetched here, deliberately.
     //
@@ -1225,22 +1901,7 @@ pub async fn save_remote_tracks(
             ));
         }
 
-        let duration_secs = result.duration_secs.map(|d| d.round() as i64);
-
-        let id: i64 = sqlx::query_scalar(SAVE_REMOTE_TRACK)
-            .bind(result.provider.as_str())
-            .bind(&result.title)
-            .bind(&result.channel)
-            .bind(duration_secs)
-            .bind(&result.remote_id)
-            .bind(&result.remote_url)
-            .bind(&result.channel)
-            .bind(&result.title)
-            .bind(&result.thumbnail_url)
-            .bind(result.uploaded_at)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| e.to_string())?;
+        let id = save_one(&mut *tx, &result).await?;
 
         ids.push(id);
     }
