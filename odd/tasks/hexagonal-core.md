@@ -69,10 +69,37 @@ Branch: `refactor/hexagonal-core`
 
 ## Phase 2 — Dumb Svelte adapter
 
-- [ ] Settings owned by the core (out of `plugin-store`)
-- [ ] Radio autoplay state machine into the core
-- [ ] Resume-position persistence into the core
-- [ ] One typed API module replacing scattered `invoke` calls
+Branch: `refactor/hexagonal-ui-adapter` (stacked on Phase 1, `4dea3c7`).
+
+Decisions:
+- Domain settings move to the core (SQLite): volume, muted, repeat, shuffle,
+  volumeCeilingDb, normalizeLoudness, targetLufs, gapless, trimSilence,
+  outputDevice, equalizerGains/Enabled, keepAbandoned, audioCacheLimitBytes,
+  downloadFolder, cacheFolder, autoplayRadio, resume. Presentation settings
+  stay in each UI (sorts, sidebar, extras toggles).
+- Existing user values in plugin-store `settings.json` are imported once by
+  the Tauri shell and handed to the core; the core never knows plugin-store.
+  The legacy file is left in place.
+- The core applies its settings at startup (before the webview asks), so the
+  UI needs a way to read current player state instead of relying on the
+  echo of its own pushes.
+- Radio autoplay becomes a `PlayerEvents` decorator in the core (same pattern
+  as `NowPlaying`); `decide` is ported to Rust with tests.
+- Typed API module last, so it only types commands that survive.
+
+- [x] 1. Restore the frontend typecheck (TS 6 + `@typescript/native` alias, `--tsgo`); record baseline
+  - `typescript ~6` (6.0.3) + `@typescript/native` = TS 7.0.2 (provides `tsc`);
+    `check` scripts use `--tsgo`, as svelte-check 4.7.4 requires.
+  - First run: 2 errors (one TDZ complaint on `maxExpanded` in
+    `provider-search.svelte`; harmless at runtime because `$derived` is lazy)
+    and 4 warnings. Declaration moved above its first use.
+  - Baseline now: `bun run check` 0 errors / 4 warnings (pre-existing
+    `state_referenced_locally` etc.); `bun run build` succeeds.
+- [ ] 2. Core settings store (migration + typed `Settings`) and one-time legacy import in the shell
+- [ ] 3. Core applies and persists domain settings; remove JS restore/push code for them
+- [ ] 4. Resume position owned by the core
+- [ ] 5. Radio autoplay in the core
+- [ ] 6. Typed API module + typed `listen`; replace scattered `invoke` and duplicated types
 
 ## Phase 3 — yt-dlp latency
 

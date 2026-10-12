@@ -111,6 +111,15 @@
     );
 
     /**
+     * The backend's cap on how many tracks a collection expands to.
+     *
+     * Asked for rather than hardcoded: the number is a judgement about how
+     * long an expansion may take, and that judgement lives with the code that
+     * pays for it.
+     */
+    let maxExpanded = $state(200);
+
+    /**
      * Whether the list was cut off.
      *
      * Compared against the backend's own cap rather than a number repeated
@@ -140,14 +149,6 @@
               : "Channels and users. Open one for their uploads.",
     );
 
-    /**
-     * The backend's cap on how many tracks a collection expands to.
-     *
-     * Asked for rather than hardcoded: the number is a judgement about how
-     * long an expansion may take, and that judgement lives with the code that
-     * pays for it.
-     */
-    let maxExpanded = $state(200);
     onMount(async () => {
         // Results survive leaving this page, and the library can change while
         // they are gone — a track removed from it elsewhere must not still be
