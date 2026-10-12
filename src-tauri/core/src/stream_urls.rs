@@ -15,7 +15,8 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::future::Future;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sqlx::SqlitePool;
@@ -81,6 +82,15 @@ struct Entry {
 #[derive(Default)]
 pub struct StreamUrlCache {
     entries: Mutex<HashMap<(String, Encoding), Entry>>,
+    /// One gate per track being resolved right now.
+    ///
+    /// A play that arrives while the prefetch of the same track is still
+    /// running -- pressing next near the end of a song is exactly that -- used
+    /// to miss the cache and start a second yt-dlp, then wait a whole resolve
+    /// for it. Now it waits on the gate for whatever is left of the first one
+    /// and reads its answer from the cache. Different tracks have different
+    /// gates, so a search or another track never queues behind this one.
+    in_flight: Mutex<HashMap<(String, Encoding), Arc<tokio::sync::Mutex<()>>>>,
     /// Absent in tests, which exercise the expiry logic and nothing else.
     pool: Option<SqlitePool>,
 }
@@ -96,6 +106,7 @@ impl StreamUrlCache {
     pub fn with_pool(pool: SqlitePool) -> Self {
         Self {
             entries: Mutex::default(),
+            in_flight: Mutex::default(),
             pool: Some(pool),
         }
     }
@@ -107,11 +118,68 @@ impl StreamUrlCache {
         page_url: &str,
         encoding: Encoding,
     ) -> Result<String, String> {
+        self.resolve_with(page_url, encoding, || {
+            crate::youtube::resolve_stream_url(yt_dlp, page_url, encoding)
+        })
+        .await
+    }
+
+    /// [`resolve`](Self::resolve) with the extraction passed in, so the
+    /// one-at-a-time rule can be tested without yt-dlp or a network.
+    async fn resolve_with<F, Fut>(
+        &self,
+        page_url: &str,
+        encoding: Encoding,
+        extract: F,
+    ) -> Result<String, String>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<crate::youtube::ResolvedStream, String>>,
+    {
         if let Some(url) = self.lookup(page_url, encoding, SystemTime::now()) {
             return Ok(url);
         }
 
-        let resolved = crate::youtube::resolve_stream_url(yt_dlp, page_url, encoding).await?;
+        let key = (page_url.to_string(), encoding);
+        let gate = {
+            let mut in_flight = self.in_flight.lock().map_err(|e| e.to_string())?;
+            Arc::clone(in_flight.entry(key.clone()).or_default())
+        };
+        let held = gate.lock().await;
+
+        // Whoever held the gate before us may have just stored the answer.
+        // A failure is not stored, so after one the next caller tries again.
+        let outcome = match self.lookup(page_url, encoding, SystemTime::now()) {
+            Some(url) => Ok(url),
+            None => self.extract_and_store(page_url, encoding, extract).await,
+        };
+
+        drop(held);
+        // The last one through takes the gate down; anyone still waiting holds
+        // a clone of it, which keeps the count above the map's and ours.
+        if let Ok(mut in_flight) = self.in_flight.lock() {
+            // Only our own gate, and only once nobody else holds it.
+            if in_flight
+                .get(&key)
+                .is_some_and(|g| Arc::ptr_eq(g, &gate) && Arc::strong_count(g) == 2)
+            {
+                in_flight.remove(&key);
+            }
+        }
+        outcome
+    }
+
+    async fn extract_and_store<F, Fut>(
+        &self,
+        page_url: &str,
+        encoding: Encoding,
+        extract: F,
+    ) -> Result<String, String>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<crate::youtube::ResolvedStream, String>>,
+    {
+        let resolved = extract().await?;
         self.store(page_url, encoding, resolved.url.clone(), SystemTime::now());
 
         if let Some(uploaded_at) = resolved.uploaded_at {
@@ -324,6 +392,100 @@ fn parse_expiry(url: &str) -> Option<SystemTime> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // --- one resolve per track at a time ---------------------------------
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// A resolver that takes `delay` and counts how often it ran.
+    fn slow_resolver(
+        runs: Arc<AtomicUsize>,
+        delay: Duration,
+        outcome: Result<&'static str, &'static str>,
+    ) -> impl FnOnce() -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<crate::youtube::ResolvedStream, String>> + Send>,
+    > {
+        move || {
+            Box::pin(async move {
+                runs.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(delay).await;
+                outcome
+                    .map(|url| crate::youtube::ResolvedStream {
+                        url: url.to_string(),
+                        uploaded_at: None,
+                        credits: Default::default(),
+                    })
+                    .map_err(str::to_string)
+            })
+        }
+    }
+
+    const PAGE_A: &str = "https://www.youtube.com/watch?v=aaaaaaaaaaa";
+    const PAGE_B: &str = "https://www.youtube.com/watch?v=bbbbbbbbbbb";
+
+    /// The case that costs the listener seconds: a play arriving while the
+    /// prefetch of the same track is still running. It must wait for that
+    /// resolve, not start a second yt-dlp of its own.
+    #[tokio::test]
+    async fn a_resolve_already_running_for_a_track_is_joined_not_repeated() {
+        let cache = Arc::new(StreamUrlCache::default());
+        let runs = Arc::new(AtomicUsize::new(0));
+
+        let prefetch = {
+            let (cache, runs) = (cache.clone(), runs.clone());
+            tokio::spawn(async move {
+                cache
+                    .resolve_with(PAGE_A, Encoding::Preferred, slow_resolver(runs, Duration::from_millis(300), Ok(YT)))
+                    .await
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let started = std::time::Instant::now();
+        let play = cache
+            .resolve_with(PAGE_A, Encoding::Preferred, slow_resolver(runs.clone(), Duration::from_millis(300), Ok(YT)))
+            .await;
+
+        assert_eq!(play.as_deref(), Ok(YT));
+        assert_eq!(prefetch.await.unwrap().as_deref(), Ok(YT));
+        assert_eq!(runs.load(Ordering::SeqCst), 1, "one yt-dlp for one track");
+        assert!(
+            started.elapsed() < Duration::from_millis(290),
+            "the play waited for the rest of the running resolve, not a whole new one"
+        );
+    }
+
+    #[tokio::test]
+    async fn different_tracks_do_not_wait_for_each_other() {
+        let cache = Arc::new(StreamUrlCache::default());
+        let runs = Arc::new(AtomicUsize::new(0));
+        let started = std::time::Instant::now();
+
+        let (a, b) = tokio::join!(
+            cache.resolve_with(PAGE_A, Encoding::Preferred, slow_resolver(runs.clone(), Duration::from_millis(300), Ok(YT))),
+            cache.resolve_with(PAGE_B, Encoding::Preferred, slow_resolver(runs.clone(), Duration::from_millis(300), Ok(SC))),
+        );
+
+        assert_eq!((a.as_deref(), b.as_deref()), (Ok(YT), Ok(SC)));
+        assert_eq!(runs.load(Ordering::SeqCst), 2);
+        assert!(started.elapsed() < Duration::from_millis(550), "ran side by side");
+    }
+
+    #[tokio::test]
+    async fn a_failed_resolve_is_not_remembered() {
+        let cache = StreamUrlCache::default();
+        let runs = Arc::new(AtomicUsize::new(0));
+
+        let failed = cache
+            .resolve_with(PAGE_A, Encoding::Preferred, slow_resolver(runs.clone(), Duration::ZERO, Err("gone")))
+            .await;
+        let retried = cache
+            .resolve_with(PAGE_A, Encoding::Preferred, slow_resolver(runs.clone(), Duration::ZERO, Ok(YT)))
+            .await;
+
+        assert_eq!(failed, Err("gone".to_string()));
+        assert_eq!(retried.as_deref(), Ok(YT));
+        assert_eq!(runs.load(Ordering::SeqCst), 2);
+    }
 
     fn at(seconds: u64) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(seconds)

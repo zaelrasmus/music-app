@@ -297,10 +297,39 @@ typed by generated bindings and guarded by `tests/frontend_boundary.rs`.
 
 ## Phase 3 — yt-dlp latency
 
-- [ ] Prefetch next-track resolution
-- [ ] Cache resolved URLs until expiry
-- [ ] Single-flight yt-dlp, one process at a time
-- [ ] Explicit "resolving" UI state
+Audit before building (the original four items were written before the code
+was read):
+- [x] Prefetch next-track resolution -- already exists: `prefetch_next`
+  (player.rs), one prefetch slot, also warms the decode and loudness.
+- [x] Cache resolved URLs until expiry -- already exists: `StreamUrlCache`,
+  lifetime read from the URL's own `expire`/`expires`, 5 min margin, failed
+  cached links invalidated and re-resolved.
+- [x] Explicit "resolving" UI state -- already exists: `loading`/`stalled`
+  in player-bar.svelte ("Loading…", "Loading track details…").
+- [x] Single-flight: was MISSING. A play arriving while the prefetch of the same
+  track runs (pressing next near a song's end) missed the cache and started
+  a second yt-dlp, waiting a full ~6 s instead of the remainder.
+  "One yt-dlp at a time globally" dropped: a search must not queue behind a
+  play's resolve; the rule that matters is never the same track twice at once.
+  - Design: per-(page, encoding) `tokio::sync::Mutex` gate in
+    `StreamUrlCache::resolve_with`; re-check the cache after acquiring it;
+    failures are not cached; gate removed by the last holder. `resolve` keeps
+    its signature, so no caller changes.
+  - RED: 3 tests failed to compile (no `resolve_with`); GREEN: 18 cache
+    tests. Mutation (gate removed) -> "one yt-dlp for one track" fails with
+    2 runs.
+  - Independent review (gentle-ai-verify, read-only): PASS WITH NOTES. No std
+    guard across `.await`, no deadlock, leader cancellation correct, cleanup
+    cannot strand a waiter, Ok/Err + `invalidate()` + once-per-extraction
+    side effects unchanged. Hardening applied after it: cleanup also checks
+    `Arc::ptr_eq` with our own gate.
+  - Full suite `-j 1`: core lib 634/66, autoplay 1, restore_settings 8,
+    settings_persistence 5, two_tier_queue 9, playlists 23, library_query
+    10, bindings 1, player_progress 44/2, app lib 3, architecture 4,
+    frontend_boundary 5; clippy 0 errors; build links. Cache tests re-run
+    after the hardening: 18/18.
+
+## Phase 3 closed
 
 ## Phase 4 — Android adapter
 
@@ -470,6 +499,12 @@ adapter: settings/radio/resume into core, typed API module over the
 generated bindings).
 
 ### Follow-ups (outside this feature)
+
+- Single-flight: a waiter behind a *failed* resolve now starts its own
+  extraction only afterwards (worst case ~2x7 s instead of parallel). Rare;
+  revisit if transient yt-dlp failures show up in practice.
+- yt-dlp children are not `kill_on_drop`: a cancelled extraction can leave
+  the process running (pre-existing).
 
 - Type `ArtistLink.provider` as `Option<Provider>` in Rust (removes the
   narrowing in provider-search.svelte.ts).
