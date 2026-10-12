@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as playback from "$lib/api/player";
 
 /**
  * The choices offered, in minutes.
@@ -58,15 +58,15 @@ class SleepStore {
   }
 
   async setMinutes(minutes: number) {
-    await invoke("set_sleep_timer", { sleep: { kind: "in", secs: minutes * 60 } });
+    await playback.setSleepTimer({ kind: "in", secs: minutes * 60 });
   }
 
   async setEndOfTrack() {
-    await invoke("set_sleep_timer", { sleep: { kind: "endOfTrack" } });
+    await playback.setSleepTimer({ kind: "endOfTrack" });
   }
 
   async cancel() {
-    await invoke("set_sleep_timer", { sleep: null });
+    await playback.setSleepTimer(null);
   }
 
   #start() {

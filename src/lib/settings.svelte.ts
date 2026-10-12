@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as playback from "$lib/api/player";
 import { LazyStore } from "@tauri-apps/plugin-store";
 import type { Settings } from "$lib/bindings/Settings";
 
@@ -40,7 +40,7 @@ export async function writeSetting<T>(key: string, value: T): Promise<void> {
  */
 export async function coreSettings(): Promise<Settings | null> {
   try {
-    return await invoke<Settings>("settings");
+    return await playback.settings();
   } catch (e) {
     console.debug("could not read the core's settings", e);
     return null;

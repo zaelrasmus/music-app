@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import * as playback from "$lib/api/player";
+import { on } from "$lib/api/ipc";
 import { toast } from "svelte-sonner";
 import type { RadioStatus } from "$lib/bindings/RadioStatus";
 import { coreSettings } from "$lib/settings.svelte";
@@ -24,7 +24,7 @@ class RadioStore {
   async restore() {
     this.enabled = (await coreSettings())?.autoplayRadio ?? false;
     try {
-      this.#apply(await invoke<RadioStatus>("radio_status"));
+      this.#apply(await playback.radioStatus());
     } catch (e) {
       console.debug("could not read the autoplay status", e);
     }
@@ -32,18 +32,18 @@ class RadioStore {
 
   /** Subscribes to the core's autoplay reports. */
   async watch() {
-    return listen<RadioStatus>("radio-status", (e) => {
-      this.#apply(e.payload);
+    return on("radio-status", (status) => {
+      this.#apply(status);
       // Sent once, on the report it happened in: the core keeps quiet about
       // the same problem at the end of every track after that.
-      if (e.payload.notice) toast(e.payload.notice);
+      if (status.notice) toast(status.notice);
     });
   }
 
   async setEnabled(enabled: boolean) {
     this.enabled = enabled;
     try {
-      await invoke("set_autoplay_radio", { enabled });
+      await playback.setAutoplayRadio(enabled);
     } catch (e) {
       console.debug("could not change autoplay", e);
     }

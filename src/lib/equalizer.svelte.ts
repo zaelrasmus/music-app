@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as playback from "$lib/api/player";
 import { coreSettings } from "$lib/settings.svelte";
 
 /** How far a band may be pushed, matching `equalizer.rs`. */
@@ -70,7 +70,7 @@ class EqualizerStore {
 
   async restore() {
     try {
-      this.centres = await invoke<number[]>("equalizer_bands");
+      this.centres = await playback.equalizerBands();
     } catch {
       // Labels are cosmetic; a failure here must not stop the panel working.
       this.centres = [];
@@ -89,7 +89,7 @@ class EqualizerStore {
 
   private async push() {
     try {
-      await invoke("set_equalizer_bands", { bands: this.gains });
+      await playback.setEqualizerBands(this.gains);
     } catch {
       // The engine keeps whatever it had; the panel already shows the intent.
     }
@@ -114,7 +114,7 @@ class EqualizerStore {
   async setEnabled(on: boolean) {
     this.enabled = on;
     try {
-      await invoke("set_equalizer_enabled", { on });
+      await playback.setEqualizerEnabled(on);
     } catch {
       // Leave the toggle showing what was asked for; the next change retries.
     }

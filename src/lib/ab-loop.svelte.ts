@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as playback from "$lib/api/player";
 import { player } from "$lib/player.svelte";
 
 /**
@@ -55,13 +55,13 @@ class AbLoopStore {
     const a = Math.min(this.pending, at);
     const b = Math.max(this.pending, at);
     this.pending = null;
-    await invoke("set_loop_points", { points: [a, b] });
+    await playback.setLoopPoints([a, b]);
   }
 
   async clear() {
     this.pending = null;
     this.points = null;
-    await invoke("set_loop_points", { points: null });
+    await playback.setLoopPoints(null);
   }
 }
 

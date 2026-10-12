@@ -1,10 +1,6 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as audio from "$lib/api/audio";
 
-export type DecoderStatus = {
-  present: boolean;
-  path: string | null;
-  message: string | null;
-};
+export type { DecoderStatus } from "$lib/bindings/DecoderStatus";
 
 /**
  * Whether the app can play anything at all.
@@ -28,7 +24,7 @@ class DecoderStore {
 
   async refresh() {
     try {
-      const status = await invoke<DecoderStatus>("decoder_status");
+      const status = await audio.decoderStatus();
       this.present = status.present;
       this.path = status.path;
       this.message = status.message;

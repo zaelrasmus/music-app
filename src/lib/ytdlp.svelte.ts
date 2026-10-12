@@ -1,16 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import * as audio from "$lib/api/audio";
+import { on } from "$lib/api/ipc";
 import { toast } from "svelte-sonner";
 
-/** Mirrors `updater::Status`. */
-export type YtDlpStatus = {
-  version: string | null;
-  channel: string;
-  checkedAt: number | null;
-  updating: boolean;
-  error: string | null;
-  updated: boolean;
-};
+import type { Status } from "$lib/bindings/Status";
+
+/** Generated from `updater::Status`. */
+export type YtDlpStatus = Status;
 
 /**
  * The state of the tool that talks to YouTube and SoundCloud.
@@ -53,7 +48,7 @@ class YtDlpStore {
    * that will not play is worth a word, because the retry is theirs to make.
    */
   listenForUpdates() {
-    return listen<YtDlpStatus>("yt-dlp-status", ({ payload }) => {
+    return on("yt-dlp-status", (payload) => {
       const finished = this.updating && !payload.updating;
       this.apply(payload);
 
@@ -66,7 +61,7 @@ class YtDlpStore {
   /** Cheap unless the version is not known yet, which costs one process. */
   async refresh() {
     try {
-      this.apply(await invoke<YtDlpStatus>("yt_dlp_status"));
+      this.apply(await audio.ytDlpStatus());
     } catch (e) {
       // Informational only. Nothing here should interrupt playback.
       console.debug("could not read the yt-dlp status", e);
@@ -82,7 +77,7 @@ class YtDlpStore {
     this.mine = true;
     this.updating = true;
     try {
-      const status = await invoke<YtDlpStatus>("update_yt_dlp");
+      const status = await audio.updateYtDlp();
       this.apply(status);
       toast.success(
         status.updated

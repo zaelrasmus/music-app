@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as audio from "$lib/api/audio";
 import { toast } from "svelte-sonner";
 
 /**
@@ -18,7 +18,7 @@ class LoudnessStore {
   /** Cheap: one indexed query, not a lookup per row. */
   async refresh() {
     try {
-      const ids = await invoke<number[]>("measured_track_ids");
+      const ids = await audio.measuredTrackIds();
       this.measuredIds = new Set(ids);
     } catch {
       // Decorative. A failure here must not disturb playback.
@@ -45,7 +45,7 @@ class LoudnessStore {
     this.measuring = new Set(this.measuring).add(trackId);
 
     try {
-      const gainDb = await invoke<number | null>("measure_track", { trackId });
+      const gainDb = await audio.measureTrack(trackId);
       this.measuredIds = new Set(this.measuredIds).add(trackId);
       if (gainDb === null || Math.abs(gainDb) < 0.05) {
         toast.success("Measured — this track is already at the target level.");

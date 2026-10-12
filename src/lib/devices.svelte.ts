@@ -1,20 +1,10 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as playback from "$lib/api/player";
 import { toast } from "svelte-sonner";
 import { coreSettings } from "$lib/settings.svelte";
 
-export type OutputDevice = {
-  id: string;
-  name: string;
-  /** What the system would pick on its own, right now. */
-  isDefault: boolean;
-};
+import type { OutputDevice } from "$lib/bindings/OutputDevice";
 
-type OutputStatus = {
-  devices: OutputDevice[];
-  /** The device sound is actually coming out of. */
-  activeId: string | null;
-  activeName: string | null;
-};
+export type { OutputDevice } from "$lib/bindings/OutputDevice";
 
 /**
  * Which speakers the music comes out of.
@@ -79,7 +69,7 @@ class DeviceStore {
   async refresh() {
     this.loading = true;
     try {
-      const status = await invoke<OutputStatus>("output_status");
+      const status = await playback.outputStatus();
       this.devices = status.devices;
       this.activeId = status.activeId;
       this.activeName = status.activeName;
@@ -104,7 +94,7 @@ class DeviceStore {
     this.chosen = id;
 
     try {
-      await invoke("set_output_device", { id });
+      await playback.setOutputDevice(id);
     } catch (e) {
       toast.error(String(e));
     }

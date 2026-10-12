@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as audio from "$lib/api/audio";
 import { extras } from "$lib/extras.svelte";
 
 /**
@@ -45,7 +45,7 @@ class WaveformStore {
     if (!extras.waveform) return;
 
     try {
-      const found = await invoke<number[] | null>("track_waveform", { trackId });
+      const found = await audio.trackWaveform(trackId);
       // Measuring can take a moment, and the track may have moved on. A shape
       // drawn under the wrong song is worse than none.
       if (this.#loadedFor !== trackId) return;

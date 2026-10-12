@@ -1,11 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as audio from "$lib/api/audio";
+import * as playback from "$lib/api/player";
 import { toast } from "svelte-sonner";
 import { coreSettings } from "$lib/settings.svelte";
 
-export type CacheStats = {
-  usedBytes: number;
-  limitBytes: number;
-};
+import type { CacheStats } from "$lib/bindings/CacheStats";
+
+export type { CacheStats } from "$lib/bindings/CacheStats";
 
 const MB = 1024 * 1024;
 
@@ -56,10 +56,10 @@ class CacheStore {
     this.limitBytes = stats.limitBytes;
   }
 
-  private async run(command: string, args?: Record<string, unknown>) {
+  private async run(command: Promise<CacheStats>) {
     this.busy = true;
     try {
-      this.apply(await invoke<CacheStats>(command, args));
+      this.apply(await command);
     } catch (e) {
       toast.error(String(e));
     } finally {
@@ -68,14 +68,14 @@ class CacheStore {
   }
 
   async refresh() {
-    await this.run("audio_cache_stats");
+    await this.run(audio.audioCacheStats());
     await this.refreshCached();
   }
 
   /** Cheap: one directory read and one query, not a lookup per row. */
   async refreshCached() {
     try {
-      const ids = await invoke<number[]>("cached_track_ids");
+      const ids = await audio.cachedTrackIds();
       this.cachedIds = new Set(ids);
     } catch {
       // Purely decorative. A failure here must not disturb playback.
@@ -89,7 +89,7 @@ class CacheStore {
   async setKeepAbandoned(enabled: boolean) {
     this.keepAbandoned = enabled;
     try {
-      await invoke("set_keep_abandoned", { enabled });
+      await playback.setKeepAbandoned(enabled);
     } catch (e) {
       toast.error(String(e));
     }
@@ -102,16 +102,16 @@ class CacheStore {
    * them when they change.
    */
   async restore() {
-    await this.run("audio_cache_stats");
+    await this.run(audio.audioCacheStats());
     this.keepAbandoned = (await coreSettings())?.keepAbandoned ?? false;
   }
 
   async setLimit(limitBytes: number) {
-    await this.run("set_audio_cache_limit", { limitBytes });
+    await this.run(audio.setAudioCacheLimit(limitBytes));
   }
 
   async clear() {
-    await this.run("clear_audio_cache");
+    await this.run(audio.clearAudioCache());
     toast.success("Cache cleared. Downloads were not touched.");
   }
 }
