@@ -67,8 +67,7 @@
         const queue = queueStore.listenForQueue();
         const extractor = ytDlp.listenForUpdates();
         const activity = downloads.listenForActivity();
-        // Its own subscription to the same queue event the panel uses, rather
-        // than being called from the queue store -- see `radio.svelte.ts`.
+        // Autoplay runs in the core; this only hears what it is doing.
         const station = radio.watch();
 
         // Artwork for a just-saved track arrives after the save returned, so

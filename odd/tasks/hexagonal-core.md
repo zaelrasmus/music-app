@@ -215,7 +215,40 @@ Decisions:
     23, library_query 10, bindings 1, player_progress 44/2, app lib 3,
     architecture 4; clippy 0 errors; build links. Manual resume check after
     a restart: pending with the user.
-- [ ] 5. Radio autoplay in the core
+- [x] 5. Radio autoplay in the core
+  - 5a (core): `core/src/autoplay.rs`. `decide` ported from
+    `radio-decision.ts` (same guard order, `FRUITLESS_LIMIT` 3). `Radio`
+    holds the session (offered/exclusions, held station, fruitless count,
+    own context) and `Autoplay<E>` wraps the player's event sink like
+    `NowPlaying`, so the coordinator is untouched. `StationSource` port
+    (`Providers` -> `radio::station_for`). `RadioStatus {busy, seededBy,
+    notice}` goes out as `radio-status` (notice only on the first failure,
+    replacing the toast); `radio_status` command; `set_autoplay_radio` now
+    goes through `Radio::set_enabled` (turning on asks for the queue).
+    `PlayerHandle` is `Clone`. Handlers 116 -> 117; event contract 11.
+  - Behaviour fix vs the JS: a queue ending while a fetch is in flight now
+    plays that fetch instead of starting a second one.
+  - Tests: 14 unit (decide guards; prefetch-then-play as its own context;
+    off; repeat; exclusions accumulate across the radio's own stations; a
+    user context change resets; mid-fetch end; fallback seed; one notice and
+    the limit; disable drops the held station; enable asks for the queue).
+    Mid-fetch test initially passed for the wrong reason (instant fake);
+    fake now holds its answer behind a semaphore, and reverting the fix
+    makes it fail ("one fetch, not two"). E2E `core/tests/autoplay.rs`
+    through the real coordinator with real audio; its first assertion
+    (exactly one fetch) was wrong -- a one-track station is itself a last
+    track -- and was corrected; removing the wrapper makes it fail
+    ("asked 0 times").
+    Full suite `-j 1`: core lib 631/66, autoplay 1, restore_settings 8,
+    settings_persistence 5, two_tier_queue 9, playlists 23, library_query
+    10, bindings 1, player_progress 44/2, app lib 3, architecture 4; clippy
+    0 errors (known warnings only); build links.
+  - 5b (Svelte): `radio.svelte.ts` is a thin view (enabled from
+    `coreSettings`, busy/seededBy from `radio_status` + `radio-status`,
+    notice shown as a toast, toggle via `set_autoplay_radio`);
+    `radio-decision.ts` deleted. `bun run check` 0 errors / 4 warnings,
+    build, autofixer clean on `+page.svelte` and `radio-settings.svelte`.
+    Manual check pending with the user.
 - [ ] 6. Typed API module + typed `listen`; replace scattered `invoke` and duplicated types
 
 ## Phase 3 — yt-dlp latency
