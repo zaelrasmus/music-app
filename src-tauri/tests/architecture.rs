@@ -1,163 +1,72 @@
-//! Which modules are allowed to know about Tauri.
+//! Where the line between the core and the Tauri shell sits.
 //!
-//! The core is being made UI-agnostic so a Kotlin or native desktop shell can
-//! drive it the way the webview does today. Until the Tauri-free modules move
-//! into their own crate -- where the compiler enforces the boundary -- this
-//! test is the boundary.
+//! The core lives in its own package, `core/` (`music-core`), with no Tauri
+//! dependency, so the compiler now enforces the boundary: a core module that
+//! names Tauri simply does not build. A Kotlin or native desktop shell can
+//! drive that crate the way the webview does today.
 //!
-//! It is a ratchet in both directions. A module outside the list that starts
-//! referencing Tauri fails, because that is new coupling. A module on the list
-//! that no longer references Tauri also fails, because the list must shrink as
-//! the decoupling lands; otherwise the allowance quietly outlives its reason.
-//!
-//! Only the top-level `src/*.rs` files are scanned. `src/shell/` is the Tauri
-//! adapter layer -- it exists to know about Tauri, and turns the core's ports
-//! into webview traffic -- so it is outside the scan on purpose. The port it
-//! adapts, `src/events.rs`, gets a guard of its own below: a port that names
-//! Tauri would carry the coupling straight back into every module that uses it.
+//! What the compiler cannot stop is someone undoing the split itself -- adding
+//! Tauri back to the core's manifest, or growing logic in the shell instead of
+//! the core. These tests guard exactly that, and nothing else.
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// Modules that still reference Tauri. Never grows.
+fn manifest_dir() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn source_dir() -> PathBuf {
+    manifest_dir().join("src")
+}
+
+/// Dependency lines and tables in a manifest that name a Tauri crate.
 ///
-/// Only `lib`, the composition root, and it stays here for good: it builds the
-/// Tauri app and wires the adapters. Anything added beside it is new coupling.
-const ALLOWED: &[&str] = &[
-    "lib",
-];
-
-/// A reference outside a comment line. Doc and line comments mention Tauri
-/// legitimately, and counting them would make the list impossible to empty.
-fn references_tauri(source: &str) -> bool {
-    source
+/// Line-based on purpose: catches `tauri = ...`, `tauri-plugin-x = ...` in any
+/// dependency table, and `[dependencies.tauri...]`-style tables. Comments are
+/// skipped, since explaining why Tauri is absent is legitimate.
+fn tauri_dependencies(manifest: &str) -> Vec<String> {
+    manifest
         .lines()
-        .map(str::trim_start)
-        .filter(|line| !line.starts_with("//"))
-        .any(|line| {
-            line.contains("tauri::") || line.contains("tauri_plugin") || line.starts_with("use tauri")
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#'))
+        .filter(|line| {
+            let key = line.split('=').next().unwrap_or("").trim();
+            let is_key = line.contains('=') && key.starts_with("tauri");
+            let is_table = line.starts_with('[')
+                && line.contains("dependencies.")
+                && line
+                    .split("dependencies.")
+                    .nth(1)
+                    .is_some_and(|rest| rest.trim_start_matches('"').starts_with("tauri"));
+            is_key || is_table
         })
-}
-
-fn source_dir() -> std::path::PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
-}
-
-fn coupled_modules() -> BTreeSet<String> {
-    fs::read_dir(source_dir())
-        .expect("src directory is readable")
-        .map(|entry| entry.expect("directory entry").path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
-        .filter(|path| references_tauri(&fs::read_to_string(path).expect("source file is UTF-8")))
-        .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+        .map(str::to_owned)
         .collect()
 }
 
 #[test]
-fn only_allowed_modules_reference_tauri() {
-    let allowed: BTreeSet<String> = ALLOWED.iter().map(|m| m.to_string()).collect();
-    let coupled = coupled_modules();
-
-    let new_coupling: Vec<_> = coupled.difference(&allowed).collect();
-    let stale_allowance: Vec<_> = allowed.difference(&coupled).collect();
-
-    assert!(
-        new_coupling.is_empty(),
-        "these modules reference Tauri but are not in ALLOWED: {new_coupling:?}"
-    );
-    assert!(
-        stale_allowance.is_empty(),
-        "these modules no longer reference Tauri; remove them from ALLOWED: {stale_allowance:?}"
-    );
-}
-
-/// The Tauri a domain module may still name: the command attribute, the
-/// `State` its commands are handed, and the import of `State` itself.
-///
-/// That is the residue of being invoked by the webview, and it moves out with
-/// the commands. Anything else -- an `AppHandle`, `Manager`, a `Runtime` -- is
-/// the domain reaching back into the framework for something it should have
-/// been given, and that is the coupling that keeps it from running under
-/// another shell.
-fn is_command_plumbing(line: &str) -> bool {
-    if line.contains("#[tauri::command") || line.contains("State<") {
-        return true;
-    }
-    let Some(imported) = line
-        .strip_prefix("use tauri::")
-        .and_then(|rest| rest.trim_end().strip_suffix(';'))
-    else {
-        return false;
-    };
-    imported
-        .trim_start_matches('{')
-        .trim_end_matches('}')
-        .split(',')
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .all(|name| name == "State")
-}
-
-#[test]
-fn domain_modules_touch_tauri_only_through_commands() {
-    let mut offenders = Vec::new();
-    for entry in fs::read_dir(source_dir()).expect("src directory is readable") {
-        let path = entry.expect("directory entry").path();
-        if path.extension().is_none_or(|ext| ext != "rs") {
-            continue;
-        }
-        let module = path.file_stem().unwrap().to_string_lossy().into_owned();
-        // The composition root builds the Tauri app; knowing it is its job.
-        if module == "lib" {
-            continue;
-        }
-        let source = fs::read_to_string(&path).expect("source file is UTF-8");
-        for (index, line) in source.lines().enumerate() {
-            let line = line.trim();
-            if references_tauri(line) && !is_command_plumbing(line) {
-                offenders.push(format!("{module}.rs:{}: {line}", index + 1));
-            }
-        }
-    }
+fn the_core_does_not_depend_on_tauri() {
+    let path = manifest_dir().join("core").join("Cargo.toml");
+    let manifest = fs::read_to_string(&path)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}", path.display()));
+    let offenders = tauri_dependencies(&manifest);
     assert!(
         offenders.is_empty(),
-        "domain modules may only use #[tauri::command] and State<..>; take the \
-         dependency explicitly instead of through the Tauri app:\n{}",
-        offenders.join("\n")
+        "the core must stay UI-agnostic; it depends on Tauri through: {offenders:?}"
     );
 }
 
 #[test]
-fn command_plumbing_is_only_commands_and_state() {
-    assert!(is_command_plumbing("#[tauri::command]"));
-    assert!(is_command_plumbing("use tauri::State;"));
-    assert!(is_command_plumbing("use tauri::{State};"));
-    assert!(is_command_plumbing("db: tauri::State<'_, Db>,"));
-    assert!(!is_command_plumbing("use tauri::{AppHandle, State};"));
-    assert!(!is_command_plumbing("use tauri::Manager;"));
-    assert!(!is_command_plumbing("app: tauri::AppHandle,"));
+fn the_tauri_dependency_check_sees_keys_and_tables() {
+    assert_eq!(tauri_dependencies("tauri = \"2\"").len(), 1);
+    assert_eq!(tauri_dependencies("  tauri-plugin-store = \"2\"").len(), 1);
+    assert_eq!(tauri_dependencies("[target.'cfg(windows)'.dependencies.tauri]").len(), 1);
+    assert!(tauri_dependencies("# tauri = \"2\"\nserde = \"1\"").is_empty());
 }
 
-#[test]
-fn comment_lines_do_not_count_as_coupling() {
-    assert!(!references_tauri("//! Talks to tauri::AppHandle elsewhere.\nfn f() {}"));
-    assert!(references_tauri("use tauri::State;"));
-    assert!(references_tauri("    let _ = tauri::async_runtime::spawn(async {});"));
-}
-
-#[test]
-fn the_event_port_stays_free_of_tauri() {
-    let port = source_dir().join("events.rs");
-    let source = fs::read_to_string(&port).expect("src/events.rs exists and is UTF-8");
-    assert!(
-        !references_tauri(&source),
-        "src/events.rs is the core's event port; the Tauri side belongs in src/shell/"
-    );
-}
-
-/// Every `.rs` file under `dir`, at any depth.
-fn rust_files(dir: &Path) -> Vec<std::path::PathBuf> {
+fn rust_files(dir: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     for entry in fs::read_dir(dir).expect("directory is readable") {
         let path = entry.expect("directory entry").path();
@@ -189,4 +98,20 @@ fn the_shell_holds_no_sql() {
         offenders.is_empty(),
         "these shell files run SQL; move it into the domain module: {offenders:?}"
     );
+}
+
+/// The app package is the composition root plus `shell/`, nothing more.
+///
+/// A new top-level module here would be domain code on the wrong side of the
+/// boundary, out of reach of any other shell. It belongs in `core/`.
+#[test]
+fn the_app_crate_holds_only_the_shell() {
+    let top_level: BTreeSet<String> = fs::read_dir(source_dir())
+        .expect("src directory is readable")
+        .map(|entry| entry.expect("directory entry").path())
+        .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "rs"))
+        .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
+        .collect();
+    let expected: BTreeSet<String> = ["lib.rs", "main.rs"].map(String::from).into();
+    assert_eq!(top_level, expected, "domain code belongs in core/");
 }

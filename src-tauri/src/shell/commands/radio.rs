@@ -1,8 +1,8 @@
 use tauri::State;
 
-use crate::db::Db;
-use crate::paths::AppPaths;
-use crate::radio::Station;
+use music_core::db::Db;
+use music_core::paths::AppPaths;
+use music_core::radio::Station;
 
 #[tauri::command]
 pub async fn station_for(
@@ -11,5 +11,5 @@ pub async fn station_for(
     track_id: i64,
     exclude: Vec<i64>,
 ) -> Result<Station, String> {
-    crate::radio::station_for(&paths, &db.pool, track_id, exclude).await
+    music_core::radio::station_for(&paths, &db.pool, track_id, exclude).await
 }

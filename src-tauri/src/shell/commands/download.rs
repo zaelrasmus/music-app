@@ -1,8 +1,8 @@
 use tauri::State;
 
-use crate::db::Db;
+use music_core::db::Db;
 
 #[tauri::command]
 pub async fn delete_download(db: State<'_, Db>, track_id: i64) -> Result<(), String> {
-    crate::download::delete_download(&db.pool, track_id).await
+    music_core::download::delete_download(&db.pool, track_id).await
 }

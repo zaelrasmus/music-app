@@ -1,7 +1,7 @@
 use tauri::State;
 
-use crate::db::Db;
-use crate::paths::AppPaths;
+use music_core::db::Db;
+use music_core::paths::AppPaths;
 
 #[tauri::command]
 pub async fn track_waveform(
@@ -9,5 +9,5 @@ pub async fn track_waveform(
     paths: State<'_, AppPaths>,
     track_id: i64,
 ) -> Result<Option<Vec<u8>>, String> {
-    crate::waveform::track_waveform(&db.pool, &paths, track_id).await
+    music_core::waveform::track_waveform(&db.pool, &paths, track_id).await
 }

@@ -1,51 +1,4 @@
-pub mod audio_cache;
-mod collections;
-mod covers;
-pub mod db;
-pub mod device_watch;
-pub mod download_dir;
-pub mod radio;
-mod placeholder_art;
-mod download;
-mod downloads;
-#[cfg(test)]
-mod ytmusic_probe;
-mod engine;
-mod events;
-mod ytmusic;
-mod equalizer;
-#[cfg(test)]
-mod eq_bench;
-mod media_controls;
-mod netease;
-mod now_playing;
-mod paths;
-mod library;
-mod loudness;
-mod lrclib;
-mod infer;
-mod lyrics;
-mod loudness_sample;
-#[cfg(test)]
-mod loudness_window;
-mod playable;
-pub mod playlists;
-pub mod player;
-mod providers;
-mod queue;
-mod runtime;
-mod scanner;
-mod search;
 mod shell;
-pub mod sidecar;
-mod soundcloud;
-mod stream_urls;
-mod tags;
-mod transcode;
-mod tracks;
-mod updater;
-mod waveform;
-mod youtube;
 
 use tauri::Manager;
 
@@ -74,7 +27,7 @@ pub fn run() {
     // Must run before anything touches Tauri's runtime, or Tauri builds a
     // second one of its own. One runtime means one set of worker threads and
     // tasks spawned by the core and by Tauri can share tokio resources.
-    tauri::async_runtime::set(runtime::handle().clone());
+    tauri::async_runtime::set(music_core::runtime::handle().clone());
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -87,38 +40,38 @@ pub fn run() {
             // already stops when the platform has no answer, so nothing later
             // has to cope with not knowing -- and no domain module has to ask
             // Tauri where its own files are.
-            let paths = paths::AppPaths::new(data_dir.clone());
+            let paths = music_core::paths::AppPaths::new(data_dir.clone());
             app.manage(paths.clone());
 
             // Blocking here, rather than spawning, makes "the database is
             // ready" an invariant the frontend can rely on -- otherwise the
             // window can load and call a command before the pool is managed.
-            let db = tauri::async_runtime::block_on(db::init(&data_dir))?;
+            let db = tauri::async_runtime::block_on(music_core::db::init(&data_dir))?;
             let pool = db.pool.clone();
             app.manage(db);
-            app.manage(scanner::ScanLock::new());
+            app.manage(music_core::scanner::ScanLock::new());
             // Empty until the frontend restores the setting and tells us. Until
             // then `resolve` answers with the default, which is what a fresh
             // install wants anyway.
             //
             // Kept as a handle: the settings commands change it and the
             // download worker below reads it, and both must see one choice.
-            let download_dir = download_dir::DownloadDir::default();
+            let download_dir = music_core::download_dir::DownloadDir::default();
             app.manage(download_dir.clone());
-            app.manage(download_dir::CacheDir::default());
+            app.manage(music_core::download_dir::CacheDir::default());
 
             // Where the core announces what happened. Built once and shared:
             // the stateful pieces below hold it, and commands that announce
             // things take it from managed state. Managed before anything that
             // could emit, so no announcement is made into the void.
-            let events: events::Events =
+            let events: music_core::events::Events =
                 std::sync::Arc::new(shell::events::TauriEvents::new(app.handle().clone()));
             app.manage(events.clone());
 
             // The download queue and the one worker that drains it. One
             // queue: the commands reach it through managed state, the worker
             // through a clone of the same handle.
-            let (queue, doorbell) = downloads::Downloads::new(events.clone());
+            let (queue, doorbell) = music_core::downloads::Downloads::new(events.clone());
             app.manage(queue.clone());
 
             // yt-dlp updates itself by rewriting its own executable, which the
@@ -134,8 +87,8 @@ pub fn run() {
             // ffmpeg is not staged. It does not break when YouTube changes, and
             // it is 110 MB of copying to no purpose.
             let staged = matches!(
-                sidecar::seed(&paths, sidecar::Tool::YtDlp),
-                Ok(sidecar::Seed::Refreshed)
+                music_core::sidecar::seed(&paths, music_core::sidecar::Tool::YtDlp),
+                Ok(music_core::sidecar::Seed::Refreshed)
             );
 
             // Coordinator (queue, repeat, shuffle, volume) plus the dumb audio
@@ -150,13 +103,13 @@ pub fn run() {
             // reports "ffmpeg not found" per track, with the rest of the app --
             // library, playlists, settings -- still usable. Failing to launch
             // would tell the user less and cost them more.
-            let ffmpeg = sidecar::resolve(&paths, sidecar::Tool::Ffmpeg)
+            let ffmpeg = music_core::sidecar::resolve(&paths, music_core::sidecar::Tool::Ffmpeg)
                 .ok()
                 .map(|found| found.path);
 
             // Resolved once: the coordinator needs it to turn a saved YouTube
             // track into a playable stream.
-            let yt_dlp = sidecar::resolve(&paths, sidecar::Tool::YtDlp)
+            let yt_dlp = music_core::sidecar::resolve(&paths, music_core::sidecar::Tool::YtDlp)
                 .ok()
                 .map(|found| found.path);
 
@@ -165,13 +118,13 @@ pub fn run() {
             // One instance, shared: the settings commands and the player must
             // agree about the limit, or changing it would only take effect on
             // the next launch.
-            let audio_cache = audio_cache::AudioCache::new(data_dir.join("cache").join("audio"));
+            let audio_cache = music_core::audio_cache::AudioCache::new(data_dir.join("cache").join("audio"));
             app.manage(audio_cache.clone());
 
             // Cover art. Not under `cache/`: entries here are cheap to
             // rebuild but are referenced by id from the database, so clearing
             // them behind the app is a visible loss rather than a free one.
-            let cover_store = covers::CoverStore::new(data_dir.join("covers"));
+            let cover_store = music_core::covers::CoverStore::new(data_dir.join("covers"));
             app.manage(cover_store.clone());
 
             // Drains the download queue, one track at a time, for as long as
@@ -180,11 +133,11 @@ pub fn run() {
             //
             // The lock is the worker's alone: downloads are the only writes
             // it guards, and they all run through here.
-            downloads::spawn_worker(
+            music_core::downloads::spawn_worker(
                 queue,
-                download::Downloader {
+                music_core::download::Downloader {
                     paths: paths.clone(),
-                    lock: download::DownloadLock::new(),
+                    lock: music_core::download::DownloadLock::new(),
                     chosen: download_dir,
                     events: events.clone(),
                     pool: pool.clone(),
@@ -208,8 +161,8 @@ pub fn run() {
             // download, both of which need a user.
             {
                 let pool = pool.clone();
-                crate::runtime::spawn(async move {
-                    let _ = scanner::sweep_covers(&pool, &cover_store).await;
+                music_core::runtime::spawn(async move {
+                    let _ = music_core::scanner::sweep_covers(&pool, &cover_store).await;
                 });
             }
 
@@ -225,8 +178,8 @@ pub fn run() {
                 let pool = pool.clone();
                 let ffmpeg = ffmpeg.clone();
                 let cache = audio_cache.clone();
-                crate::runtime::spawn(async move {
-                    loudness::run(pool, ffmpeg, Some(cache)).await;
+                music_core::runtime::spawn(async move {
+                    music_core::loudness::run(pool, ffmpeg, Some(cache)).await;
                 });
             }
 
@@ -244,16 +197,16 @@ pub fn run() {
                 .and_then(|window| window_handle(&window))
                 .and_then(|hwnd| {
                     let handle = app.handle().clone();
-                    media_controls::spawn(hwnd, move |button| {
+                    music_core::media_controls::spawn(hwnd, move |button| {
                         // Buttons arrive on a system thread with no async
                         // context, so this hops onto the runtime rather than
                         // sending from where it was called.
                         let handle = handle.clone();
-                        crate::runtime::spawn(async move {
-                            use media_controls::Button;
-                            use player::PlayerCommand;
+                        music_core::runtime::spawn(async move {
+                            use music_core::media_controls::Button;
+                            use music_core::player::PlayerCommand;
 
-                            let Some(player) = handle.try_state::<player::PlayerHandle>() else {
+                            let Some(player) = handle.try_state::<music_core::player::PlayerHandle>() else {
                                 // A key pressed during startup, before the
                                 // player exists. Dropping it is right.
                                 return;
@@ -271,8 +224,8 @@ pub fn run() {
                 });
 
             let now_playing = media.map(|bridge| {
-                now_playing::NowPlaying::new(
-                    app.handle().clone(),
+                music_core::now_playing::NowPlaying::new(
+                    shell::events::TauriPlayerEvents::new(app.handle().clone()),
                     bridge,
                     pool.clone(),
                     data_dir.join("covers"),
@@ -286,12 +239,12 @@ pub fn run() {
             // and read by the settings picker. Managed as well as handed over
             // so the picker can ask without going through the coordinator --
             // it is a fact to look up, not a playback decision to make.
-            let active_output = device_watch::ActiveOutput::default();
+            let active_output = music_core::device_watch::ActiveOutput::default();
             app.manage(active_output.clone());
 
             match now_playing {
                 Some(now_playing) => {
-                    app.manage(player::spawn(
+                    app.manage(music_core::player::spawn(
                         now_playing,
                         pool,
                         ffmpeg,
@@ -301,8 +254,8 @@ pub fn run() {
                     ));
                 }
                 None => {
-                    app.manage(player::spawn(
-                        app.handle().clone(),
+                    app.manage(music_core::player::spawn(
+                        shell::events::TauriPlayerEvents::new(app.handle().clone()),
                         pool,
                         ffmpeg,
                         yt_dlp,
@@ -320,9 +273,9 @@ pub fn run() {
             // itself: that the binary underneath it was written moments ago
             // by an install or an upgrade, which is worth a check of its own
             // rather than a place in the daily rota.
-            let updater = updater::Updater::new(events, paths);
+            let updater = music_core::updater::Updater::new(events, paths);
             app.manage(updater.clone());
-            updater::spawn(&updater, staged);
+            music_core::updater::spawn(&updater, staged);
 
             // The window is created hidden so that the first frame the user
             // sees is already themed and laid out -- an undecorated window
@@ -335,7 +288,7 @@ pub fn run() {
             // from the app not starting. Showing late is a bad first frame;
             // never showing is a bug report with nothing to look at.
             if let Some(window) = app.get_webview_window("main") {
-                crate::runtime::spawn(async move {
+                music_core::runtime::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                     // A no-op if the frontend got there first.
                     let _ = window.show();

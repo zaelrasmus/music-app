@@ -5,7 +5,8 @@
 //! would have had to impersonate Tauri to hear that a scan finished. Now the
 //! domain reports *what happened* as an [`AppEvent`], and each shell decides
 //! *how to deliver it* -- the Tauri one turns it into the same named event
-//! with the same JSON the frontend has always received (`crate::shell`).
+//! with the same JSON the frontend has always received (`shell::events` in
+//! the `music-app` crate).
 //!
 //! Typed variants rather than a name and a `serde_json::Value`: the wire name
 //! is a fact about one shell, and a shell that does not speak JSON at all

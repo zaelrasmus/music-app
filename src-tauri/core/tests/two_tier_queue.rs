@@ -9,7 +9,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use music_app_lib::player::{
+use music_core::player::{
     self, PlaybackState, PlayerCommand, PlayerEvents, PlayerProgress, PlayerStatus, QueueState,
 };
 
@@ -23,7 +23,7 @@ use music_app_lib::player::{
 /// track, three times, and then halting. That looks exactly like a queue-order
 /// bug rather than a missing binary.
 fn ffmpeg() -> Option<std::path::PathBuf> {
-    music_app_lib::sidecar::staged_for_tests(music_app_lib::sidecar::Tool::Ffmpeg)
+    music_core::sidecar::staged_for_tests(music_core::sidecar::Tool::Ffmpeg)
 }
 #[derive(Default)]
 struct Captured {
@@ -142,8 +142,8 @@ fn write_wav(path: &std::path::Path, millis: u32) {
 async fn fixture(
     base: &std::path::Path,
     millis: u32,
-) -> (music_app_lib::db::Db, Vec<i64>) {
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+) -> (music_core::db::Db, Vec<i64>) {
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     let mut ids = Vec::new();
     for name in ["A", "B", "C", "D"] {
@@ -369,7 +369,7 @@ async fn a_repeated_track_starts_each_loop_from_the_beginning() {
         .unwrap();
     handle
         .send(PlayerCommand::SetRepeat(
-            music_app_lib::player::RepeatMode::One,
+            music_core::player::RepeatMode::One,
         ))
         .unwrap();
 

@@ -1,7 +1,7 @@
 use tauri::State;
 
-use crate::device_watch::ActiveOutput;
-use crate::player::{OutputStatus, PlayerHandle, RepeatMode, Sleep};
+use music_core::device_watch::ActiveOutput;
+use music_core::player::{OutputStatus, PlayerHandle, RepeatMode, Sleep};
 
 #[tauri::command]
 pub async fn play_queue(
@@ -10,17 +10,17 @@ pub async fn play_queue(
     context_name: Option<String>,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::play_queue(&player, track_ids, start_index, context_name).await
+    music_core::player::play_queue(&player, track_ids, start_index, context_name).await
 }
 
 #[tauri::command]
 pub async fn play_next(track_id: i64, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::play_next(&player, track_id).await
+    music_core::player::play_next(&player, track_id).await
 }
 
 #[tauri::command]
 pub async fn add_to_queue(track_id: i64, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::add_to_queue(&player, track_id).await
+    music_core::player::add_to_queue(&player, track_id).await
 }
 
 #[tauri::command]
@@ -28,7 +28,7 @@ pub async fn remove_from_queue(
     entry_id: u64,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::remove_from_queue(&player, entry_id).await
+    music_core::player::remove_from_queue(&player, entry_id).await
 }
 
 #[tauri::command]
@@ -36,12 +36,12 @@ pub async fn play_queued_entry(
     entry_id: u64,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::play_queued_entry(&player, entry_id).await
+    music_core::player::play_queued_entry(&player, entry_id).await
 }
 
 #[tauri::command]
 pub async fn play_upcoming(offset: usize, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::play_upcoming(&player, offset).await
+    music_core::player::play_upcoming(&player, offset).await
 }
 
 #[tauri::command]
@@ -50,17 +50,17 @@ pub async fn reorder_queue(
     to_index: usize,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::reorder_queue(&player, entry_id, to_index).await
+    music_core::player::reorder_queue(&player, entry_id, to_index).await
 }
 
 #[tauri::command]
 pub async fn clear_queue(player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::clear_queue(&player).await
+    music_core::player::clear_queue(&player).await
 }
 
 #[tauri::command]
 pub async fn request_queue_state(player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::request_queue_state(&player).await
+    music_core::player::request_queue_state(&player).await
 }
 
 #[tauri::command]
@@ -68,7 +68,7 @@ pub async fn set_keep_abandoned(
     enabled: bool,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::set_keep_abandoned(&player, enabled).await
+    music_core::player::set_keep_abandoned(&player, enabled).await
 }
 
 #[tauri::command]
@@ -77,62 +77,62 @@ pub async fn restore_playback(
     position_secs: f64,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::restore_playback(&player, track_id, position_secs).await
+    music_core::player::restore_playback(&player, track_id, position_secs).await
 }
 
 #[tauri::command]
 pub async fn toggle_play_pause(player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::toggle_play_pause(&player).await
+    music_core::player::toggle_play_pause(&player).await
 }
 
 #[tauri::command]
 pub async fn next_track(player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::next_track(&player).await
+    music_core::player::next_track(&player).await
 }
 
 #[tauri::command]
 pub async fn previous_track(player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::previous_track(&player).await
+    music_core::player::previous_track(&player).await
 }
 
 #[tauri::command]
 pub async fn stop(player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::stop(&player).await
+    music_core::player::stop(&player).await
 }
 
 #[tauri::command]
 pub async fn set_volume(volume: f32, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_volume(&player, volume).await
+    music_core::player::set_volume(&player, volume).await
 }
 
 #[tauri::command]
 pub async fn set_muted(muted: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_muted(&player, muted).await
+    music_core::player::set_muted(&player, muted).await
 }
 
 #[tauri::command]
 pub async fn set_repeat(mode: RepeatMode, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_repeat(&player, mode).await
+    music_core::player::set_repeat(&player, mode).await
 }
 
 #[tauri::command]
 pub async fn set_loop_queue(on: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_loop_queue(&player, on).await
+    music_core::player::set_loop_queue(&player, on).await
 }
 
 #[tauri::command]
 pub async fn set_volume_ceiling(db: f32, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_volume_ceiling(&player, db).await
+    music_core::player::set_volume_ceiling(&player, db).await
 }
 
 #[tauri::command]
 pub async fn set_normalize(on: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_normalize(&player, on).await
+    music_core::player::set_normalize(&player, on).await
 }
 
 #[tauri::command]
 pub async fn output_status(active: State<'_, ActiveOutput>) -> Result<OutputStatus, String> {
-    crate::player::output_status(&active).await
+    music_core::player::output_status(&active).await
 }
 
 #[tauri::command]
@@ -140,22 +140,22 @@ pub async fn set_output_device(
     id: Option<String>,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::set_output_device(&player, id).await
+    music_core::player::set_output_device(&player, id).await
 }
 
 #[tauri::command]
 pub async fn set_gapless(on: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_gapless(&player, on).await
+    music_core::player::set_gapless(&player, on).await
 }
 
 #[tauri::command]
 pub async fn set_trim_silence(on: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_trim_silence(&player, on).await
+    music_core::player::set_trim_silence(&player, on).await
 }
 
 #[tauri::command]
 pub async fn set_shuffle(shuffle: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_shuffle(&player, shuffle).await
+    music_core::player::set_shuffle(&player, shuffle).await
 }
 
 #[tauri::command]
@@ -163,7 +163,7 @@ pub async fn set_sleep_timer(
     sleep: Option<Sleep>,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::set_sleep_timer(&player, sleep).await
+    music_core::player::set_sleep_timer(&player, sleep).await
 }
 
 #[tauri::command]
@@ -171,12 +171,12 @@ pub async fn set_loop_points(
     points: Option<(f64, f64)>,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::set_loop_points(&player, points).await
+    music_core::player::set_loop_points(&player, points).await
 }
 
 #[tauri::command]
 pub async fn seek(position_secs: f64, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::seek(&player, position_secs).await
+    music_core::player::seek(&player, position_secs).await
 }
 
 #[tauri::command]
@@ -184,7 +184,7 @@ pub async fn set_equalizer_enabled(
     on: bool,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::set_equalizer_enabled(&player, on).await
+    music_core::player::set_equalizer_enabled(&player, on).await
 }
 
 #[tauri::command]
@@ -192,15 +192,15 @@ pub async fn set_equalizer_bands(
     bands: Vec<f32>,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    crate::player::set_equalizer_bands(&player, bands).await
+    music_core::player::set_equalizer_bands(&player, bands).await
 }
 
 #[tauri::command]
 pub async fn equalizer_bands() -> Vec<f32> {
-    crate::player::equalizer_bands().await
+    music_core::player::equalizer_bands().await
 }
 
 #[tauri::command]
 pub async fn set_target_lufs(lufs: f32, player: State<'_, PlayerHandle>) -> Result<(), String> {
-    crate::player::set_target_lufs(&player, lufs).await
+    music_core::player::set_target_lufs(&player, lufs).await
 }

@@ -63,7 +63,7 @@ const MAX_EXPANDED: u32 = 200;
 /// Returns `Ok(vec![])` rather than an error when the provider cannot be
 /// searched this way, because the UI does not offer the tab in the first place
 /// -- reaching here at all would be a bug, not something to explain to a user.
-pub(crate) async fn search(
+pub async fn search(
     paths: &AppPaths,
     provider: Provider,
     kind: SearchKind,

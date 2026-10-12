@@ -2521,6 +2521,21 @@ dependencies = [
 name = "music-app"
 version = "0.1.0"
 dependencies = [
+ "music-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-store",
+ "tokio",
+]
+
+[[package]]
+name = "music-core"
+version = "0.1.0"
+dependencies = [
  "dunce",
  "image",
  "lofty",
@@ -2533,11 +2548,6 @@ dependencies = [
  "sha2 0.10.9",
  "souvlaki",
  "sqlx",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-store",
  "tokio",
  "url",
  "walkdir",

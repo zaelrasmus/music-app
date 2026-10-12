@@ -120,7 +120,7 @@ pub struct ArtistLink {
 }
 
 /// What clicking a track's artist should open.
-pub(crate) async fn artist_link_for(
+pub async fn artist_link_for(
     pool: &sqlx::SqlitePool,
     track_id: i64,
 ) -> Result<ArtistLink, String> {

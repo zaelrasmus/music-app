@@ -256,7 +256,8 @@ fn bundled_candidates(tool: Tool, file_name: &str) -> Vec<PathBuf> {
     // executable sits in target/debug rather than beside it.
     #[cfg(debug_assertions)]
     {
-        let staged = Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries");
+        // The core is its own package; the sidecars stay beside the Tauri app.
+        let staged = Path::new(env!("CARGO_MANIFEST_DIR")).join("../binaries");
         candidates.push(staged.join(format!(
             "{}-{}{EXE_SUFFIX}",
             tool.base_name(),
@@ -282,7 +283,8 @@ fn bundled_candidates(tool: Tool, file_name: &str) -> Vec<PathBuf> {
 #[doc(hidden)]
 pub fn staged_for_tests(tool: Tool) -> Option<std::path::PathBuf> {
     let file_name = format!("{}{EXE_SUFFIX}", tool.base_name());
-    let staged = Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries");
+    // The core is its own package; the sidecars stay beside the Tauri app.
+    let staged = Path::new(env!("CARGO_MANIFEST_DIR")).join("../binaries");
 
     bundled_candidates(tool, &file_name)
         .into_iter()

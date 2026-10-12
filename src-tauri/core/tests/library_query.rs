@@ -7,12 +7,12 @@
 
 use sqlx::SqlitePool;
 
-async fn fixture(name: &str) -> (music_app_lib::db::Db, std::path::PathBuf) {
+async fn fixture(name: &str) -> (music_core::db::Db, std::path::PathBuf) {
     let base = std::env::temp_dir().join(format!("music-app-query-{name}"));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base).await.unwrap();
+    let db = music_core::db::init(&base).await.unwrap();
     (db, base)
 }
 

@@ -46,7 +46,19 @@ Branch: `refactor/hexagonal-core`
 - [x] 3. Event-sink port replacing `AppHandle` + `Emitter` outside adapters
 - [x] 4. App-paths injection replacing `AppHandle` + `Manager` path/state lookups
 - [x] 5. Move command handlers into `shell/commands/` adapters (by area, several commits)
-- [ ] 6. Cargo workspace: move Tauri-free modules into a `core` crate without a `tauri` dependency
+- [x] 6. Cargo workspace: move Tauri-free modules into a `core` crate without a `tauri` dependency
+  - Layout: `src-tauri/` stays the workspace root and the Tauri app package
+    (Tauri CLI, `target/`, `Cargo.lock`, `binaries/` unchanged); new member
+    `src-tauri/core/` = package `music-core`, lib `music_core`.
+  - Moves: every `src/*.rs` except `lib.rs`/`main.rs`; `migrations/`;
+    integration tests except `architecture.rs`.
+  - Known adjustments: `sidecar` dev lookup of `binaries/` becomes
+    `CARGO_MANIFEST_DIR/../binaries`; `collections::search` and
+    `tracks::artist_link_for` become `pub`; core version must match the app
+    (lrclib sends `CARGO_PKG_VERSION` as its User-Agent).
+    `TAURI_ENV_TARGET_TRIPLE` is a CLI-set env var, so it still reaches core.
+  - Guard: the compiler now enforces the boundary; `architecture.rs` checks
+    the core manifest has no `tauri*` dependency and the shell holds no SQL.
 - [ ] 7. Typed command/event contract with generated TS types
 
 ## Phase 2 — Dumb Svelte adapter
@@ -187,7 +199,28 @@ Branch: `refactor/hexagonal-core`
   library_query 10, playlists 23, two_tier_queue 9, player_progress 44/2.
   Clippy warnings unchanged in kind; build links.
 
+### Task 6 — core crate
+
+- `src-tauri/core` = `music-core` (44 modules, migrations, 4 integration
+  tests; all moved with `git mv`). App crate keeps `lib.rs`, `main.rs`,
+  `shell/`, and deps tauri + plugins, serde, serde_json, tokio (`time`).
+- Orphan rule: `impl PlayerEvents for AppHandle` became the newtype
+  `shell::events::TauriPlayerEvents<R>`.
+- Made `pub`: `collections::search`, `tracks::artist_link_for`,
+  `scanner::sweep_covers`. Sidecar dev lookup uses `../binaries`.
+- RED: new `architecture.rs` failed before `core/` existed (manifest missing;
+  46 files in the app crate); GREEN: 4 pass.
+- `cargo tree -p music-core -i tauri`: no match. Per-target `-j 1`: core lib
+  601/66 (+1 app shell test = 602; one known flaky reopen-audio failure,
+  passed on rerun), library_query 10, playlists 23, two_tier_queue 9,
+  player_progress 44/2, architecture 4. Clippy 0 errors; build links;
+  handler idents identical (113).
+
 ### Follow-ups (outside this feature)
+
+- Pre-existing broken rustdoc links: `download.rs` -> `download_track`
+  (lives in `downloads`), `download_dir.rs` -> `check_choice` (no such fn);
+  4 public docs link private items.
 
 - Flaky: `player_progress::gapless_measurably_shortens_the_handover`.
 - Flaky: `engine::reopen_audio_tests::the_decode_a_reopen_rebuilds_is_the_same_audio`

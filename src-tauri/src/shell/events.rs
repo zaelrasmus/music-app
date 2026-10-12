@@ -9,9 +9,9 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use crate::downloads::Downloads;
-use crate::events::{AppEvent, EventSink};
-use crate::player::{PlayerEvents, PlayerProgress, PlayerStatus, QueueState};
+use music_core::downloads::Downloads;
+use music_core::events::{AppEvent, EventSink};
+use music_core::player::{PlayerEvents, PlayerProgress, PlayerStatus, QueueState};
 
 pub const COVER_READY_EVENT: &str = "cover-ready";
 /// Carries the whole snapshot, as the player and queue events do.
@@ -78,38 +78,55 @@ impl<R: Runtime> EventSink for TauriEvents<R> {
 /// The player's own sink, kept separate from [`EventSink`] for the reason
 /// given on [`PlayerEvents`]: it is called on every progress tick and is
 /// generic so the coordinator pays no vtable for it.
-impl<R: Runtime> PlayerEvents for AppHandle<R> {
+///
+/// A newtype because the trait and `AppHandle` now live in other crates, and
+/// the orphan rule forbids implementing one directly for the other.
+pub struct TauriPlayerEvents<R: Runtime>(AppHandle<R>);
+
+impl<R: Runtime> TauriPlayerEvents<R> {
+    pub fn new(app: AppHandle<R>) -> Self {
+        Self(app)
+    }
+}
+
+impl<R: Runtime> Clone for TauriPlayerEvents<R> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<R: Runtime> PlayerEvents for TauriPlayerEvents<R> {
     fn state(&self, status: PlayerStatus) {
-        let _ = self.emit(PLAYER_STATE_EVENT, status);
+        let _ = self.0.emit(PLAYER_STATE_EVENT, status);
     }
 
     fn progress(&self, progress: PlayerProgress) {
-        let _ = self.emit(PLAYER_PROGRESS_EVENT, progress);
+        let _ = self.0.emit(PLAYER_PROGRESS_EVENT, progress);
     }
 
     fn error(&self, message: String) {
-        let _ = self.emit(PLAYER_ERROR_EVENT, message);
+        let _ = self.0.emit(PLAYER_ERROR_EVENT, message);
     }
 
     fn queue(&self, queue: QueueState) {
-        let _ = self.emit(PLAYER_QUEUE_EVENT, queue);
+        let _ = self.0.emit(PLAYER_QUEUE_EVENT, queue);
     }
 
     fn ended(&self) {
-        let _ = self.emit(PLAYER_ENDED_EVENT, ());
+        let _ = self.0.emit(PLAYER_ENDED_EVENT, ());
     }
 
     /// Silent when the download state is not managed yet: this is an
     /// indicator, and nothing should fail because an indicator could not be
     /// updated.
     fn caching(&self, track_id: i64, title: Option<String>) {
-        let Some(downloads) = self.try_state::<Downloads>() else {
+        let Some(downloads) = self.0.try_state::<Downloads>() else {
             return;
         };
 
         match title {
-            Some(title) => crate::downloads::caching_started(&downloads, track_id, title),
-            None => crate::downloads::caching_finished(&downloads, track_id),
+            Some(title) => music_core::downloads::caching_started(&downloads, track_id, title),
+            None => music_core::downloads::caching_finished(&downloads, track_id),
         }
     }
 }
@@ -117,10 +134,10 @@ impl<R: Runtime> PlayerEvents for AppHandle<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::covers::CoverReady;
-    use crate::downloads::{Activity, Caching};
-    use crate::scanner::ScanProgress;
-    use crate::updater::Status;
+    use music_core::covers::CoverReady;
+    use music_core::downloads::{Activity, Caching};
+    use music_core::scanner::ScanProgress;
+    use music_core::updater::Status;
     use serde_json::to_value;
 
     /// The names the frontend `listen`s for. Copied from the code that emitted

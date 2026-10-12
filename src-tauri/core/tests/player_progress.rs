@@ -8,7 +8,7 @@
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use music_app_lib::player::{
+use music_core::player::{
     self, PlayerCommand, PlayerEvents, PlayerProgress, PlayerStatus, QueueState,
 };
 
@@ -40,7 +40,7 @@ static TIMING: LazyLock<tokio::sync::Mutex<()>> =
 /// track, three times, and then halting. That looks exactly like a queue-order
 /// bug rather than a missing binary.
 fn ffmpeg() -> Option<std::path::PathBuf> {
-    music_app_lib::sidecar::staged_for_tests(music_app_lib::sidecar::Tool::Ffmpeg)
+    music_core::sidecar::staged_for_tests(music_core::sidecar::Tool::Ffmpeg)
 }
 #[derive(Default)]
 struct Captured {
@@ -89,7 +89,7 @@ impl PlayerEvents for Recorder {
             .state_seq
             .lock()
             .unwrap()
-            .push((seq, status.track_id, status.state == music_app_lib::player::PlaybackState::Playing));
+            .push((seq, status.track_id, status.state == music_core::player::PlaybackState::Playing));
         self.0.states.lock().unwrap().push(status);
     }
 
@@ -177,7 +177,7 @@ async fn progress_reaches_the_ui_while_a_track_plays() {
     let wav = base.join("tone.wav");
     write_wav(&wav);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state) \
          VALUES ('local', 'Tone', ?, 'present')",
@@ -257,7 +257,7 @@ async fn an_opus_file_plays_through_ffmpeg() {
         }
     }
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state) \
          VALUES ('local', 'Opus Tone', ?, 'present')",
@@ -332,7 +332,7 @@ async fn a_saved_youtube_track_streams() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     // Metadata only, exactly as `save_remote_track` writes it: no local_path.
     sqlx::query(
@@ -465,7 +465,7 @@ async fn a_saved_soundcloud_track_streams() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     sqlx::query(
         "INSERT INTO tracks (source, title, state, remote_id, remote_url) \
@@ -548,7 +548,7 @@ async fn a_stream_can_be_seeked_and_reports_the_real_position() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, state, remote_id, remote_url) \
          VALUES ('youtube', 'Never Gonna Give You Up', 'saved', 'dQw4w9WgXcQ', \
@@ -648,7 +648,7 @@ async fn a_local_file_still_seeks_natively() {
     let wav = base.join("tone.wav");
     write_wav(&wav);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state) \
          VALUES ('local', 'Tone', ?, 'present')",
@@ -723,7 +723,7 @@ async fn replaying_a_stream_skips_the_resolve() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, state, remote_id, remote_url) \
          VALUES ('youtube', 'Never Gonna Give You Up', 'saved', 'dQw4w9WgXcQ', \
@@ -840,7 +840,7 @@ async fn the_next_stream_is_ready_before_the_current_track_ends() {
     let wav = base.join("tone.wav");
     write_wav_secs(&wav, 12);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     let local: i64 = sqlx::query_scalar(
         "INSERT INTO tracks (source, title, local_path, state) \
@@ -961,7 +961,7 @@ async fn a_streamed_track_is_cached_and_replays_without_the_network() {
     std::fs::create_dir_all(&base).unwrap();
 
     let cache_dir = base.join("cache");
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     // A short track, so it can be played to the end inside a test -- only a
     // complete decode commits a cache entry.
@@ -996,7 +996,7 @@ async fn a_streamed_track_is_cached_and_replays_without_the_network() {
             db.pool.clone(),
             Some(std::path::PathBuf::from("ffmpeg")),
             Some(std::path::PathBuf::from("yt-dlp")),
-            Some(music_app_lib::audio_cache::AudioCache::new(cache_dir.clone())),
+            Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
             Default::default(),
         );
 
@@ -1043,7 +1043,7 @@ async fn a_streamed_track_is_cached_and_replays_without_the_network() {
         ffmpeg(),
         // The whole point: there is no way to resolve a stream now.
         None,
-        Some(music_app_lib::audio_cache::AudioCache::new(cache_dir.clone())),
+        Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
         Default::default(),
     );
 
@@ -1094,7 +1094,7 @@ async fn commands_are_answered_while_a_track_is_loading() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, state, remote_id, remote_url) \
          VALUES ('youtube', 'Never Gonna Give You Up', 'saved', 'dQw4w9WgXcQ', \
@@ -1138,7 +1138,7 @@ async fn commands_are_answered_while_a_track_is_loading() {
         .lock()
         .unwrap()
         .iter()
-        .any(|s| s.state == music_app_lib::player::PlaybackState::Loading);
+        .any(|s| s.state == music_core::player::PlaybackState::Loading);
     if !loading {
         eprintln!("SKIP: the load never started (upstream/environment)");
         return;
@@ -1202,7 +1202,7 @@ async fn a_restored_track_waits_in_the_bar_then_resumes_where_it_was() {
     let wav = base.join("tone.wav");
     write_wav_secs(&wav, 180);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     let track_id: i64 = sqlx::query_scalar(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
          VALUES ('local', 'Tone', ?, 'present', ?) RETURNING id",
@@ -1238,7 +1238,7 @@ async fn a_restored_track_waits_in_the_bar_then_resumes_where_it_was() {
     assert_eq!(latest.track_id, Some(track_id), "the track should be shown");
     assert_eq!(
         latest.state,
-        music_app_lib::player::PlaybackState::Stopped,
+        music_core::player::PlaybackState::Stopped,
         "restoring must not start playback"
     );
     assert!(
@@ -1296,7 +1296,7 @@ async fn a_position_at_the_end_of_a_track_is_not_restored() {
     let wav = base.join("tone.wav");
     write_wav_secs(&wav, 60);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     let track_id: i64 = sqlx::query_scalar(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
          VALUES ('local', 'Tone', ?, 'present', 60) RETURNING id",
@@ -1343,7 +1343,7 @@ async fn a_track_left_part_way_through_is_fetched_for_offline() {
     std::fs::create_dir_all(&base).unwrap();
 
     let cache_dir = base.join("cache");
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     // A 19-second clip, so "half of it" arrives quickly and the duration cap
     // is comfortably clear.
@@ -1362,7 +1362,7 @@ async fn a_track_left_part_way_through_is_fetched_for_offline() {
         db.pool.clone(),
         ffmpeg(),
         Some(std::path::PathBuf::from("yt-dlp")),
-        Some(music_app_lib::audio_cache::AudioCache::new(cache_dir.clone())),
+        Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
         Default::default(),
     );
 
@@ -1446,7 +1446,7 @@ async fn the_offline_copy_guards_hold() {
     std::fs::create_dir_all(&base).unwrap();
 
     let cache_dir = base.join("cache");
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     let wav = base.join("tone.wav");
     write_wav_secs(&wav, 60);
@@ -1467,7 +1467,7 @@ async fn the_offline_copy_guards_hold() {
         db.pool.clone(),
         None,
         None,
-        Some(music_app_lib::audio_cache::AudioCache::new(cache_dir.clone())),
+        Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
         Default::default(),
     );
 
@@ -1509,7 +1509,7 @@ async fn a_play_is_recorded_only_once_it_has_been_listened_to() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     // Short enough to finish inside the test, and far below the 30s threshold,
     // so only the natural end can record it.
@@ -1623,7 +1623,7 @@ async fn leaving_a_streamed_track_part_way_announces_the_cache_fill() {
     // costs the better part of a second before the first sample is heard.
     write_wav_secs(&wav, 6);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     // Inserted as `downloaded` so it plays from the file with no network, and
     // so the schema accepts a `local_path` at all -- a `saved` row may not
@@ -1661,7 +1661,7 @@ async fn leaving_a_streamed_track_part_way_announces_the_cache_fill() {
         db.pool.clone(),
         ffmpeg(),
         Some(base.join("no-such-yt-dlp.exe")),
-        Some(music_app_lib::audio_cache::AudioCache::new(
+        Some(music_core::audio_cache::AudioCache::new(
             base.join("cache"),
         )),
         Default::default(),
@@ -1740,7 +1740,7 @@ async fn a_track_that_never_starts_still_resets_the_position() {
     let wav = base.join("plays.wav");
     write_wav_secs(&wav, 6);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state) \
@@ -1836,7 +1836,7 @@ async fn the_state_and_the_queue_agree_about_what_is_playing() {
     let wav = base.join("audition.wav");
     write_wav(&wav);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     // Exactly what auditioning a search result leaves behind: a remote track
     // that is deliberately *not* in the library. Held as `downloaded` against
@@ -1915,7 +1915,7 @@ async fn changing_track_leaves_nothing_of_the_previous_one_in_the_bar() {
     write_wav(&first);
     write_wav(&second);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     let local: i64 = sqlx::query_scalar(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
@@ -2014,7 +2014,7 @@ async fn a_cache_copy_that_will_not_decode_is_thrown_away() {
     let poisoned = cache_dir.join("youtube-abcdefghijk.mka");
     std::fs::write(&poisoned, vec![0x7fu8; 64 * 1024]).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     let track_id: i64 = sqlx::query_scalar(
         "INSERT INTO tracks \
          (source, title, duration_secs, state, remote_id, remote_url) \
@@ -2036,7 +2036,7 @@ async fn a_cache_copy_that_will_not_decode_is_thrown_away() {
         // Deliberately absent, so the retry after eviction fails immediately
         // instead of going to the network. Eviction is what is under test.
         Some(base.join("no-such-yt-dlp.exe")),
-        Some(music_app_lib::audio_cache::AudioCache::new(cache_dir.clone())),
+        Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
         Default::default(),
     );
 
@@ -2110,7 +2110,7 @@ async fn a_cache_copy_ffmpeg_complains_about_does_not_survive_the_play() {
     let poisoned = cache_dir.join("youtube-abcdefghijk.mka");
     std::fs::write(&poisoned, cut).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     let track_id: i64 = sqlx::query_scalar(
         "INSERT INTO tracks \
          (source, title, duration_secs, state, remote_id, remote_url) \
@@ -2128,7 +2128,7 @@ async fn a_cache_copy_ffmpeg_complains_about_does_not_survive_the_play() {
         db.pool.clone(),
         Some(ffmpeg),
         Some(base.join("no-such-yt-dlp.exe")),
-        Some(music_app_lib::audio_cache::AudioCache::new(cache_dir.clone())),
+        Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
         Default::default(),
     );
 
@@ -2195,7 +2195,7 @@ async fn a_track_that_starts_playing_is_also_described() {
     let wav = base.join("tone.wav");
     write_wav(&wav);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state) \
          VALUES ('local', 'Tone', ?, 'present')",
@@ -2283,7 +2283,7 @@ async fn the_bar_can_name_a_streamed_track() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     // Exactly what `save_remote_track` writes when a search result is played:
     // metadata, no local path, and deliberately *not* in the library.
@@ -2414,7 +2414,7 @@ async fn the_bar_can_name_a_stream_chosen_mid_listen() {
     let wav = base.join("tone.wav");
     write_wav_secs(&wav, 30);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     // A local library track, then the audition that interrupts it.
     sqlx::query(
@@ -2576,7 +2576,7 @@ async fn the_bar_can_name_a_stream_it_advanced_into() {
     let wav = base.join("tone.wav");
     write_wav_secs(&wav, 12);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, in_library) \
@@ -2679,7 +2679,7 @@ async fn without_a_decoder_the_player_stops_and_says_why() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
 
     let mut ids = Vec::new();
     for name in ["First", "Second", "Third"] {
@@ -2759,7 +2759,7 @@ async fn one_track_hands_over_to_the_next_without_a_gap() {
     write_wav_secs(&first, 3);
     write_wav_secs(&second, 3);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     for (title, path) in [("First", &first), ("Second", &second)] {
         sqlx::query(
             "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
@@ -2855,7 +2855,7 @@ async fn handover_gap(name: &str, gapless: bool) -> Option<Duration> {
     write_wav_secs(&first, 3);
     write_wav_secs(&second, 3);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     for (title, path) in [("First", &first), ("Second", &second)] {
         sqlx::query(
             "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
@@ -2979,7 +2979,7 @@ async fn the_reported_tracks_hand_over_without_a_gap() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     for (title, url, secs) in [FIRST, SECOND] {
         sqlx::query(
             "INSERT INTO tracks (source, title, state, remote_id, remote_url, duration_secs, \
@@ -2999,7 +2999,7 @@ async fn the_reported_tracks_hand_over_without_a_gap() {
         .await
         .unwrap();
 
-    let yt_dlp = music_app_lib::sidecar::staged_for_tests(music_app_lib::sidecar::Tool::YtDlp);
+    let yt_dlp = music_core::sidecar::staged_for_tests(music_core::sidecar::Tool::YtDlp);
     assert!(yt_dlp.is_some(), "the staged yt-dlp sidecar is missing");
 
     let recorder = Recorder::default();
@@ -3101,7 +3101,7 @@ async fn two_tracks(name: &str) -> (Recorder, player::PlayerHandle, Vec<i64>, st
     write_wav_secs(&first, 4);
     write_wav_secs(&second, 3);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     for (title, path) in [("First", &first), ("Second", &second)] {
         sqlx::query(
             "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
@@ -3384,7 +3384,7 @@ async fn repeat_one_does_not_hand_over_to_the_wrong_track() {
 
     handle.send(PlayerCommand::SetGapless(true)).unwrap();
     handle
-        .send(PlayerCommand::SetRepeat(music_app_lib::player::RepeatMode::One))
+        .send(PlayerCommand::SetRepeat(music_core::player::RepeatMode::One))
         .unwrap();
     handle
         .send(PlayerCommand::PlayQueue {
@@ -3474,7 +3474,7 @@ async fn tail_fixture(
     write_wav_with_tail(&first, tone, tail);
     write_wav_secs(&second, 3);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     let total = (tone + tail).round() as i64;
     for (title, path, secs) in [("First", &first, total), ("Second", &second, 3)] {
         sqlx::query(
@@ -3604,7 +3604,7 @@ async fn a_short_pause_inside_a_track_does_not_end_it() {
         std::fs::File::create(&path).unwrap().write_all(&b).unwrap();
     }
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
          VALUES ('local', 'Paused', ?, 'present', 6)",
@@ -3673,7 +3673,7 @@ async fn a_silent_track_plays_to_its_end_rather_than_being_trimmed() {
     let path = base.join("silent.wav");
     write_wav_secs(&path, 5);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs)          VALUES ('local', 'Silent', ?, 'present', 5)",
     )
@@ -3786,7 +3786,7 @@ async fn plays_to(
     write_wav_segments(&path, segments);
     let total: f32 = segments.iter().map(|(s, _)| *s).sum();
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
          VALUES ('local', 'Probe', ?, 'present', ?)",
@@ -3873,7 +3873,7 @@ async fn muting_part_way_through_does_not_end_the_track() {
     let path = base.join("track.wav");
     write_wav_segments(&path, &[(8.0, true)]);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs)          VALUES ('local', 'Loud', ?, 'present', 8)",
     )
@@ -3982,7 +3982,7 @@ async fn trimming_and_gapless_are_independent_settings() {
     let path = base.join("track.wav");
     write_wav_segments(&path, &[(2.0, true), (5.0, false)]);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
          VALUES ('local', 'Tail', ?, 'present', 7)",
@@ -4067,7 +4067,7 @@ async fn a_mixed_queue_hands_over_seamlessly_at_every_join() {
     write_wav_segments(&first, &[(FIRST_SECS as f32, true)]);
     write_wav_segments(&last, &[(6.0, true)]);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs, in_library) \
          VALUES ('local', 'Local First', ?, 'present', ?, 1)",
@@ -4100,7 +4100,7 @@ async fn a_mixed_queue_hands_over_seamlessly_at_every_join() {
         .await
         .unwrap();
 
-    let yt_dlp = music_app_lib::sidecar::staged_for_tests(music_app_lib::sidecar::Tool::YtDlp);
+    let yt_dlp = music_core::sidecar::staged_for_tests(music_core::sidecar::Tool::YtDlp);
     assert!(yt_dlp.is_some(), "the staged yt-dlp sidecar is missing");
 
     let recorder = Recorder::default();
@@ -4204,7 +4204,7 @@ async fn seeking_backwards_never_reports_the_old_position_again() {
     let path = base.join("track.wav");
     write_wav_secs(&path, 60);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
          VALUES ('local', 'Long', ?, 'present', 60)",
@@ -4287,7 +4287,7 @@ async fn an_ab_loop_returns_to_its_start_on_time() {
     let path = base.join("track.wav");
     write_wav_secs(&path, 60);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
          VALUES ('local', 'Loopable', ?, 'present', 60)",
@@ -4386,7 +4386,7 @@ async fn the_sleep_timer_pauses_where_it_was() {
     let path = base.join("track.wav");
     write_wav_secs(&path, 60);
 
-    let db = music_app_lib::db::init(&base.join("data")).await.unwrap();
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
     sqlx::query(
         "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
          VALUES ('local', 'Lullaby', ?, 'present', 60)",
@@ -4419,7 +4419,7 @@ async fn the_sleep_timer_pauses_where_it_was() {
 
     handle
         .send(PlayerCommand::SetSleepTimer(Some(
-            music_app_lib::player::Sleep::In(2.0),
+            music_core::player::Sleep::In(2.0),
         )))
         .unwrap();
 
@@ -4471,7 +4471,7 @@ async fn the_sleep_timer_pauses_where_it_was() {
     eprintln!("final state: {:?}, track {:?}", last.0, last.1);
     assert_eq!(
         last.0,
-        music_app_lib::player::PlaybackState::Paused,
+        music_core::player::PlaybackState::Paused,
         "the sleep timer stopped playback instead of pausing it, which throws \
          away where the listener had got to"
     );

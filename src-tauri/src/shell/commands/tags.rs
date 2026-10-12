@@ -1,11 +1,11 @@
 use tauri::State;
 
-use crate::db::Db;
-use crate::tags::{Tag, TrackTag};
+use music_core::db::Db;
+use music_core::tags::{Tag, TrackTag};
 
 #[tauri::command]
 pub async fn assign_tag(db: State<'_, Db>, track_id: i64, name: String) -> Result<Tag, String> {
-    crate::tags::assign(&db.pool, track_id, &name).await
+    music_core::tags::assign(&db.pool, track_id, &name).await
 }
 
 #[tauri::command]
@@ -14,22 +14,22 @@ pub async fn remove_tag_from_track(
     track_id: i64,
     tag_id: i64,
 ) -> Result<(), String> {
-    crate::tags::remove_from_track(&db.pool, track_id, tag_id).await
+    music_core::tags::remove_from_track(&db.pool, track_id, tag_id).await
 }
 
 #[tauri::command]
 pub async fn list_tags(db: State<'_, Db>) -> Result<Vec<Tag>, String> {
-    crate::tags::list(&db.pool).await
+    music_core::tags::list(&db.pool).await
 }
 
 #[tauri::command]
 pub async fn list_track_tags(db: State<'_, Db>) -> Result<Vec<TrackTag>, String> {
-    crate::tags::list_track_tags(&db.pool).await
+    music_core::tags::list_track_tags(&db.pool).await
 }
 
 #[tauri::command]
 pub async fn rename_tag(db: State<'_, Db>, tag_id: i64, name: String) -> Result<Tag, String> {
-    crate::tags::rename(&db.pool, tag_id, &name).await
+    music_core::tags::rename(&db.pool, tag_id, &name).await
 }
 
 #[tauri::command]
@@ -38,15 +38,15 @@ pub async fn set_tag_color(
     tag_id: i64,
     color: Option<String>,
 ) -> Result<Tag, String> {
-    crate::tags::set_color(&db.pool, tag_id, color.as_deref()).await
+    music_core::tags::set_color(&db.pool, tag_id, color.as_deref()).await
 }
 
 #[tauri::command]
 pub fn list_tag_colors() -> Vec<String> {
-    crate::tags::colors()
+    music_core::tags::colors()
 }
 
 #[tauri::command]
 pub async fn delete_tag(db: State<'_, Db>, tag_id: i64) -> Result<(), String> {
-    crate::tags::delete(&db.pool, tag_id).await
+    music_core::tags::delete(&db.pool, tag_id).await
 }

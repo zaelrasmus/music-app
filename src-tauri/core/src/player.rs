@@ -419,7 +419,7 @@ impl PlayerCommand {
 /// cannot be exercised through the command API at all.
 ///
 /// The webview's implementation, and the event names it emits, live in
-/// `crate::shell::events`.
+/// `shell::events` in the `music-app` crate.
 pub trait PlayerEvents: Send + Sync + Clone + 'static {
     fn state(&self, status: PlayerStatus);
     fn progress(&self, progress: PlayerProgress);

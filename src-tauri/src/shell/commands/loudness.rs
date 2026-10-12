@@ -1,8 +1,8 @@
 use tauri::State;
 
-use crate::audio_cache::AudioCache;
-use crate::db::Db;
-use crate::paths::AppPaths;
+use music_core::audio_cache::AudioCache;
+use music_core::db::Db;
+use music_core::paths::AppPaths;
 
 #[tauri::command]
 pub async fn measure_track(
@@ -11,10 +11,10 @@ pub async fn measure_track(
     cache: State<'_, AudioCache>,
     track_id: i64,
 ) -> Result<Option<f32>, String> {
-    crate::loudness::measure_track(&paths, &db.pool, &cache, track_id).await
+    music_core::loudness::measure_track(&paths, &db.pool, &cache, track_id).await
 }
 
 #[tauri::command]
 pub async fn measured_track_ids(db: State<'_, Db>) -> Result<Vec<i64>, String> {
-    crate::loudness::measured_track_ids(&db.pool).await
+    music_core::loudness::measured_track_ids(&db.pool).await
 }

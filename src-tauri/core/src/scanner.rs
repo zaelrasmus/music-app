@@ -219,7 +219,7 @@ pub async fn scan_all(
 ///
 /// Failure is not worth surfacing: an orphaned JPEG costs a few kilobytes and
 /// the next scan tries again.
-pub(crate) async fn sweep_covers(
+pub async fn sweep_covers(
     pool: &SqlitePool,
     covers: &CoverStore,
 ) -> Result<usize, String> {

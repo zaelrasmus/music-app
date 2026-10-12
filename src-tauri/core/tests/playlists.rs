@@ -7,12 +7,12 @@
 
 use sqlx::SqlitePool;
 
-async fn fixture(name: &str) -> (music_app_lib::db::Db, std::path::PathBuf) {
+async fn fixture(name: &str) -> (music_core::db::Db, std::path::PathBuf) {
     let base = std::env::temp_dir().join(format!("music-app-playlists-{name}"));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
 
-    let db = music_app_lib::db::init(&base).await.unwrap();
+    let db = music_core::db::init(&base).await.unwrap();
     (db, base)
 }
 
@@ -47,7 +47,7 @@ async fn new_playlist(pool: &SqlitePool) -> i64 {
 /// The real add path, not a copy of its statement -- which is what makes this
 /// able to catch a change in what "added by hand" means.
 async fn add(pool: &SqlitePool, playlist: i64, tracks: &[i64]) {
-    music_app_lib::playlists::add_tracks(pool, playlist, tracks.to_vec())
+    music_core::playlists::add_tracks(pool, playlist, tracks.to_vec())
         .await
         .unwrap();
 }
@@ -505,7 +505,7 @@ async fn record_order(pool: &SqlitePool, playlist: i64, tracks: &[i64]) {
 }
 
 async fn members(pool: &SqlitePool, playlist: i64) -> Vec<i64> {
-    music_app_lib::playlists::playlist_tracks(pool, playlist, None, None, None, None, None)
+    music_core::playlists::playlist_tracks(pool, playlist, None, None, None, None, None)
         .await
         .unwrap()
         .into_iter()

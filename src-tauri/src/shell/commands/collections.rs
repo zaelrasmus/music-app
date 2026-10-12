@@ -1,8 +1,8 @@
 use tauri::State;
 
-use crate::collections::{Collection, Expansion};
-use crate::paths::AppPaths;
-use crate::providers::{Provider, SearchKind};
+use music_core::collections::{Collection, Expansion};
+use music_core::paths::AppPaths;
+use music_core::providers::{Provider, SearchKind};
 
 #[tauri::command]
 pub async fn search_collections(
@@ -11,7 +11,7 @@ pub async fn search_collections(
     kind: SearchKind,
     query: String,
 ) -> Result<Vec<Collection>, String> {
-    crate::collections::search(&paths, provider, kind, query).await
+    music_core::collections::search(&paths, provider, kind, query).await
 }
 
 #[tauri::command]
@@ -21,10 +21,10 @@ pub async fn expand_collection(
     kind: SearchKind,
     url: String,
 ) -> Result<Expansion, String> {
-    crate::collections::expand_collection(&paths, provider, kind, url).await
+    music_core::collections::expand_collection(&paths, provider, kind, url).await
 }
 
 #[tauri::command]
 pub fn max_expanded_tracks() -> u32 {
-    crate::collections::max_expanded_tracks()
+    music_core::collections::max_expanded_tracks()
 }
