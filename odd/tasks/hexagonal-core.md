@@ -250,7 +250,7 @@ Decisions:
     build, autofixer clean on `+page.svelte` and `radio-settings.svelte`.
     Manual check by the user (resume after restart, radio station after a
     playlist ends): "all good".
-- [ ] 6. Typed API module + typed `listen`; replace scattered `invoke` and duplicated types
+- [x] 6. Typed API module + typed `listen`; replace scattered `invoke` and duplicated types
   - 6a: `src/lib/api/ipc.ts` (`call`, and `on` typed by the generated
     `EventPayloads`) is the only file allowed to import `invoke`/`listen`;
     `src/lib/api/player.ts` names every player, settings and autoplay
@@ -263,6 +263,34 @@ Decisions:
     RED: 28 direct files + "found no calls"; GREEN after the first
     migration. Typo mutation (`set_volumee`) fails the name check.
     `bun run check` 0 errors / 4 warnings; build ok.
+  - 6b: three parallel workers all died on usage limits; partial work was
+    reviewed and finished inline. Audio/settings (`9585009`, api/audio.ts,
+    11 stores), library/storage (`155c08e`, api/library.ts + storage.ts,
+    11 files), playlists/providers/lyrics (`5e59788`, api/playlists.ts,
+    providers.ts, lyrics.ts, 4 files; allowlist now empty).
+    Calls were rewritten by a script that asserts each call's argument keys
+    equal the API function's. Duplicate types swapped for generated ones;
+    drift found and removed: Playlist (`coverPath` never sent; missing
+    `source`/`sourceUrl`), SearchResult (missing `uploadedAt`), ArtistLink
+    (`provider` is a plain string). Track's `source`/`state` widen to
+    string (nothing relied on the unions). One documented narrowing:
+    `link.provider as Provider` in provider-search.svelte.ts.
+    A type-swap script of mine passed vacuously (svelte-check did not run
+    under cmd) and over-matched three declarations; the real typecheck
+    caught it and the result was fixed and re-verified.
+  - 6c (`7ddd681`): `every_call_sends_exactly_the_arguments_its_command_takes`
+    reads Rust command parameters and checks every `call()` in src/lib/api.
+    Mutation (`track_id` instead of `trackId`) is caught.
+    Final: `bun run check` 0 errors / 4 warnings; build ok; autofixer clean
+    (player-bar has pre-existing `$effect` suggestions); app lib 3,
+    architecture 4, frontend_boundary 5. Core untouched in 6, so its last
+    full run (631/66, all green, P2.5) stands. Manual smoke test pending.
+
+## Phase 2 closed
+
+The Svelte UI owns presentation only. Domain settings, resume and autoplay
+live in the core; every command and event goes through `src/lib/api/`,
+typed by generated bindings and guarded by `tests/frontend_boundary.rs`.
 
 ## Phase 3 — yt-dlp latency
 
@@ -439,6 +467,12 @@ adapter: settings/radio/resume into core, typed API module over the
 generated bindings).
 
 ### Follow-ups (outside this feature)
+
+- Type `ArtistLink.provider` as `Option<Provider>` in Rust (removes the
+  narrowing in provider-search.svelte.ts).
+- Make `Track.source`/`Track.state` (and `QueueEntry`) enums in Rust so the
+  generated TS types narrow again.
+- Pre-existing autofixer suggestions about `$effect` in player-bar.svelte.
 
 - Clippy `new_without_default` on `ScanLock` and `DownloadLock` (files not
   touched by Phase 2).
