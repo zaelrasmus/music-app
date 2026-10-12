@@ -25,15 +25,8 @@ use std::path::Path;
 /// `lib` is the composition root and stays here for good: it builds the Tauri
 /// app and wires the adapters. Every other entry is a debt being paid down.
 const ALLOWED: &[&str] = &[
-    "audio_cache",
-    "covers",
-    "download",
-    "download_dir",
-    "downloads",
     "lib",
-    "loudness",
     "player",
-    "waveform",
 ];
 
 /// A reference outside a comment line. Doc and line comments mention Tauri

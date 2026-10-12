@@ -485,20 +485,19 @@ pub async fn ensure_measured(
 /// several minutes to hear whether levelling helps on *this* track is not a
 /// reasonable thing to ask. Re-measures even if a reading already exists: the
 /// button is also how someone retries a track that failed.
-#[tauri::command]
 pub async fn measure_track(
-    paths: tauri::State<'_, crate::paths::AppPaths>,
-    db: tauri::State<'_, crate::db::Db>,
-    cache: tauri::State<'_, AudioCache>,
+    paths: &crate::paths::AppPaths,
+    pool: &SqlitePool,
+    cache: &AudioCache,
     track_id: i64,
 ) -> Result<Option<f32>, String> {
-    let ffmpeg = crate::sidecar::resolve(&paths, crate::sidecar::Tool::Ffmpeg)
+    let ffmpeg = crate::sidecar::resolve(paths, crate::sidecar::Tool::Ffmpeg)
         .map(|found| found.path)
         .map_err(|_| "ffmpeg was not found, so nothing can be measured.".to_string())?;
 
     let row = sqlx::query("SELECT source, local_path, remote_id FROM tracks WHERE id = ?")
         .bind(track_id)
-        .fetch_optional(&db.pool)
+        .fetch_optional(pool)
         .await
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "That track is no longer in the library.".to_string())?;
@@ -507,7 +506,7 @@ pub async fn measure_track(
     let local: Option<String> = row.try_get("local_path").ok().flatten();
     let remote: Option<String> = row.try_get("remote_id").ok().flatten();
 
-    let path = file_for(&source, local, remote, Some(&cache)).ok_or_else(|| {
+    let path = file_for(&source, local, remote, Some(cache)).ok_or_else(|| {
         "There is no copy of this track to measure yet. Streamed tracks are \
          measured after they have played through once."
             .to_string()
@@ -519,11 +518,11 @@ pub async fn measure_track(
 
     match measured {
         Ok(value) => {
-            record(&db.pool, track_id, Some(value)).await;
+            record(pool, track_id, Some(value)).await;
             Ok(Some(gain_db(value, TARGET_LUFS)))
         }
         Err(reason) => {
-            record(&db.pool, track_id, None).await;
+            record(pool, track_id, None).await;
             Err(format!("Could not measure this track: {reason}"))
         }
     }
@@ -534,10 +533,9 @@ pub async fn measure_track(
 /// Ids rather than a field on `Track`, so the badge can refresh on its own
 /// without every query that builds a row learning about loudness -- the same
 /// shape `audio_cache::cached_track_ids` already uses for the offline badge.
-#[tauri::command]
-pub async fn measured_track_ids(db: tauri::State<'_, crate::db::Db>) -> Result<Vec<i64>, String> {
+pub async fn measured_track_ids(pool: &SqlitePool) -> Result<Vec<i64>, String> {
     sqlx::query_scalar("SELECT id FROM tracks WHERE loudness_lufs IS NOT NULL")
-        .fetch_all(&db.pool)
+        .fetch_all(pool)
         .await
         .map_err(|e| e.to_string())
 }

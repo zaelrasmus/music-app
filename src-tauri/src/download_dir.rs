@@ -23,8 +23,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use tauri::State;
-
 use crate::paths::AppPaths;
 
 /// The folder downloads are written to, when the listener has chosen one.
@@ -262,13 +260,9 @@ fn free_space(path: &Path) -> Option<u64> {
 /// chosen folder has become unusable — an external drive unplugged — and that
 /// is the moment a panel confidently naming the missing drive would be at its
 /// most misleading.
-#[tauri::command]
-pub async fn download_folder(
-    paths: State<'_, AppPaths>,
-    chosen: State<'_, DownloadDir>,
-) -> Result<FolderReport, String> {
-    let in_use = resolve(&paths, &chosen)?;
-    let default = default_dir(&paths);
+pub async fn download_folder(paths: &AppPaths, chosen: &DownloadDir) -> Result<FolderReport, String> {
+    let in_use = resolve(paths, chosen)?;
+    let default = default_dir(paths);
     let is_default = in_use == default;
 
     crate::runtime::spawn_blocking(move || report(in_use, is_default))
@@ -281,11 +275,10 @@ pub async fn download_folder(
 /// `None` goes back to the default. Existing files are **not** moved by this --
 /// see [`move_downloads`], which is a separate decision because it is the one
 /// that can take minutes and fail halfway.
-#[tauri::command]
 pub async fn set_download_folder(
-    paths: State<'_, AppPaths>,
-    db: State<'_, crate::db::Db>,
-    chosen: State<'_, DownloadDir>,
+    paths: &AppPaths,
+    pool: &sqlx::SqlitePool,
+    chosen: &DownloadDir,
     path: Option<String>,
 ) -> Result<FolderReport, String> {
     let Some(path) = path else {
@@ -293,14 +286,14 @@ pub async fn set_download_folder(
         // Through `resolve` so the default folder exists before it is measured:
         // on a fresh install it has never been created, and reporting it as
         // unreadable would read as a fault rather than as an empty folder.
-        let in_use = resolve(&paths, &chosen)?;
+        let in_use = resolve(paths, chosen)?;
         return crate::runtime::spawn_blocking(move || report(in_use, true))
             .await
             .map_err(|e| e.to_string());
     };
 
     let library: Vec<String> = sqlx::query_scalar("SELECT path FROM library_folders")
-        .fetch_all(&db.pool)
+        .fetch_all(pool)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -313,8 +306,8 @@ pub async fn set_download_folder(
 
     chosen.set(Some(checked));
 
-    let in_use = resolve(&paths, &chosen)?;
-    let is_default = in_use == default_dir(&paths);
+    let in_use = resolve(paths, chosen)?;
+    let is_default = in_use == default_dir(paths);
 
     crate::runtime::spawn_blocking(move || report(in_use, is_default))
         .await
@@ -393,19 +386,18 @@ fn copy_then_delete(from: &Path, to: &Path) -> Result<(), String> {
 /// Only `downloaded` rows with a local path are touched. A track whose file has
 /// gone missing is left exactly as it is: it is already broken, and inventing a
 /// move for it would only hide that.
-#[tauri::command]
 pub async fn move_downloads(
-    paths: State<'_, AppPaths>,
-    db: State<'_, crate::db::Db>,
-    chosen: State<'_, DownloadDir>,
+    paths: &AppPaths,
+    pool: &sqlx::SqlitePool,
+    chosen: &DownloadDir,
 ) -> Result<MoveReport, String> {
-    let destination = resolve(&paths, &chosen)?;
+    let destination = resolve(paths, chosen)?;
 
     let rows: Vec<(i64, String)> = sqlx::query_as(
         "SELECT id, local_path FROM tracks
           WHERE state = 'downloaded' AND local_path IS NOT NULL AND source != 'local'",
     )
-    .fetch_all(&db.pool)
+    .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())?;
 
@@ -457,7 +449,7 @@ pub async fn move_downloads(
         if let Err(e) = sqlx::query("UPDATE tracks SET local_path = ? WHERE id = ?")
             .bind(to.to_string_lossy().as_ref())
             .bind(id)
-            .execute(&db.pool)
+            .execute(pool)
             .await
         {
             report.failed += 1;
@@ -755,13 +747,12 @@ pub struct CacheMove {
 }
 
 /// Reports where the cache is kept and what is there.
-#[tauri::command]
 pub async fn cache_folder(
-    paths: State<'_, AppPaths>,
-    cache: State<'_, crate::audio_cache::AudioCache>,
+    paths: &AppPaths,
+    cache: &crate::audio_cache::AudioCache,
 ) -> Result<FolderReport, String> {
     let in_use = cache.dir();
-    let is_default = in_use == default_cache_dir(&paths);
+    let is_default = in_use == default_cache_dir(paths);
 
     crate::runtime::spawn_blocking(move || report(in_use, is_default))
         .await
@@ -774,22 +765,21 @@ pub async fn cache_folder(
 /// than offering it separately. Nothing records a cached file's path, so a
 /// cache left in the old folder is unreachable rather than merely misplaced --
 /// see `audio_cache::relocate`. There is no useful "change it but leave them".
-#[tauri::command]
 pub async fn set_cache_folder(
-    paths: State<'_, AppPaths>,
-    db: State<'_, crate::db::Db>,
-    chosen: State<'_, CacheDir>,
-    cache: State<'_, crate::audio_cache::AudioCache>,
+    paths: &AppPaths,
+    pool: &sqlx::SqlitePool,
+    chosen: &CacheDir,
+    cache: &crate::audio_cache::AudioCache,
     path: Option<String>,
 ) -> Result<CacheMove, String> {
     let destination = match path {
         None => {
             chosen.set(None);
-            default_cache_dir(&paths)
+            default_cache_dir(paths)
         }
         Some(path) => {
             let library: Vec<String> = sqlx::query_scalar("SELECT path FROM library_folders")
-                .fetch_all(&db.pool)
+                .fetch_all(pool)
                 .await
                 .map_err(|e| e.to_string())?;
 
@@ -804,8 +794,8 @@ pub async fn set_cache_folder(
         }
     };
 
-    let is_default = destination == default_cache_dir(&paths);
-    let cache = (*cache).clone();
+    let is_default = destination == default_cache_dir(paths);
+    let cache = cache.clone();
 
     // Blocking, and off the runtime: this walks and copies a folder that can
     // hold a few hundred megabytes.

@@ -5,9 +5,15 @@
 //! orchestration stay with the domain, so a different shell can call the same
 //! functions without a Tauri app to extract them from.
 
+pub mod audio_cache;
 pub mod collections;
+pub mod covers;
+pub mod download;
+pub mod download_dir;
+pub mod downloads;
 pub mod infer;
 pub mod library;
+pub mod loudness;
 pub mod lyrics;
 pub mod playlists;
 pub mod providers;
@@ -17,4 +23,5 @@ pub mod sidecar;
 pub mod tags;
 pub mod tracks;
 pub mod updater;
+pub mod waveform;
 pub mod youtube;

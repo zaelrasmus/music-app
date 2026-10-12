@@ -1,0 +1,34 @@
+use tauri::State;
+
+use crate::audio_cache::{AudioCache, CacheStats};
+use crate::db::Db;
+
+// A `Result` that never fails, here and below: Tauri only lets an async
+// command borrow managed state if it returns one.
+
+/// How much disk the cache is using, and its ceiling.
+#[tauri::command]
+pub async fn audio_cache_stats(cache: State<'_, AudioCache>) -> Result<CacheStats, String> {
+    Ok(cache.stats())
+}
+
+#[tauri::command]
+pub async fn set_audio_cache_limit(
+    limit_bytes: u64,
+    cache: State<'_, AudioCache>,
+) -> Result<CacheStats, String> {
+    Ok(crate::audio_cache::set_audio_cache_limit(&cache, limit_bytes))
+}
+
+#[tauri::command]
+pub async fn clear_audio_cache(cache: State<'_, AudioCache>) -> Result<CacheStats, String> {
+    Ok(crate::audio_cache::clear_audio_cache(&cache))
+}
+
+#[tauri::command]
+pub async fn cached_track_ids(
+    db: State<'_, Db>,
+    cache: State<'_, AudioCache>,
+) -> Result<Vec<i64>, String> {
+    crate::audio_cache::cached_track_ids(&db.pool, &cache).await
+}

@@ -200,8 +200,7 @@ fn normalise(bytes: &[u8]) -> Result<Vec<u8>, String> {
 /// One call at startup rather than one per image: the alternative is an IPC
 /// round trip for every row in a list, which is the thing the asset protocol
 /// exists to avoid.
-#[tauri::command]
-pub fn cover_dir(covers: tauri::State<'_, CoverStore>) -> String {
+pub fn cover_dir(covers: &CoverStore) -> String {
     covers.dir().to_string_lossy().to_string()
 }
 
@@ -211,14 +210,13 @@ pub fn cover_dir(covers: tauri::State<'_, CoverStore>) -> String {
 /// pictures folder would break the first time they moved the file, and would
 /// sit outside the asset protocol's scope, so the webview could not load it
 /// even while it existed.
-#[tauri::command]
 pub async fn set_playlist_cover(
-    db: tauri::State<'_, crate::db::Db>,
-    covers: tauri::State<'_, CoverStore>,
+    pool: &sqlx::SqlitePool,
+    covers: &CoverStore,
     playlist_id: i64,
     path: String,
 ) -> Result<(), String> {
-    let store = (*covers).clone();
+    let store = covers.clone();
     let key = crate::runtime::spawn_blocking(move || {
         let bytes = std::fs::read(&path).map_err(|e| format!("Could not read that file: {e}"))?;
         store.store(&bytes)
@@ -229,7 +227,7 @@ pub async fn set_playlist_cover(
     let outcome = sqlx::query("UPDATE playlists SET cover_key = ? WHERE id = ?")
         .bind(&key)
         .bind(playlist_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -245,14 +243,10 @@ pub async fn set_playlist_cover(
 /// The file itself is left for the next sweep rather than deleted here: another
 /// playlist or track may point at the same key, because the key is a hash of
 /// the image and identical images share one.
-#[tauri::command]
-pub async fn clear_playlist_cover(
-    db: tauri::State<'_, crate::db::Db>,
-    playlist_id: i64,
-) -> Result<(), String> {
+pub async fn clear_playlist_cover(pool: &sqlx::SqlitePool, playlist_id: i64) -> Result<(), String> {
     sqlx::query("UPDATE playlists SET cover_key = NULL WHERE id = ?")
         .bind(playlist_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 

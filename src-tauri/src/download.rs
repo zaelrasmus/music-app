@@ -4,10 +4,8 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use sqlx::Row;
-use tauri::State;
 
 use crate::covers::CoverStore;
-use crate::db::Db;
 use crate::download_dir::DownloadDir;
 use crate::events::Events;
 use crate::paths::AppPaths;
@@ -426,11 +424,10 @@ fn sanitize_extension(extension: &str) -> String {
 ///
 /// Clearing `local_path` is not optional: the schema requires a 'saved' track
 /// to have none, and the UNIQUE index would otherwise block re-downloading.
-#[tauri::command]
-pub async fn delete_download(db: State<'_, Db>, track_id: i64) -> Result<(), String> {
+pub async fn delete_download(pool: &sqlx::SqlitePool, track_id: i64) -> Result<(), String> {
     let row = sqlx::query("SELECT source, local_path FROM tracks WHERE id = ?")
         .bind(track_id)
-        .fetch_optional(&db.pool)
+        .fetch_optional(pool)
         .await
         .map_err(|e| e.to_string())?
         .ok_or("That track no longer exists.")?;
@@ -452,7 +449,7 @@ pub async fn delete_download(db: State<'_, Db>, track_id: i64) -> Result<(), Str
 
     sqlx::query("UPDATE tracks SET local_path = NULL, state = 'saved' WHERE id = ?")
         .bind(track_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 

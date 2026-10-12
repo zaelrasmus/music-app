@@ -399,30 +399,19 @@ fn sanitize(value: &str) -> String {
 
 // --- commands -----------------------------------------------------------
 
-/// How much disk the cache is using, and its ceiling.
-#[tauri::command]
-pub async fn audio_cache_stats(cache: tauri::State<'_, AudioCache>) -> Result<CacheStats, String> {
-    Ok(cache.stats())
-}
-
 /// Changes the ceiling, evicting immediately if the new one is lower.
-#[tauri::command]
-pub async fn set_audio_cache_limit(
-    limit_bytes: u64,
-    cache: tauri::State<'_, AudioCache>,
-) -> Result<CacheStats, String> {
+pub fn set_audio_cache_limit(cache: &AudioCache, limit_bytes: u64) -> CacheStats {
     cache.set_limit(limit_bytes);
-    Ok(cache.stats())
+    cache.stats()
 }
 
 /// Empties the cache now.
 ///
 /// Nothing is lost that cannot be fetched again -- which is the whole
 /// distinction between this and a download.
-#[tauri::command]
-pub async fn clear_audio_cache(cache: tauri::State<'_, AudioCache>) -> Result<CacheStats, String> {
+pub fn clear_audio_cache(cache: &AudioCache) -> CacheStats {
     cache.clear();
-    Ok(cache.stats())
+    cache.stats()
 }
 
 /// Which of the user's tracks currently have a cached copy.
@@ -430,10 +419,9 @@ pub async fn clear_audio_cache(cache: tauri::State<'_, AudioCache>) -> Result<Ca
 /// Recomputed on every call rather than stored: an entry can be evicted at any
 /// moment, and a remembered answer would be another silently-wrong cache --
 /// a track shown as playable offline that is not.
-#[tauri::command]
 pub async fn cached_track_ids(
-    db: tauri::State<'_, crate::db::Db>,
-    cache: tauri::State<'_, AudioCache>,
+    pool: &sqlx::SqlitePool,
+    cache: &AudioCache,
 ) -> Result<Vec<i64>, String> {
     let names = cache.cached_names();
     if names.is_empty() {
@@ -443,7 +431,7 @@ pub async fn cached_track_ids(
     let rows = sqlx::query_as::<_, (i64, String, String)>(
         "SELECT id, source, remote_id FROM tracks WHERE remote_id IS NOT NULL",
     )
-    .fetch_all(&db.pool)
+    .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())?;
 

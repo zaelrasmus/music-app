@@ -172,7 +172,13 @@ Branch: `refactor/hexagonal-core`
 - 5c (lyrics, radio, youtube, sidecar, updater): 14 commands moved; one-line
   lyrics wrappers dropped (adapters call `resolve`/`fetch`/`search`/`pick`).
   Ratchet 14 -> 9. Handler idents identical (113). check: baseline warnings
-  only; architecture 6, lib 602/66, two_tier_queue 9.
+  only; architecture 6, lib 602/66, two_tier_queue 9. Commit `4c93dc2`.
+- 5d (covers, audio_cache, loudness, waveform, downloads, download,
+  download_dir): worker hit a limit before reporting; parent verified its
+  partial tree instead. All commands moved to adapters (no branching in
+  them). RED: ratchet listed the 7 modules; GREEN after removing them
+  (9 -> 2: `lib`, `player`). Handler idents identical (113). check: baseline
+  warnings only; architecture 6, lib 602/66, two_tier_queue 9, playlists 23.
 
 ### Follow-ups (outside this feature)
 

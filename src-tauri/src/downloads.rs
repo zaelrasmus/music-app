@@ -19,11 +19,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use sqlx::Row;
-use tauri::State;
+use sqlx::{Row, SqlitePool};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
-use crate::db::Db;
 use crate::events::{AppEvent, Events};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -306,24 +304,18 @@ pub fn caching_finished(downloads: &Downloads, track_id: i64) {
 
 // --- commands ----------------------------------------------------------
 
-#[tauri::command]
-pub async fn download_activity(downloads: State<'_, Downloads>) -> Result<Activity, String> {
-    Ok(downloads.snapshot())
-}
-
 /// Queues one track.
 ///
 /// Replaces the old "download now" command entirely, so every download goes
 /// through one queue and the panel is never showing half the story.
-#[tauri::command]
 pub async fn download_track(
-    db: State<'_, Db>,
-    downloads: State<'_, Downloads>,
+    pool: &SqlitePool,
+    downloads: &Downloads,
     track_id: i64,
 ) -> Result<(), String> {
     let row = sqlx::query("SELECT title, artist, source, state FROM tracks WHERE id = ?")
         .bind(track_id)
-        .fetch_optional(&db.pool)
+        .fetch_optional(pool)
         .await
         .map_err(|e| e.to_string())?
         .ok_or("That track no longer exists.")?;
@@ -355,15 +347,14 @@ pub async fn download_track(
 /// Local files and tracks already downloaded are skipped rather than refused:
 /// "download this playlist" means "have all of it offline", and half of it
 /// already being there is not a reason to do nothing.
-#[tauri::command]
 pub async fn download_playlist(
-    db: State<'_, Db>,
-    downloads: State<'_, Downloads>,
+    pool: &SqlitePool,
+    downloads: &Downloads,
     playlist_id: i64,
 ) -> Result<usize, String> {
     let name: String = sqlx::query_scalar("SELECT name FROM playlists WHERE id = ?")
         .bind(playlist_id)
-        .fetch_optional(&db.pool)
+        .fetch_optional(pool)
         .await
         .map_err(|e| e.to_string())?
         .ok_or("That playlist no longer exists.")?;
@@ -378,7 +369,7 @@ pub async fn download_playlist(
          ORDER BY pt.position",
     )
     .bind(playlist_id)
-    .fetch_all(&db.pool)
+    .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())?;
 
@@ -399,16 +390,12 @@ pub async fn download_playlist(
     Ok(downloads.enqueue(Some(group), tracks))
 }
 
-#[tauri::command]
-pub async fn cancel_download(downloads: State<'_, Downloads>, job_id: u64) -> Result<(), String> {
+pub fn cancel_download(downloads: &Downloads, job_id: u64) {
     downloads.cancel(job_id);
-    Ok(())
 }
 
-#[tauri::command]
-pub async fn clear_finished_downloads(downloads: State<'_, Downloads>) -> Result<(), String> {
+pub fn clear_finished_downloads(downloads: &Downloads) {
     downloads.clear_finished();
-    Ok(())
 }
 
 #[cfg(test)]

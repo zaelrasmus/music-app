@@ -40,9 +40,6 @@ use std::path::Path;
 use std::process::Stdio;
 
 use sqlx::SqlitePool;
-use tauri::State;
-
-use crate::db::Db;
 
 /// How many columns the picture has.
 ///
@@ -281,17 +278,16 @@ impl Hidden for std::process::Command {
 /// A failure is recorded the same way [`crate::loudness`] records one -- as a
 /// measured-and-empty result -- so a file ffmpeg cannot read is attempted once
 /// rather than on every play.
-#[tauri::command]
 pub async fn track_waveform(
-    db: State<'_, Db>,
-    paths: State<'_, crate::paths::AppPaths>,
+    pool: &SqlitePool,
+    paths: &crate::paths::AppPaths,
     track_id: i64,
 ) -> Result<Option<Vec<u8>>, String> {
     let row = sqlx::query_as::<_, (Option<Vec<u8>>, Option<i64>, Option<String>)>(
         "SELECT waveform, waveform_at, local_path FROM tracks WHERE id = ?",
     )
     .bind(track_id)
-    .fetch_optional(&db.pool)
+    .fetch_optional(pool)
     .await
     .map_err(|e| e.to_string())?
     .ok_or_else(|| "That track is not in the library.".to_string())?;
@@ -310,7 +306,7 @@ pub async fn track_waveform(
     let Some(path) = local_path else {
         return Ok(None);
     };
-    let Some(ffmpeg) = crate::sidecar::resolve(&paths, crate::sidecar::Tool::Ffmpeg)
+    let Some(ffmpeg) = crate::sidecar::resolve(paths, crate::sidecar::Tool::Ffmpeg)
         .ok()
         .map(|found| found.path)
     else {
@@ -324,7 +320,7 @@ pub async fn track_waveform(
     .map_err(|e| e.to_string())?;
 
     let waveform = measured.ok();
-    record(&db.pool, track_id, waveform.as_deref()).await?;
+    record(pool, track_id, waveform.as_deref()).await?;
 
     Ok(waveform)
 }
