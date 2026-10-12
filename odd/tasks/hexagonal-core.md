@@ -117,6 +117,24 @@ Decisions:
     only. Not exercised end-to-end against a real `settings.json` yet.
   - Paused here at the user's request.
 - [ ] 3. Core applies and persists domain settings; remove JS restore/push code for them
+  - 3a (Rust): `Preferences` handle (in-memory snapshot + one ordered writer
+    task); startup applies saved settings through the same paths the JS
+    pushes used; player-owned settings persisted by the coordinator from its
+    own state (so clamping and the volume->unmute rule are what gets saved);
+    folders/cache limit/autoplay persisted by their domain fns; new commands
+    `settings`, `request_player_state`, `set_autoplay_radio`. JS unchanged
+    (its pushes now resend identical values).
+  - 3a was split after a worker ran out of budget twice on it as one unit:
+    3a-1 `Preferences` handle; 3a-2 coordinator persistence +
+    `request_player_state`; 3a-3 startup apply, non-player persistence,
+    `settings`/`set_autoplay_radio`.
+  - 3a-1 done: `core/src/preferences.rs` (shared `Arc<Mutex<Settings>>`, one
+    writer task on the core runtime, unchanged values skipped, `flush` for
+    deterministic tests); `Settings::apply` became `pub(crate)`. RED: 10
+    compile errors (no `Preferences`); GREEN: 5 tests. Settings tests 8 still
+    green; check shows baseline warnings only.
+  - 3b (Svelte): stores read from the core; domain `readSetting`/
+    `writeSetting` and restore pushes removed (`resume` stays until task 4).
 - [ ] 4. Resume position owned by the core
 - [ ] 5. Radio autoplay in the core
 - [ ] 6. Typed API module + typed `listen`; replace scattered `invoke` and duplicated types

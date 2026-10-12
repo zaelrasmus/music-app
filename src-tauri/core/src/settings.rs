@@ -104,7 +104,7 @@ macro_rules! settings {
         }
 
         impl Settings {
-            fn apply(&mut self, setting: Setting) {
+            pub(crate) fn apply(&mut self, setting: Setting) {
                 match setting {
                     $( Setting::$variant(value) => self.$field = value, )*
                 }

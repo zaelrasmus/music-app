@@ -40,6 +40,7 @@ mod loudness_window;
 mod playable;
 pub mod playlists;
 pub mod player;
+pub mod preferences;
 pub mod providers;
 mod queue;
 pub mod runtime;
