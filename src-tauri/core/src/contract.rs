@@ -17,6 +17,7 @@ use std::path::Path;
 use ts_rs::{Config, TS};
 
 use crate::audio_cache::CacheStats;
+use crate::autoplay::RadioStatus;
 use crate::collections::{Collection, Expansion};
 use crate::covers::CoverReady;
 use crate::download_dir::{CacheMove, FolderReport, MoveReport};
@@ -62,7 +63,7 @@ pub fn export_bindings(dir: &Path) -> io::Result<()> {
         Provider, SearchKind, TrackEdit, RepeatMode, Sleep, PlaylistSort, TagMode, Sort,
         Direction,
         // Event payloads.
-        CoverReady, ScanProgress, PlayerStatus, PlayerProgress, QueueState,
+        CoverReady, ScanProgress, PlayerStatus, PlayerProgress, QueueState, RadioStatus,
     );
     Ok(())
 }

@@ -4,6 +4,7 @@ import type { CoverReady } from "./CoverReady";
 import type { PlayerProgress } from "./PlayerProgress";
 import type { PlayerStatus } from "./PlayerStatus";
 import type { QueueState } from "./QueueState";
+import type { RadioStatus } from "./RadioStatus";
 import type { ScanProgress } from "./ScanProgress";
 import type { Status } from "./Status";
 
@@ -13,6 +14,7 @@ export const EVENTS = {
   scanProgress: "scan-progress",
   scanFinished: "scan-finished",
   ytDlpStatus: "yt-dlp-status",
+  radioStatus: "radio-status",
   playerState: "player-state",
   playerError: "player-error",
   playerProgress: "player-progress",
@@ -26,6 +28,7 @@ export type EventPayloads = {
   "scan-progress": ScanProgress;
   "scan-finished": null;
   "yt-dlp-status": Status;
+  "radio-status": RadioStatus;
   "player-state": PlayerStatus;
   "player-error": string;
   "player-progress": PlayerProgress;

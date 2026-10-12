@@ -24,6 +24,9 @@ pub const SCAN_PROGRESS_EVENT: &str = "scan-progress";
 /// Emitted when a scan finishes so the frontend can refetch.
 pub const SCAN_FINISHED_EVENT: &str = "scan-finished";
 pub const YT_DLP_STATUS_EVENT: &str = "yt-dlp-status";
+/// Autoplay's state for the settings panel, plus a one-off notice when there
+/// is something to say about why nothing more will play.
+pub const RADIO_STATUS_EVENT: &str = "radio-status";
 
 pub const PLAYER_STATE_EVENT: &str = "player-state";
 pub const PLAYER_ERROR_EVENT: &str = "player-error";
@@ -48,6 +51,7 @@ fn wire(event: &AppEvent) -> (&'static str, Value) {
         // `()`, as before: the frontend only cares that it happened.
         AppEvent::ScanFinished => (SCAN_FINISHED_EVENT, json(&())),
         AppEvent::YtDlpStatus(status) => (YT_DLP_STATUS_EVENT, json(status)),
+        AppEvent::RadioStatus(status) => (RADIO_STATUS_EVENT, json(status)),
     }
 }
 
@@ -137,6 +141,7 @@ mod tests {
     use music_core::covers::CoverReady;
     use music_core::downloads::{Activity, Caching};
     use music_core::scanner::ScanProgress;
+    use music_core::autoplay::RadioStatus;
     use music_core::updater::Status;
     use serde_json::to_value;
 
@@ -167,6 +172,12 @@ mod tests {
             ..Status::default()
         };
 
+        let radio = RadioStatus {
+            busy: false,
+            seeded_by: Some("Seed Song".into()),
+            notice: Some("Nothing more to play: offline".into()),
+        };
+
         let cases = [
             (AppEvent::CoverReady(cover.clone()), "cover-ready", to_value(&cover).unwrap()),
             (
@@ -177,6 +188,7 @@ mod tests {
             (AppEvent::ScanProgress(progress.clone()), "scan-progress", to_value(&progress).unwrap()),
             (AppEvent::ScanFinished, "scan-finished", to_value(()).unwrap()),
             (AppEvent::YtDlpStatus(status.clone()), "yt-dlp-status", to_value(&status).unwrap()),
+            (AppEvent::RadioStatus(radio.clone()), "radio-status", to_value(&radio).unwrap()),
         ];
 
         for (event, name, payload) in cases {
@@ -224,6 +236,7 @@ mod tests {
             // A unit variant has no constructor to read: `wire` sends `()`.
             Contract { name: SCAN_FINISHED_EVENT, payload: "null" },
             app(YT_DLP_STATUS_EVENT, AppEvent::YtDlpStatus),
+            app(RADIO_STATUS_EVENT, AppEvent::RadioStatus),
             player(PLAYER_STATE_EVENT, Player::state),
             player(PLAYER_ERROR_EVENT, Player::error),
             player(PLAYER_PROGRESS_EVENT, Player::progress),
@@ -281,7 +294,7 @@ mod tests {
         let mut names: Vec<_> = contract().iter().map(|event| event.name).collect();
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), 10);
+        assert_eq!(names.len(), 11);
     }
 
     /// The committed `events.ts` must match the constants above. Run with

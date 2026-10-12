@@ -251,30 +251,42 @@ pub fn run() {
             let active_output = music_core::device_watch::ActiveOutput::default();
             app.manage(active_output.clone());
 
-            match now_playing {
-                Some(now_playing) => {
-                    app.manage(music_core::player::spawn_with_preferences(
-                        now_playing,
-                        pool.clone(),
-                        ffmpeg,
-                        yt_dlp,
-                        Some(audio_cache.clone()),
-                        active_output,
-                        preferences.clone(),
-                    ));
-                }
-                None => {
-                    app.manage(music_core::player::spawn_with_preferences(
-                        shell::events::TauriPlayerEvents::new(app.handle().clone()),
-                        pool.clone(),
-                        ffmpeg,
-                        yt_dlp,
-                        Some(audio_cache.clone()),
-                        active_output,
-                        preferences.clone(),
-                    ));
-                }
-            }
+            // Autoplay sits in front of whatever the player reports to: it sees
+            // every queue change and every natural end on the way past, and the
+            // coordinator knows nothing about it. Stations come from the
+            // providers; the settings panel hears about it through `events`.
+            let radio = music_core::autoplay::Radio::new(
+                std::sync::Arc::new(music_core::autoplay::Providers {
+                    paths: paths.clone(),
+                    pool: pool.clone(),
+                }),
+                preferences.clone(),
+                Some(events.clone()),
+            );
+            app.manage(radio.clone());
+
+            let player = match now_playing {
+                Some(now_playing) => music_core::player::spawn_with_preferences(
+                    radio.wrap(now_playing),
+                    pool.clone(),
+                    ffmpeg,
+                    yt_dlp,
+                    Some(audio_cache.clone()),
+                    active_output,
+                    preferences.clone(),
+                ),
+                None => music_core::player::spawn_with_preferences(
+                    radio.wrap(shell::events::TauriPlayerEvents::new(app.handle().clone())),
+                    pool.clone(),
+                    ffmpeg,
+                    yt_dlp,
+                    Some(audio_cache.clone()),
+                    active_output,
+                    preferences.clone(),
+                ),
+            };
+            radio.attach(player.clone());
+            app.manage(player);
 
             // The saved settings go back in here, not from the frontend: every
             // shell starts from the same place, whether or not it knows the
@@ -414,6 +426,7 @@ pub fn run() {
             shell::commands::player::request_player_state,
             shell::commands::settings::settings,
             shell::commands::settings::set_autoplay_radio,
+            shell::commands::settings::radio_status,
             shell::commands::player::restore_playback,
             shell::commands::player::set_keep_abandoned,
             shell::commands::player::toggle_play_pause,

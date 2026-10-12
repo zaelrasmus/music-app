@@ -22,6 +22,7 @@ use std::sync::Arc;
 use crate::covers::CoverReady;
 use crate::downloads::Activity;
 use crate::scanner::ScanProgress;
+use crate::autoplay::RadioStatus;
 use crate::updater::Status;
 
 /// Something the core wants the outside world to know.
@@ -38,6 +39,9 @@ pub enum AppEvent {
     ScanFinished,
     /// The yt-dlp updater's state changed.
     YtDlpStatus(Status),
+    /// Autoplay started or finished fetching a station, has one ready, or has
+    /// something to say about why it does not.
+    RadioStatus(RadioStatus),
 }
 
 /// Where the core sends its [`AppEvent`]s.

@@ -452,12 +452,20 @@ pub trait PlayerEvents: Send + Sync + Clone + 'static {
     fn caching(&self, track_id: i64, title: Option<String>);
 }
 
-/// Managed Tauri state. Holds only the channel to the coordinator.
+/// Managed Tauri state. Holds only the channel to the coordinator, so clones
+/// are cheap and all reach the same player.
+#[derive(Clone)]
 pub struct PlayerHandle {
     tx: UnboundedSender<PlayerCommand>,
 }
 
 impl PlayerHandle {
+    /// A handle whose commands land in a channel a test can read.
+    #[cfg(test)]
+    pub(crate) fn from_sender(tx: UnboundedSender<PlayerCommand>) -> Self {
+        Self { tx }
+    }
+
     pub fn send(&self, command: PlayerCommand) -> Result<(), String> {
         self.tx
             .send(command)
