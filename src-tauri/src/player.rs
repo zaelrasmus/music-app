@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 use sqlx::{QueryBuilder, Row, SqlitePool};
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::State;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::engine::{self, AudioEngine, EngineEvent, SUPERSEDED};
@@ -18,18 +18,6 @@ use crate::queue::PlayerQueue;
 /// a type you can be handed but cannot name is no use to a caller.
 pub use crate::queue::RepeatMode;
 use crate::stream_urls::{Encoding, StreamUrlCache};
-
-pub const PLAYER_STATE_EVENT: &str = "player-state";
-pub const PLAYER_ERROR_EVENT: &str = "player-error";
-pub const PLAYER_PROGRESS_EVENT: &str = "player-progress";
-pub const PLAYER_QUEUE_EVENT: &str = "player-queue";
-/// The queue ran out on its own.
-///
-/// Not the same as "playback stopped", which also covers pressing stop,
-/// hitting an error, and being handed a queue that was empty to begin with.
-/// This fires only where a track ended and there was nothing after it, which
-/// is the one moment "and now play something similar" can mean anything.
-pub const PLAYER_ENDED_EVENT: &str = "player-ended";
 
 /// Below this, Previous goes to the previous track; above it, Previous
 /// restarts the current one. Matches what every other player does.
@@ -430,6 +418,9 @@ impl PlayerCommand {
 /// tested without a window -- which matters because the progress and
 /// end-of-track paths are driven by the engine, never by a command, and so
 /// cannot be exercised through the command API at all.
+///
+/// The webview's implementation, and the event names it emits, live in
+/// `crate::shell::events`.
 pub trait PlayerEvents: Send + Sync + Clone + 'static {
     fn state(&self, status: PlayerStatus);
     fn progress(&self, progress: PlayerProgress);
@@ -443,35 +434,6 @@ pub trait PlayerEvents: Send + Sync + Clone + 'static {
     /// coordinator deliberately has none -- and because a test that wants to
     /// know whether caching was announced should be able to see it.
     fn caching(&self, track_id: i64, title: Option<String>);
-}
-
-impl<R: Runtime> PlayerEvents for AppHandle<R> {
-    fn state(&self, status: PlayerStatus) {
-        let _ = self.emit(PLAYER_STATE_EVENT, status);
-    }
-
-    fn progress(&self, progress: PlayerProgress) {
-        let _ = self.emit(PLAYER_PROGRESS_EVENT, progress);
-    }
-
-    fn error(&self, message: String) {
-        let _ = self.emit(PLAYER_ERROR_EVENT, message);
-    }
-
-    fn queue(&self, queue: QueueState) {
-        let _ = self.emit(PLAYER_QUEUE_EVENT, queue);
-    }
-
-    fn ended(&self) {
-        let _ = self.emit(PLAYER_ENDED_EVENT, ());
-    }
-
-    fn caching(&self, track_id: i64, title: Option<String>) {
-        match title {
-            Some(title) => crate::downloads::caching_started(self, track_id, title),
-            None => crate::downloads::caching_finished(self, track_id),
-        }
-    }
 }
 
 /// Managed Tauri state. Holds only the channel to the coordinator.

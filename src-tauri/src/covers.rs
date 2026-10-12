@@ -20,7 +20,9 @@ use std::path::{Path, PathBuf};
 use image::codecs::jpeg::JpegEncoder;
 use sha2::{Digest, Sha256};
 use sqlx::Row;
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
+
+use crate::events::{AppEvent, Events};
 
 /// The longest edge of a stored cover, in pixels.
 ///
@@ -313,13 +315,11 @@ pub async fn fetch_remote_cover(
         .map_err(|e| e.to_string())?
 }
 
-/// The event announcing that a track's artwork has landed.
+/// The announcement that a track's artwork has landed.
 ///
 /// Lives here rather than with the provider search that used to own it: the
 /// fetch is no longer part of finding a track, it is part of keeping one, and
 /// keeping happens in places that know nothing about searching.
-pub const COVER_READY_EVENT: &str = "cover-ready";
-
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CoverReady {
@@ -359,6 +359,7 @@ fn fetch_wanted(cover_key: Option<&str>, thumbnail_url: Option<&str>) -> Option<
 
 pub async fn ensure_for_track(
     app: AppHandle,
+    events: Events,
     pool: sqlx::SqlitePool,
     covers: CoverStore,
     track_id: i64,
@@ -401,13 +402,10 @@ pub async fn ensure_for_track(
         return;
     }
 
-    let _ = app.emit(
-        COVER_READY_EVENT,
-        CoverReady {
-            track_id,
-            cover_key: key,
-        },
-    );
+    events.emit(AppEvent::CoverReady(CoverReady {
+        track_id,
+        cover_key: key,
+    }));
 }
 
 /// Spawns [`ensure_for_track`], so keeping a track never waits on a picture.
@@ -416,16 +414,18 @@ pub async fn ensure_for_track(
 /// arrives later and announces itself.
 pub fn ensure_for_track_detached(
     app: &AppHandle,
+    events: &Events,
     pool: &sqlx::SqlitePool,
     covers: &CoverStore,
     track_id: i64,
 ) {
     let app = app.clone();
+    let events = events.clone();
     let pool = pool.clone();
     let covers = covers.clone();
 
     crate::runtime::spawn(async move {
-        ensure_for_track(app, pool, covers, track_id).await;
+        ensure_for_track(app, events, pool, covers, track_id).await;
     });
 }
 

@@ -1,13 +1,10 @@
 use serde::Serialize;
 use sqlx::{FromRow, Row};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
 use crate::db::Db;
+use crate::events::{AppEvent, Events};
 use crate::scanner::{self, ScanLock, ScanSummary};
-
-/// Emitted when a scan finishes so the frontend can refetch.
-pub const SCAN_FINISHED_EVENT: &str = "scan-finished";
-pub const SCAN_PROGRESS_EVENT: &str = "scan-progress";
 
 /// Deliberately minimal -- the real track view is the next task.
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -281,6 +278,7 @@ pub(crate) const SET_IN_LIBRARY: &str = "UPDATE tracks
 #[tauri::command]
 pub async fn set_in_library(
     app: AppHandle,
+    events: State<'_, Events>,
     db: State<'_, Db>,
     covers: State<'_, crate::covers::CoverStore>,
     track_id: i64,
@@ -302,7 +300,7 @@ pub async fn set_in_library(
     // not throw its cover away: the row survives, history still shows it, and
     // re-filing it would only have to fetch the same bytes again.
     if in_library {
-        crate::covers::ensure_for_track_detached(&app, &db.pool, &covers, track_id);
+        crate::covers::ensure_for_track_detached(&app, &events, &db.pool, &covers, track_id);
     }
 
     Ok(())
@@ -314,25 +312,25 @@ pub async fn set_in_library(
 /// rather than silently queueing a second pass.
 #[tauri::command]
 pub async fn rescan_library(
-    app: AppHandle,
+    events: State<'_, Events>,
     db: State<'_, Db>,
     lock: State<'_, ScanLock>,
     covers: State<'_, crate::covers::CoverStore>,
 ) -> Result<Option<ScanSummary>, String> {
     // The scan reports through this, so a thousand files stop looking like a
-    // hang. A closure rather than handing the scanner an `AppHandle`: it stays
-    // testable without a window, which is the same trade the player makes.
-    let reporter = app.clone();
+    // hang. A closure rather than handing the scanner the event sink: it stays
+    // testable without one, which is the same trade the player makes.
+    let reporter = events.inner().clone();
     let report: scanner::ProgressSink = Some(std::sync::Arc::new(
         move |progress: scanner::ScanProgress| {
-            let _ = reporter.emit(SCAN_PROGRESS_EVENT, progress);
+            reporter.emit(AppEvent::ScanProgress(progress));
         },
     ));
 
     let summary = scanner::scan_all(&db.pool, &lock, Some(&covers), &report).await?;
 
     if summary.is_some() {
-        app.emit(SCAN_FINISHED_EVENT, ()).map_err(|e| e.to_string())?;
+        events.emit(AppEvent::ScanFinished);
     }
 
     Ok(summary)
@@ -462,6 +460,7 @@ fn set_many_statement(
 #[tauri::command]
 pub async fn set_many_in_library(
     app: AppHandle,
+    events: State<'_, Events>,
     db: State<'_, Db>,
     covers: State<'_, crate::covers::CoverStore>,
     track_ids: Vec<i64>,
@@ -485,10 +484,17 @@ pub async fn set_many_in_library(
     if in_library && !changed.is_empty() {
         let pool = db.pool.clone();
         let covers = covers.inner().clone();
+        let events = events.inner().clone();
         crate::runtime::spawn(async move {
             for track_id in changed {
-                crate::covers::ensure_for_track(app.clone(), pool.clone(), covers.clone(), track_id)
-                    .await;
+                crate::covers::ensure_for_track(
+                    app.clone(),
+                    events.clone(),
+                    pool.clone(),
+                    covers.clone(),
+                    track_id,
+                )
+                .await;
             }
         });
     }

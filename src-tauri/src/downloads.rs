@@ -20,18 +20,12 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use sqlx::{Row, SqlitePool};
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Manager, State};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::covers::CoverStore;
 use crate::db::Db;
-
-/// Carries the whole snapshot, as the player and queue events do.
-///
-/// One event with everything beats several partial ones the frontend has to
-/// stitch into a consistent view -- and this is small: a few dozen rows of
-/// title and state.
-pub const ACTIVITY_EVENT: &str = "download-activity";
+use crate::events::{AppEvent, Events};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -81,17 +75,20 @@ pub struct Activity {
 }
 
 /// The queue, its worker's doorbell, and the snapshot everyone reads.
-#[derive(Debug)]
 pub struct Downloads {
     activity: Mutex<Activity>,
     next_id: AtomicU64,
     /// Rings the worker. Carries nothing -- the queue itself is the state, so
     /// a message only ever means "look again".
     wake: UnboundedSender<()>,
+    /// Where every revision is announced. Held here rather than passed to each
+    /// edit because every edit announces, and the caller should not have to
+    /// know how.
+    events: Events,
 }
 
 impl Downloads {
-    pub fn new() -> (Self, UnboundedReceiver<()>) {
+    pub fn new(events: Events) -> (Self, UnboundedReceiver<()>) {
         let (wake, doorbell) = mpsc::unbounded_channel();
 
         (
@@ -99,6 +96,7 @@ impl Downloads {
                 activity: Mutex::new(Activity::default()),
                 next_id: AtomicU64::new(1),
                 wake,
+                events,
             },
             doorbell,
         )
@@ -116,7 +114,7 @@ impl Downloads {
     }
 
     /// Applies `edit`, tells the window, and returns what it now says.
-    fn revise<R: Runtime>(&self, app: &AppHandle<R>, edit: impl FnOnce(&mut Activity)) -> Activity {
+    fn revise(&self, edit: impl FnOnce(&mut Activity)) -> Activity {
         let snapshot = {
             let Ok(mut activity) = self.activity.lock() else {
                 return Activity::default();
@@ -125,7 +123,7 @@ impl Downloads {
             activity.clone()
         };
 
-        let _ = app.emit(ACTIVITY_EVENT, &snapshot);
+        self.events.emit(AppEvent::DownloadActivity(snapshot.clone()));
         snapshot
     }
 
@@ -135,10 +133,10 @@ impl Downloads {
     /// queue the worker drains and the queue the panel shows are the same
     /// list -- otherwise cancelling a job the panel can see would leave the
     /// worker still holding it.
-    fn take_next(&self, app: &AppHandle) -> Option<Job> {
+    fn take_next(&self) -> Option<Job> {
         let mut taken = None;
 
-        self.revise(app, |activity| {
+        self.revise(|activity| {
             if let Some(job) = activity
                 .jobs
                 .iter_mut()
@@ -152,8 +150,8 @@ impl Downloads {
         taken
     }
 
-    fn finish(&self, app: &AppHandle, id: u64, outcome: Result<(), String>) {
-        self.revise(app, |activity| {
+    fn finish(&self, id: u64, outcome: Result<(), String>) {
+        self.revise(|activity| {
             let Some(job) = activity.jobs.iter_mut().find(|job| job.id == id) else {
                 return;
             };
@@ -175,10 +173,10 @@ impl Downloads {
     ///
     /// Returns how many were actually added, so the caller can say "already
     /// queued" rather than silently doing nothing.
-    fn enqueue(&self, app: &AppHandle, group: Option<Group>, tracks: Vec<(i64, String, Option<String>)>) -> usize {
+    fn enqueue(&self, group: Option<Group>, tracks: Vec<(i64, String, Option<String>)>) -> usize {
         let mut added = 0;
 
-        self.revise(app, |activity| {
+        self.revise(|activity| {
             if let Some(group) = group.clone() {
                 activity.groups.push(group);
             }
@@ -224,8 +222,8 @@ impl Downloads {
 
     /// Drops a job that has not started. A running one is left alone --
     /// stopping it mid-write is a different, larger promise.
-    fn cancel(&self, app: &AppHandle, id: u64) {
-        self.revise(app, |activity| {
+    fn cancel(&self, id: u64) {
+        self.revise(|activity| {
             activity
                 .jobs
                 .retain(|job| !(job.id == id && job.state == JobState::Queued));
@@ -233,8 +231,8 @@ impl Downloads {
         });
     }
 
-    fn clear_finished(&self, app: &AppHandle) {
-        self.revise(app, |activity| {
+    fn clear_finished(&self) {
+        self.revise(|activity| {
             activity
                 .jobs
                 .retain(|job| matches!(job.state, JobState::Queued | JobState::Running));
@@ -259,15 +257,22 @@ fn prune_groups(activity: &mut Activity) {
 /// resolve followed by an ffmpeg copy of the whole track, and running six of
 /// those together would make all six slower while saturating the connection
 /// the app is also streaming through.
-pub fn spawn_worker(app: AppHandle, pool: SqlitePool, covers: CoverStore, mut doorbell: UnboundedReceiver<()>) {
+pub fn spawn_worker(
+    app: AppHandle,
+    events: Events,
+    pool: SqlitePool,
+    covers: CoverStore,
+    mut doorbell: UnboundedReceiver<()>,
+) {
     crate::runtime::spawn(async move {
         loop {
             // Drain everything waiting before sleeping again, so a burst of
             // fifty rings the doorbell once and still empties the queue.
-            while let Some(job) = app.state::<Downloads>().take_next(&app) {
+            while let Some(job) = app.state::<Downloads>().take_next() {
                 let outcome =
-                    crate::download::fetch_track(&app, &pool, &covers, job.track_id).await;
-                app.state::<Downloads>().finish(&app, job.id, outcome);
+                    crate::download::fetch_track(&app, &events, &pool, &covers, job.track_id)
+                        .await;
+                app.state::<Downloads>().finish(job.id, outcome);
             }
 
             if doorbell.recv().await.is_none() {
@@ -281,15 +286,11 @@ pub fn spawn_worker(app: AppHandle, pool: SqlitePool, covers: CoverStore, mut do
 
 /// Notes that a track is being filled into the streaming cache.
 ///
-/// Called from the player, which is where the decision is made. Silent when
-/// the state is unavailable: this is an indicator, and nothing should fail
-/// because an indicator could not be updated.
-pub fn caching_started<R: Runtime>(app: &AppHandle<R>, track_id: i64, title: String) {
-    let Some(downloads) = app.try_state::<Downloads>() else {
-        return;
-    };
-
-    downloads.revise(app, |activity| {
+/// Called from the player, which is where the decision is made, by way of the
+/// shell's `PlayerEvents` -- which is also where a missing `Downloads` is
+/// shrugged off rather than failed over.
+pub fn caching_started(downloads: &Downloads, track_id: i64, title: String) {
+    downloads.revise(|activity| {
         if activity.caching.iter().any(|c| c.track_id == track_id) {
             return;
         }
@@ -297,12 +298,8 @@ pub fn caching_started<R: Runtime>(app: &AppHandle<R>, track_id: i64, title: Str
     });
 }
 
-pub fn caching_finished<R: Runtime>(app: &AppHandle<R>, track_id: i64) {
-    let Some(downloads) = app.try_state::<Downloads>() else {
-        return;
-    };
-
-    downloads.revise(app, |activity| {
+pub fn caching_finished(downloads: &Downloads, track_id: i64) {
+    downloads.revise(|activity| {
         activity.caching.retain(|c| c.track_id != track_id);
     });
 }
@@ -320,7 +317,6 @@ pub async fn download_activity(downloads: State<'_, Downloads>) -> Result<Activi
 /// through one queue and the panel is never showing half the story.
 #[tauri::command]
 pub async fn download_track(
-    app: AppHandle,
     db: State<'_, Db>,
     downloads: State<'_, Downloads>,
     track_id: i64,
@@ -343,7 +339,6 @@ pub async fn download_track(
     }
 
     let added = downloads.enqueue(
-        &app,
         None,
         vec![(track_id, row.get("title"), row.get("artist"))],
     );
@@ -362,7 +357,6 @@ pub async fn download_track(
 /// already being there is not a reason to do nothing.
 #[tauri::command]
 pub async fn download_playlist(
-    app: AppHandle,
     db: State<'_, Db>,
     downloads: State<'_, Downloads>,
     playlist_id: i64,
@@ -402,25 +396,18 @@ pub async fn download_playlist(
         name,
     };
 
-    Ok(downloads.enqueue(&app, Some(group), tracks))
+    Ok(downloads.enqueue(Some(group), tracks))
 }
 
 #[tauri::command]
-pub async fn cancel_download(
-    app: AppHandle,
-    downloads: State<'_, Downloads>,
-    job_id: u64,
-) -> Result<(), String> {
-    downloads.cancel(&app, job_id);
+pub async fn cancel_download(downloads: State<'_, Downloads>, job_id: u64) -> Result<(), String> {
+    downloads.cancel(job_id);
     Ok(())
 }
 
 #[tauri::command]
-pub async fn clear_finished_downloads(
-    app: AppHandle,
-    downloads: State<'_, Downloads>,
-) -> Result<(), String> {
-    downloads.clear_finished(&app);
+pub async fn clear_finished_downloads(downloads: State<'_, Downloads>) -> Result<(), String> {
+    downloads.clear_finished();
     Ok(())
 }
 
@@ -495,5 +482,48 @@ mod tests {
 
         prune_groups(&mut activity);
         assert!(activity.groups.is_empty());
+    }
+
+    /// Keeps every announcement, so a test can see what the panel was told.
+    #[derive(Default)]
+    struct Recorder(Mutex<Vec<AppEvent>>);
+
+    impl crate::events::EventSink for Recorder {
+        fn emit(&self, event: AppEvent) {
+            self.0.lock().unwrap().push(event);
+        }
+    }
+
+    fn announced(recorder: &Recorder) -> Vec<Activity> {
+        recorder
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|event| match event {
+                AppEvent::DownloadActivity(activity) => activity.clone(),
+                other => panic!("downloads announced something else: {other:?}"),
+            })
+            .collect()
+    }
+
+    /// The panel is only as current as the last announcement, so every edit
+    /// has to make one -- including the caching indicator, which arrives from
+    /// the player rather than from a command.
+    #[test]
+    fn every_revision_announces_the_whole_snapshot() {
+        let recorder = std::sync::Arc::new(Recorder::default());
+        let (downloads, _doorbell) = Downloads::new(recorder.clone());
+
+        downloads.enqueue(None, vec![(1, "One".into(), None)]);
+        caching_started(&downloads, 2, "Two".into());
+        caching_finished(&downloads, 2);
+
+        let seen = announced(&recorder);
+        assert_eq!(seen.len(), 3, "one announcement per edit");
+        assert_eq!(seen[0].jobs.len(), 1);
+        assert_eq!(seen[1].caching.len(), 1, "caching shows up in the same panel");
+        assert!(seen[2].caching.is_empty());
+        assert_eq!(seen[2].jobs.len(), 1, "a snapshot, not a delta");
     }
 }

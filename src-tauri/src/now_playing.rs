@@ -8,21 +8,23 @@
 //! has no `AppHandle` and no opinion about platforms, and it should stay that
 //! way -- "there is a panel above the volume slider that wants to know the
 //! album name" is not a fact about queue management.
+//!
+//! The wrapped sink is any [`PlayerEvents`], not specifically the webview's:
+//! this only forwards to it, so it has no business knowing what it is.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Runtime};
 
 use crate::media_controls::{MediaBridge, Update};
 use crate::player::{PlaybackState, PlayerEvents, PlayerProgress, PlayerStatus, QueueState};
 
-/// Hand-written rather than derived: `derive(Clone)` would add a `R: Clone`
-/// bound, and a Tauri `Runtime` is not `Clone` even though `AppHandle<R>` is.
-pub struct NowPlaying<R: Runtime> {
-    app: AppHandle<R>,
+#[derive(Clone)]
+pub struct NowPlaying<E: PlayerEvents> {
+    /// Where everything is forwarded, after the panel has had its look.
+    inner: E,
     bridge: MediaBridge,
     pool: SqlitePool,
     covers: PathBuf,
@@ -36,15 +38,15 @@ pub struct NowPlaying<R: Runtime> {
     position: Arc<Mutex<Duration>>,
 }
 
-impl<R: Runtime> NowPlaying<R> {
+impl<E: PlayerEvents> NowPlaying<E> {
     pub fn new(
-        app: AppHandle<R>,
+        inner: E,
         bridge: MediaBridge,
         pool: SqlitePool,
         covers: PathBuf,
     ) -> Self {
         Self {
-            app,
+            inner,
             bridge,
             pool,
             covers,
@@ -121,7 +123,7 @@ impl<R: Runtime> NowPlaying<R> {
     }
 }
 
-impl<R: Runtime> PlayerEvents for NowPlaying<R> {
+impl<E: PlayerEvents> PlayerEvents for NowPlaying<E> {
     fn state(&self, status: PlayerStatus) {
         // The panel first, so a media-key press is reflected without waiting
         // on the webview.
@@ -153,7 +155,7 @@ impl<R: Runtime> PlayerEvents for NowPlaying<R> {
             PlaybackState::Stopped => Update::Stopped,
         });
 
-        self.app.state(status);
+        self.inner.state(status);
     }
 
     fn progress(&self, progress: PlayerProgress) {
@@ -161,38 +163,25 @@ impl<R: Runtime> PlayerEvents for NowPlaying<R> {
         // state changes; sending it five updates a second would be a great
         // deal of traffic for a readout Windows extrapolates on its own.
         *self.position.lock().unwrap() = Duration::from_secs_f64(progress.position_secs.max(0.0));
-        self.app.progress(progress);
+        self.inner.progress(progress);
     }
 
     fn error(&self, message: String) {
-        self.app.error(message);
+        self.inner.error(message);
     }
 
     fn queue(&self, queue: QueueState) {
-        self.app.queue(queue);
+        self.inner.queue(queue);
     }
 
     fn ended(&self) {
         // Nothing for the OS panel to do -- the state event above already told
         // it playback stopped. Forwarded so the webview still hears it.
-        self.app.ended();
+        self.inner.ended();
     }
 
     fn caching(&self, track_id: i64, title: Option<String>) {
-        self.app.caching(track_id, title);
-    }
-}
-
-impl<R: Runtime> Clone for NowPlaying<R> {
-    fn clone(&self) -> Self {
-        Self {
-            app: self.app.clone(),
-            bridge: self.bridge.clone(),
-            pool: self.pool.clone(),
-            covers: self.covers.clone(),
-            shown: Arc::clone(&self.shown),
-            position: Arc::clone(&self.position),
-        }
+        self.inner.caching(track_id, title);
     }
 }
 

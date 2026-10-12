@@ -29,9 +29,10 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use tokio::sync::mpsc::Sender;
 
+use crate::events::{AppEvent, Events};
 use crate::sidecar::{self, Tool};
 
 /// The yt-dlp release channel to track.
@@ -60,9 +61,6 @@ const SUSPECTED_INTERVAL: Duration = Duration::from_secs(60 * 60);
 /// Nothing here is on the path to a usable window, and the first thing a user
 /// does is rarely to play a remote track.
 const STARTUP_DELAY: Duration = Duration::from_secs(20);
-
-/// The event carrying a new [`Status`] to the frontend.
-pub const STATUS_EVENT: &str = "yt-dlp-status";
 
 /// Why an update check is being made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,28 +109,24 @@ pub struct Status {
 }
 
 /// Shared update state, managed by Tauri.
-#[derive(Debug)]
 pub struct Updater {
     /// One update at a time. A nudge arriving during one is dropped rather
     /// than queued: it would ask the same question and get the same answer.
     running: AtomicBool,
     status: Mutex<Status>,
-}
-
-impl Default for Updater {
-    fn default() -> Self {
-        Self::new()
-    }
+    /// Where every new [`Status`] is announced.
+    events: Events,
 }
 
 impl Updater {
-    pub fn new() -> Self {
+    pub fn new(events: Events) -> Self {
         Self {
             running: AtomicBool::new(false),
             status: Mutex::new(Status {
                 channel: CHANNEL,
                 ..Status::default()
             }),
+            events,
         }
     }
 
@@ -144,7 +138,7 @@ impl Updater {
     }
 
     /// Applies `edit` and tells the frontend, returning what it now says.
-    fn revise(&self, app: &AppHandle, edit: impl FnOnce(&mut Status)) -> Status {
+    fn revise(&self, edit: impl FnOnce(&mut Status)) -> Status {
         let snapshot = {
             let Ok(mut status) = self.status.lock() else {
                 return Status::default();
@@ -155,7 +149,7 @@ impl Updater {
 
         // The panel is usually not open when this changes, and an event
         // nobody is listening for costs nothing.
-        let _ = app.emit(STATUS_EVENT, &snapshot);
+        self.events.emit(AppEvent::YtDlpStatus(snapshot.clone()));
         snapshot
     }
 }
@@ -255,7 +249,7 @@ pub async fn check(app: &AppHandle, trigger: Trigger) -> Result<Status, String> 
         return Ok(app.state::<Updater>().snapshot());
     }
 
-    app.state::<Updater>().revise(&app, |status| {
+    app.state::<Updater>().revise(|status| {
         status.updating = true;
         status.error = None;
     });
@@ -264,7 +258,7 @@ pub async fn check(app: &AppHandle, trigger: Trigger) -> Result<Status, String> 
 
     app.state::<Updater>().running.store(false, Ordering::SeqCst);
 
-    let status = app.state::<Updater>().revise(&app, |status| {
+    let status = app.state::<Updater>().revise(|status| {
         status.updating = false;
         match &outcome {
             Ok(finished) => {
@@ -464,7 +458,7 @@ pub async fn yt_dlp_status(app: AppHandle) -> Status {
 
     let checked_at = time_since_last_check(&app).map(|age| now() - age.as_secs() as i64);
 
-    app.state::<Updater>().revise(&app, |status| {
+    app.state::<Updater>().revise(|status| {
         status.version = Some(version);
         status.checked_at = checked_at;
     })

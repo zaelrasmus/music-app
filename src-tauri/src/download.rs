@@ -83,6 +83,7 @@ pub(crate) const FINISH_DOWNLOAD: &str = "UPDATE tracks
 /// lands on disk is bit-identical to what YouTube served.
 pub(crate) async fn fetch_track(
     app: &AppHandle,
+    events: &crate::events::Events,
     pool: &sqlx::SqlitePool,
     covers: &crate::covers::CoverStore,
     track_id: i64,
@@ -157,7 +158,7 @@ pub(crate) async fn fetch_track(
     // A downloaded track is meant to work with the network off, and a
     // thumbnail URL does not. This is the other half of what filing it in the
     // library just did.
-    crate::covers::ensure_for_track_detached(app, pool, covers, track_id);
+    crate::covers::ensure_for_track_detached(app, events, pool, covers, track_id);
 
     Ok(())
 }

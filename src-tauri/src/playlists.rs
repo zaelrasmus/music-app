@@ -1242,6 +1242,7 @@ const ADD_PLAYLIST_TO_LIBRARY: &str = "UPDATE tracks
 #[tauri::command]
 pub async fn add_playlist_to_library(
     app: tauri::AppHandle,
+    events: State<'_, crate::events::Events>,
     db: State<'_, Db>,
     covers: State<'_, crate::covers::CoverStore>,
     playlist_id: i64,
@@ -1264,10 +1265,17 @@ pub async fn add_playlist_to_library(
     // stall the machine to decorate a list nobody is looking at yet.
     let pool = db.pool.clone();
     let covers = covers.inner().clone();
+    let events = events.inner().clone();
     crate::runtime::spawn(async move {
         for track_id in filed {
-            crate::covers::ensure_for_track(app.clone(), pool.clone(), covers.clone(), track_id)
-                .await;
+            crate::covers::ensure_for_track(
+                app.clone(),
+                events.clone(),
+                pool.clone(),
+                covers.clone(),
+                track_id,
+            )
+            .await;
         }
     });
 

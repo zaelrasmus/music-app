@@ -39,9 +39,9 @@ Branch: `refactor/hexagonal-core`
 
 - [x] 1. Baseline checks + architecture ratchet test (allowlist of modules that may reference `tauri`)
 - [x] 2. Replace `tauri::async_runtime` in domain code with tokio
-- [ ] 3. Event-sink port replacing `AppHandle` + `Emitter` outside adapters
+- [x] 3. Event-sink port replacing `AppHandle` + `Emitter` outside adapters
 - [ ] 4. App-paths injection replacing `AppHandle` + `Manager` path/state lookups
-- [ ] 5. Move command handlers into `commands/` adapters (by area, several commits)
+- [ ] 5. Move command handlers into `shell/commands/` adapters (by area, several commits)
 - [ ] 6. Cargo workspace: move Tauri-free modules into a `core` crate without a `tauri` dependency
 - [ ] 7. Typed command/event contract with generated TS types
 
@@ -103,3 +103,31 @@ Branch: `refactor/hexagonal-core`
 - Per-target `-j 1`: lib 600/66 ignored, architecture 2, library_query 10,
   playlists 23, two_tier_queue 9, player_progress 44/2 ignored. 0 failures.
   Clippy 17 warnings (unchanged), `cargo build` links.
+- Commit `bcd0602`. Native review consent: declined for this candidate.
+
+### Task 3 — event port
+
+- `src/events.rs` (core): typed `AppEvent` (CoverReady, DownloadActivity,
+  ScanProgress, ScanFinished, YtDlpStatus), `EventSink`, `Events` handle.
+- `src/shell/` is the Tauri adapter layer (outside the ratchet scan by
+  design): wire names + `wire()` mapping, `TauriEvents`, and the moved
+  `impl PlayerEvents for AppHandle`. `NowPlaying` is generic over an inner
+  `PlayerEvents`.
+- RED: wire-contract test failed to compile (E0433/E0425); GREEN: passes and
+  pins all event names against the frontend `listen(` calls.
+- Ratchet: `now_playing` left `ALLOWED` (23 -> 22); new guard that
+  `events.rs` stays Tauri-free.
+- Known behaviour delta: `rescan_library` no longer returns Err when emitting
+  `scan-finished` fails (emission is fire-and-forget through the port).
+- Per-target `-j 1`: lib 602/66, architecture 3, library_query 10,
+  playlists 23, two_tier_queue 9, player_progress 43/1 failed/2 ignored.
+  The failure, `gapless_measurably_shortens_the_handover`, is a flaky timing
+  test: 3/4 isolated reruns passed (off ~150 ms; on ~65-75 ms, one outlier
+  248 ms = one progress tick); the test never touches the changed code.
+  Baseline comparison not run (worktree build needs the yt-dlp sidecar too).
+  Clippy 18 matching lines (was 20), build links.
+
+### Follow-ups (outside this feature)
+
+- Flaky: `player_progress::gapless_measurably_shortens_the_handover`.
+- Broken: `bun run check` (TypeScript 7 vs svelte-check).

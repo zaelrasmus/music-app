@@ -9,6 +9,12 @@
 //! referencing Tauri fails, because that is new coupling. A module on the list
 //! that no longer references Tauri also fails, because the list must shrink as
 //! the decoupling lands; otherwise the allowance quietly outlives its reason.
+//!
+//! Only the top-level `src/*.rs` files are scanned. `src/shell/` is the Tauri
+//! adapter layer -- it exists to know about Tauri, and turns the core's ports
+//! into webview traffic -- so it is outside the scan on purpose. The port it
+//! adapts, `src/events.rs`, gets a guard of its own below: a port that names
+//! Tauri would carry the coupling straight back into every module that uses it.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -30,7 +36,6 @@ const ALLOWED: &[&str] = &[
     "library",
     "loudness",
     "lyrics",
-    "now_playing",
     "player",
     "playlists",
     "providers",
@@ -56,9 +61,12 @@ fn references_tauri(source: &str) -> bool {
         })
 }
 
+fn source_dir() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
+}
+
 fn coupled_modules() -> BTreeSet<String> {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    fs::read_dir(&src)
+    fs::read_dir(source_dir())
         .expect("src directory is readable")
         .map(|entry| entry.expect("directory entry").path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
@@ -90,4 +98,14 @@ fn comment_lines_do_not_count_as_coupling() {
     assert!(!references_tauri("//! Talks to tauri::AppHandle elsewhere.\nfn f() {}"));
     assert!(references_tauri("use tauri::State;"));
     assert!(references_tauri("    let _ = tauri::async_runtime::spawn(async {});"));
+}
+
+#[test]
+fn the_event_port_stays_free_of_tauri() {
+    let port = source_dir().join("events.rs");
+    let source = fs::read_to_string(&port).expect("src/events.rs exists and is UTF-8");
+    assert!(
+        !references_tauri(&source),
+        "src/events.rs is the core's event port; the Tauri side belongs in src/shell/"
+    );
 }

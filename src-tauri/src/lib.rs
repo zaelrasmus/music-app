@@ -11,6 +11,7 @@ mod downloads;
 #[cfg(test)]
 mod ytmusic_probe;
 mod engine;
+mod events;
 mod ytmusic;
 mod equalizer;
 #[cfg(test)]
@@ -34,6 +35,7 @@ mod queue;
 mod runtime;
 mod scanner;
 mod search;
+mod shell;
 pub mod sidecar;
 mod soundcloud;
 mod stream_urls;
@@ -94,10 +96,18 @@ pub fn run() {
             app.manage(download_dir::DownloadDir::default());
             app.manage(download_dir::CacheDir::default());
 
+            // Where the core announces what happened. Built once and shared:
+            // the stateful pieces below hold it, and commands that announce
+            // things take it from managed state. Managed before anything that
+            // could emit, so no announcement is made into the void.
+            let events: events::Events =
+                std::sync::Arc::new(shell::events::TauriEvents::new(app.handle().clone()));
+            app.manage(events.clone());
+
             // The download queue and the one worker that drains it. Managed
             // before the worker starts, because the worker reads the queue
             // back out of managed state rather than keeping its own copy.
-            let (queue, doorbell) = downloads::Downloads::new();
+            let (queue, doorbell) = downloads::Downloads::new(events.clone());
             app.manage(queue);
 
             // yt-dlp updates itself by rewriting its own executable, which the
@@ -158,6 +168,7 @@ pub fn run() {
             // cover store, and both are about to be moved elsewhere.
             downloads::spawn_worker(
                 app.handle().clone(),
+                events.clone(),
                 pool.clone(),
                 cover_store.clone(),
                 doorbell,
@@ -240,7 +251,7 @@ pub fn run() {
                     })
                 });
 
-            let events = media.map(|bridge| {
+            let now_playing = media.map(|bridge| {
                 now_playing::NowPlaying::new(
                     app.handle().clone(),
                     bridge,
@@ -259,10 +270,10 @@ pub fn run() {
             let active_output = device_watch::ActiveOutput::default();
             app.manage(active_output.clone());
 
-            match events {
-                Some(events) => {
+            match now_playing {
+                Some(now_playing) => {
                     app.manage(player::spawn(
-                        events,
+                        now_playing,
                         pool,
                         ffmpeg,
                         yt_dlp,
@@ -290,7 +301,7 @@ pub fn run() {
             // itself: that the binary underneath it was written moments ago
             // by an install or an upgrade, which is worth a check of its own
             // rather than a place in the daily rota.
-            app.manage(updater::Updater::new());
+            app.manage(updater::Updater::new(events));
             updater::spawn(app.handle(), staged);
 
             // The window is created hidden so that the first frame the user
