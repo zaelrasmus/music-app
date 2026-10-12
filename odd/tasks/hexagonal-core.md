@@ -33,6 +33,8 @@ Branch: `refactor/hexagonal-core`
 
 ## Phase 0 — Android spike (BLOCKED: no Android SDK/NDK/adb/Rust targets on this machine)
 
+Deferred by the user together with Phase 4 (both Android); Phase 3 first.
+
 - [ ] Kotlin MediaSessionService + SimpleBasePlayer driving a minimal Rust core via UniFFI
 - [ ] ffmpeg as `libffmpeg.so` executed from `nativeLibraryDir`
 - [ ] Locked-screen playback, audio focus, becoming-noisy
@@ -284,7 +286,8 @@ Decisions:
     Final: `bun run check` 0 errors / 4 warnings; build ok; autofixer clean
     (player-bar has pre-existing `$effect` suggestions); app lib 3,
     architecture 4, frontend_boundary 5. Core untouched in 6, so its last
-    full run (631/66, all green, P2.5) stands. Manual smoke test pending.
+    full run (631/66, all green, P2.5) stands. Manual smoke test by the
+    user (playlists, provider search, lyrics, downloads): "all good".
 
 ## Phase 2 closed
 
