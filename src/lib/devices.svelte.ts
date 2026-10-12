@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "svelte-sonner";
-import { readSetting, writeSetting } from "$lib/settings.svelte";
+import { coreSettings } from "$lib/settings.svelte";
 
 export type OutputDevice = {
   id: string;
@@ -72,15 +72,9 @@ class DeviceStore {
    * engine is built to hold on to.
    */
   async restore() {
-    this.chosen = await readSetting<string | null>("outputDevice", null);
-
-    // Sent even when null, so nothing carries over from a previous run of the
-    // audio thread and "follow the system" is a state that is actually set.
-    try {
-      await invoke("set_output_device", { id: this.chosen });
-    } catch (e) {
-      toast.error(String(e));
-    }
+    // Read, not pushed: the core restored the device itself before the
+    // window opened. This only needs to know which one it was.
+    this.chosen = (await coreSettings())?.outputDevice ?? null;
   }
 
   /**
@@ -116,7 +110,6 @@ class DeviceStore {
     if (id === this.chosen) return;
 
     this.chosen = id;
-    await writeSetting("outputDevice", id);
 
     try {
       await invoke("set_output_device", { id });

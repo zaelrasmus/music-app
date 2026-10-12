@@ -207,6 +207,15 @@ class PlayerStore {
       toast.error(e.payload);
     });
 
+    // The core restored its settings before the window opened, so nothing
+    // here pushes them; it only asks for the state it would otherwise have
+    // missed while these listeners were being set up.
+    try {
+      await invoke("request_player_state");
+    } catch (e) {
+      console.debug("could not ask for the player state", e);
+    }
+
     return () => {
       unlistenState();
       unlistenProgress();
@@ -255,54 +264,6 @@ class PlayerStore {
       trackId: saved.trackId,
       positionSecs: saved.positionSecs,
     });
-  }
-
-  /** Restores persisted preferences and pushes them to the backend. */
-  async restorePreferences() {
-    const [
-      volume,
-      muted,
-      repeat,
-      shuffle,
-      ceiling,
-      normalize,
-      target,
-      gapless,
-      trimSilence,
-    ] = await Promise.all([
-      readSetting("volume", 1),
-      readSetting("muted", false),
-      readSetting<RepeatMode>("repeat", "off"),
-      readSetting("shuffle", false),
-      // Defaults to passing the audio through, like every other player.
-      // Choosing a quieter default for everyone is the mistake this
-      // setting exists to undo.
-      readSetting("volumeCeilingDb", 0),
-      // Off by default: it changes how every track sounds, so it should be a
-      // thing someone turned on rather than something that happened to them.
-      readSetting("normalizeLoudness", false),
-      // What levelling aims at. -14 LUFS is where YouTube and Spotify sit, so
-      // it is the level this library was mostly mastered near.
-      readSetting("targetLufs", -14),
-      // On by default: an album that was recorded to run together should, and
-      // anything an explicit action touches takes the ordinary path anyway.
-      readSetting("gapless", true),
-      // On by default for the same reason: the silence at the end of an upload
-      // is not part of the record, and nobody chose to hear it.
-      readSetting("trimSilence", true),
-    ]);
-
-    await Promise.all([
-      invoke("set_volume", { volume }),
-      invoke("set_muted", { muted }),
-      invoke("set_repeat", { mode: repeat }),
-      invoke("set_shuffle", { shuffle }),
-      invoke("set_volume_ceiling", { db: ceiling }),
-      invoke("set_normalize", { on: normalize }),
-      invoke("set_target_lufs", { lufs: target }),
-      invoke("set_gapless", { on: gapless }),
-      invoke("set_trim_silence", { on: trimSilence }),
-    ]);
   }
 
   isCurrent(trackId: number) {
@@ -381,7 +342,6 @@ class PlayerStore {
    */
   async setNormalize(on: boolean) {
     await this.run("set_normalize", { on });
-    await writeSetting("normalizeLoudness", on);
   }
 
   /**
@@ -393,7 +353,6 @@ class PlayerStore {
    */
   async setGapless(on: boolean) {
     await this.run("set_gapless", { on });
-    await writeSetting("gapless", on);
   }
 
   /**
@@ -404,33 +363,26 @@ class PlayerStore {
    */
   async setTrimSilence(on: boolean) {
     await this.run("set_trim_silence", { on });
-    await writeSetting("trimSilence", on);
   }
 
   async setVolume(volume: number) {
     await this.run("set_volume", { volume });
-    await writeSetting("volume", volume);
-    // Adjusting the slider implicitly unmutes, which the backend also does.
-    if (volume > 0 && this.muted) await writeSetting("muted", false);
   }
 
   async toggleMute() {
     const muted = !this.muted;
     await this.run("set_muted", { muted });
-    await writeSetting("muted", muted);
   }
 
   async cycleRepeat() {
     const next =
       REPEAT_CYCLE[(REPEAT_CYCLE.indexOf(this.repeat) + 1) % REPEAT_CYCLE.length];
     await this.run("set_repeat", { mode: next });
-    await writeSetting("repeat", next);
   }
 
   async toggleShuffle() {
     const shuffle = !this.shuffle;
     await this.run("set_shuffle", { shuffle });
-    await writeSetting("shuffle", shuffle);
   }
 
   /**
@@ -458,12 +410,10 @@ class PlayerStore {
    */
   async setTargetLufs(lufs: number) {
     await this.run("set_target_lufs", { lufs });
-    await writeSetting("targetLufs", lufs);
   }
 
   async setVolumeCeiling(db: number) {
     await this.run("set_volume_ceiling", { db });
-    await writeSetting("volumeCeilingDb", db);
   }
 
   /** Called continuously while dragging — updates the handle, does not seek. */

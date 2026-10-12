@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "svelte-sonner";
-import { readSetting, writeSetting } from "$lib/settings.svelte";
+import { coreSettings } from "$lib/settings.svelte";
 
 export type CacheStats = {
   usedBytes: number;
@@ -90,33 +90,24 @@ class CacheStore {
     this.keepAbandoned = enabled;
     try {
       await invoke("set_keep_abandoned", { enabled });
-      await writeSetting("keepAbandoned", enabled);
     } catch (e) {
       toast.error(String(e));
     }
   }
 
   /**
-   * Pushes the saved limit to the backend, then reads back what it accepted.
+   * Reads back the limit and the abandoned-track choice.
    *
-   * Same pattern as volume and repeat: the preference lives in the settings
-   * store, and the backend is told at startup rather than persisting it twice.
+   * Nothing is pushed: the core restored both itself at startup, and saves
+   * them when they change.
    */
   async restore() {
-    const saved = await readSetting("audioCacheLimitBytes", 1024 * MB);
-    await this.run("set_audio_cache_limit", { limitBytes: saved });
-
-    this.keepAbandoned = await readSetting("keepAbandoned", false);
-    try {
-      await invoke("set_keep_abandoned", { enabled: this.keepAbandoned });
-    } catch (e) {
-      toast.error(String(e));
-    }
+    await this.run("audio_cache_stats");
+    this.keepAbandoned = (await coreSettings())?.keepAbandoned ?? false;
   }
 
   async setLimit(limitBytes: number) {
     await this.run("set_audio_cache_limit", { limitBytes });
-    await writeSetting("audioCacheLimitBytes", limitBytes);
   }
 
   async clear() {

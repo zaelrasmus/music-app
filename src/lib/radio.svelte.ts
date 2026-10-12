@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "svelte-sonner";
-import { readSetting, writeSetting } from "$lib/settings.svelte";
+import { coreSettings } from "$lib/settings.svelte";
 import { player } from "$lib/player.svelte";
 import type { QueueState } from "$lib/queue.svelte";
 import { decide } from "$lib/radio-decision";
@@ -101,7 +101,7 @@ class RadioStore {
   #ours: string | null = null;
 
   async restore() {
-    this.enabled = await readSetting("autoplayRadio", false);
+    this.enabled = (await coreSettings())?.autoplayRadio ?? false;
     if (this.enabled) await this.#lookNow();
   }
 
@@ -122,7 +122,11 @@ class RadioStore {
 
   async setEnabled(enabled: boolean) {
     this.enabled = enabled;
-    await writeSetting("autoplayRadio", enabled);
+    try {
+      await invoke("set_autoplay_radio", { enabled });
+    } catch (e) {
+      console.debug("could not save the autoplay choice", e);
+    }
 
     if (!enabled) {
       this.#ready = [];

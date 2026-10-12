@@ -57,12 +57,10 @@
         ytDlp.refresh();
         downloads.refresh();
         extras.restore().then(() => waveform.reload(player.trackId));
-        // Both before playback is restored, and for the same reason: a track
-        // that starts before its device and volume are set is a track that
-        // gets rebuilt a moment later, which is an audible gap at launch.
-        Promise.all([player.restorePreferences(), devices.restore()]).then(() =>
-            player.restorePlayback(),
-        );
+        // The core has already put the device and volume back by now, so the
+        // track restored here starts on the right output at the right level.
+        devices.restore();
+        player.restorePlayback();
         equalizer.restore();
 
         const scans = trackStore.listenForScans();

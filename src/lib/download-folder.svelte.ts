@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { toast } from "svelte-sonner";
-import { readSetting, writeSetting } from "$lib/settings.svelte";
+import { coreSettings } from "$lib/settings.svelte";
 import { trackStore } from "$lib/tracks.svelte";
 import { cacheStore } from "$lib/cache.svelte";
 
@@ -73,19 +73,12 @@ class DownloadFolderStore {
    * default folder.
    */
   async restore() {
-    const saved = await readSetting<string | null>("downloadFolder", null);
-
-    try {
-      this.folder = await invoke<FolderReport>("set_download_folder", { path: saved });
-    } catch (e) {
-      // A saved folder that has gone — an unplugged drive — must not stop the
-      // app knowing where downloads are. Falling back to the default is what
-      // the backend does anyway; this just makes the panel agree.
-      console.debug("could not restore the download folder", e);
-      await this.refresh();
-      if (saved) {
-        toast(`Downloads are going to the default folder: ${String(e)}`);
-      }
+    // The core restored the saved folder itself, and answers this only once
+    // it has. A saved folder that could not be used -- an unplugged drive --
+    // shows up as the default being in use while a choice is on record.
+    const [saved] = await Promise.all([coreSettings(), this.refresh()]);
+    if (saved?.downloadFolder && this.folder?.isDefault) {
+      toast(`Downloads are going to the default folder: ${saved.downloadFolder} is not available.`);
     }
   }
 
@@ -113,11 +106,10 @@ class DownloadFolderStore {
   async #apply(path: string | null) {
     this.busy = true;
     try {
-      // Persisted only once the backend has accepted it. Writing the setting
-      // first would leave a rejected folder — one inside the library, one that
-      // cannot be written to — restored on the next launch.
+      // The core saves the choice once it has accepted it, so a rejected
+      // folder — one inside the library, one that cannot be written to — is
+      // never restored on the next launch.
       this.folder = await invoke<FolderReport>("set_download_folder", { path });
-      await writeSetting("downloadFolder", path);
       this.lastMove = null;
     } catch (e) {
       toast.error(String(e));
@@ -196,22 +188,11 @@ class CacheFolderStore {
 
   /** Tells the backend where the cache goes, then reads back what it made of it. */
   async restore() {
-    const saved = await readSetting<string | null>("cacheFolder", null);
-    if (saved === null) {
-      // Nothing chosen: the backend is already using the default, and asking it
-      // to "change" to the default would walk and re-copy the whole cache on
-      // every launch.
-      await this.refresh();
-      return;
-    }
-
-    try {
-      const result = await invoke<CacheMove>("set_cache_folder", { path: saved });
-      this.folder = result.folder;
-    } catch (e) {
-      console.debug("could not restore the cache folder", e);
-      await this.refresh();
-      toast(`The streaming cache is using its default folder: ${String(e)}`);
+    // As with downloads: restored by the core, read here, and a choice on
+    // record with the default in use means the chosen folder was not there.
+    const [saved] = await Promise.all([coreSettings(), this.refresh()]);
+    if (saved?.cacheFolder && this.folder?.isDefault) {
+      toast(`The streaming cache is using its default folder: ${saved.cacheFolder} is not available.`);
     }
   }
 
@@ -239,10 +220,6 @@ class CacheFolderStore {
       const result = await invoke<CacheMove>("set_cache_folder", { path });
       this.folder = result.folder;
       this.lastMove = result;
-
-      // Persisted only once the backend has accepted it, so a rejected folder
-      // is not restored on the next launch.
-      await writeSetting("cacheFolder", path);
 
       // "Playable offline" is a per-track badge, and it just changed for
       // however many files could not come along.

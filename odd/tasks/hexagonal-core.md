@@ -116,7 +116,7 @@ Decisions:
     `bun run check` 0 errors / 4 warnings; build links; baseline warnings
     only. Not exercised end-to-end against a real `settings.json` yet.
   - Paused here at the user's request.
-- [ ] 3. Core applies and persists domain settings; remove JS restore/push code for them
+- [x] 3. Core applies and persists domain settings; remove JS restore/push code for them
   - 3a (Rust): `Preferences` handle (in-memory snapshot + one ordered writer
     task); startup applies saved settings through the same paths the JS
     pushes used; player-owned settings persisted by the coordinator from its
@@ -177,6 +177,21 @@ Decisions:
     default and a change cannot be undone by a late restore. RED: 2 missing
     items; GREEN: restore_settings 7, settings_persistence 4, preferences 6,
     app lib 3, architecture 4; build links.
+  - 3b-2 (Svelte): `coreSettings()` in settings.svelte.ts reads the core's
+    `settings` (typed by the generated `Settings`). Player: no more
+    `restorePreferences`, setters no longer write settings, the store asks
+    `request_player_state` once its listeners exist. Devices, equalizer
+    (400 ms save debounce removed; core merges writes), cache, radio
+    (`set_autoplay_radio`) and both folder stores read instead of push. The
+    "saved folder unavailable" toast now compares the saved choice with
+    `isDefault` of the folder in use (the core answers only after its
+    restore). Only `resume` still uses plugin-store (task 4).
+    No frontend test runner, so no RED: verified by `bun run check` 0 errors
+    / 4 baseline warnings, `bun run build`, svelte-autofixer on
+    `+page.svelte` (no issues), and a grep showing no domain
+    `readSetting`/`writeSetting` left except `resume`.
+    NOT verified: a real launch (first launch performs the one-time import
+    into the user's real database; left to the user).
   - 3b (Svelte): stores read from the core; domain `readSetting`/
     `writeSetting` and restore pushes removed (`resume` stays until task 4).
 - [ ] 4. Resume position owned by the core

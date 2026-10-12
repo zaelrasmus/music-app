@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { readSetting, writeSetting } from "$lib/settings.svelte";
+import { coreSettings } from "$lib/settings.svelte";
 
 /** How far a band may be pushed, matching `equalizer.rs`. */
 export const MAX_GAIN_DB = 12;
@@ -49,8 +49,8 @@ export function bandLabel(hz: number): string {
  *
  * Every change goes straight to the audio thread's shared atomics, so dragging
  * a slider is heard immediately — there is no decode restart and nothing to
- * debounce for correctness. Only the *persisted* copy is debounced, to avoid
- * writing to disk once per pixel.
+ * debounce. The core saves the curve, and merges a burst of changes into one
+ * write, so dragging is not a write per pixel.
  */
 class EqualizerStore {
   centres = $state<number[]>([]);
@@ -67,7 +67,6 @@ class EqualizerStore {
   /** True when the curve would do nothing even if switched on. */
   readonly isFlat = $derived(this.gains.every((gain) => gain === 0));
 
-  #saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   async restore() {
     try {
@@ -77,18 +76,15 @@ class EqualizerStore {
       this.centres = [];
     }
 
-    const saved = await readSetting<number[] | null>("equalizerGains", null);
-    if (saved && saved.length === this.gains.length) {
-      this.gains = saved.map((gain) =>
+    // Read, not pushed: the core restored the curve before the window
+    // opened, and only one with a gain for every band.
+    const saved = await coreSettings();
+    if (saved?.equalizerGains && saved.equalizerGains.length === this.gains.length) {
+      this.gains = saved.equalizerGains.map((gain) =>
         Math.max(-MAX_GAIN_DB, Math.min(MAX_GAIN_DB, gain)),
       );
     }
-    this.enabled = await readSetting("equalizerEnabled", false);
-
-    // Pushed even when it is the default, so the backend and the panel cannot
-    // disagree about what is in circuit.
-    await this.push();
-    await this.setEnabled(this.enabled);
+    this.enabled = saved?.equalizerEnabled ?? false;
   }
 
   private async push() {
@@ -99,26 +95,16 @@ class EqualizerStore {
     }
   }
 
-  /** Debounced, because the audio already changed — only the disk lags. */
-  private persist() {
-    if (this.#saveTimer) clearTimeout(this.#saveTimer);
-    this.#saveTimer = setTimeout(() => {
-      void writeSetting("equalizerGains", this.gains);
-    }, 400);
-  }
-
   async setBand(index: number, db: number) {
     const clamped = Math.max(-MAX_GAIN_DB, Math.min(MAX_GAIN_DB, db));
     // A new array rather than a mutation, so `$derived` sees the change.
     this.gains = this.gains.map((gain, i) => (i === index ? clamped : gain));
     await this.push();
-    this.persist();
   }
 
   async applyPreset(preset: Preset) {
     this.gains = [...preset.gains];
     await this.push();
-    this.persist();
   }
 
   async reset() {
@@ -132,7 +118,6 @@ class EqualizerStore {
     } catch {
       // Leave the toggle showing what was asked for; the next change retries.
     }
-    void writeSetting("equalizerEnabled", on);
   }
 }
 
