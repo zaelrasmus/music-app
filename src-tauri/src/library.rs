@@ -104,7 +104,7 @@ pub async fn add_library_folder(
     // one to check the moment somebody picks another drive.
     chosen: State<'_, crate::download_dir::DownloadDir>,
 ) -> Result<LibraryFolder, String> {
-    let candidate = tauri::async_runtime::spawn_blocking(move || LibraryPath::parse(&path))
+    let candidate = crate::runtime::spawn_blocking(move || LibraryPath::parse(&path))
         .await
         .map_err(|e| e.to_string())??;
 

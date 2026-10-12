@@ -62,9 +62,9 @@ rand = "0.10"
 # Lock-free ring buffer between the ffmpeg reader thread and the audio
 # callback thread, which must never block.
 rtrb = "0.3"
-# Channels and `select!` for the coordinator. Tauri already runs on tokio;
-# this only makes the crate nameable.
-tokio = { version = "1", features = ["sync", "macros", "time"] }
+# Channels and `select!` for the coordinator. The crate owns the runtime
+# (`runtime.rs`) and hands it to Tauri, so it needs the runtime itself too.
+tokio = { version = "1", features = ["sync", "macros", "time", "rt-multi-thread"] }
 # Cover art normalisation. default-features = false drops around twenty codecs
 # this app will never meet; the five kept are what tag pictures are actually
 # encoded as. JPEG is the only *encoder* needed -- everything is stored as one.

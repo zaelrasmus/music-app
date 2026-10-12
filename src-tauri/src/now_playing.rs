@@ -63,7 +63,7 @@ impl<R: Runtime> NowPlaying<R> {
         let bridge = self.bridge.clone();
         let covers = self.covers.clone();
 
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             // `i64`, because that is what the column is. Asking sqlx for an
             // `f64` from an INTEGER column is a decode error rather than a
             // conversion, and the `let Ok(Some(..))` below turns that into a

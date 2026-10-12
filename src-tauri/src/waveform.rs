@@ -317,7 +317,7 @@ pub async fn track_waveform(
         return Ok(None);
     };
 
-    let measured = tauri::async_runtime::spawn_blocking(move || {
+    let measured = crate::runtime::spawn_blocking(move || {
         measure(&ffmpeg, Path::new(&path))
     })
     .await

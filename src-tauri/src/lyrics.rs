@@ -800,7 +800,7 @@ pub async fn resolve(pool: &SqlitePool, track_id: i64) -> Result<Option<TrackLyr
         let offset = track.offset_ms;
         // lofty parses the whole file, and `scanner` documents a case where
         // that took 341 seconds. Not on the async runtime's thread.
-        let found = tauri::async_runtime::spawn_blocking(move || {
+        let found = crate::runtime::spawn_blocking(move || {
             let path = Path::new(&path);
             sidecar(path)
                 .and_then(|text| from_text(&text, None, "sidecar", offset))

@@ -681,7 +681,7 @@ pub fn spawn<E: PlayerEvents>(
     let (levels_tx, levels_rx) = mpsc::unbounded_channel();
     let (prepares_tx, prepares_rx) = mpsc::unbounded_channel();
 
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         Coordinator {
             queue: PlayerQueue::default(),
             state: PlaybackState::Stopped,
@@ -1475,7 +1475,7 @@ impl<E: PlayerEvents> Coordinator<E> {
                 _ => 1.0,
             };
 
-            tauri::async_runtime::spawn(async move {
+            crate::runtime::spawn(async move {
                 let result = engine
                     .play(
                         ready.source,
@@ -1515,7 +1515,7 @@ impl<E: PlayerEvents> Coordinator<E> {
         let cache = self.audio_cache.clone();
         let yt_dlp = self.yt_dlp.clone();
         let loads = self.loads.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             let result = load_track(
                 &pool,
                 &engine,
@@ -1932,7 +1932,7 @@ impl<E: PlayerEvents> Coordinator<E> {
 
         // Spawned rather than awaited: the coordinator must stay responsive,
         // and nothing depends on the result arriving.
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             prefetch(&pool, &urls, &yt_dlp, track_id).await;
 
             // Released whatever happened, so one failure cannot wedge every
@@ -2000,7 +2000,7 @@ impl<E: PlayerEvents> Coordinator<E> {
         self.recorded_play = true;
 
         let pool = self.pool.clone();
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             let _ = sqlx::query(
                 "UPDATE tracks SET last_played = unixepoch(), \
                  play_count = play_count + 1 WHERE id = ?",
@@ -2046,7 +2046,7 @@ impl<E: PlayerEvents> Coordinator<E> {
         // starts and when it stops, minutes apart.
         let events = self.events.clone();
 
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             let Ok(Some(row)) = sqlx::query(
                 // `title` is listed only for the activity panel, which makes it
                 // the easy one to drop as unused -- and the loss is invisible
@@ -2154,7 +2154,7 @@ impl<E: PlayerEvents> Coordinator<E> {
         let cache = self.audio_cache.clone();
         let stream_urls = Arc::clone(&self.stream_urls);
 
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             // Nothing to do if this track already has a reading.
             if crate::loudness::stored(&pool, track_id).await.is_some() {
                 return;
@@ -2224,7 +2224,7 @@ impl<E: PlayerEvents> Coordinator<E> {
         // device runs at, and the engine is the only thing that knows.
         let engine_for_build = Arc::clone(&self.engine);
 
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             // Preferred only. If it turns out not to decode, the real load
             // discovers that and falls back; building a second decoder here to
             // find out early would spend an ffmpeg process on a rare case.
@@ -2248,7 +2248,7 @@ impl<E: PlayerEvents> Coordinator<E> {
             // decode was built for.
             let rate = engine_for_build.output_rate();
             let source_for_build = source.clone();
-            let built = tauri::async_runtime::spawn_blocking(move || {
+            let built = crate::runtime::spawn_blocking(move || {
                 // The device rate, so the decode comes back at the rate rodio
                 // is already mixing at and never has to be resampled.
                 engine::build_source(&source_for_build, ffmpeg.as_deref(), rate, Duration::ZERO)
@@ -2356,7 +2356,7 @@ impl<E: PlayerEvents> Coordinator<E> {
         let stream_urls = Arc::clone(&self.stream_urls);
         let audio_cache = self.audio_cache.clone();
 
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             let measured = sample_playing_track(
                 &pool,
                 &ffmpeg,

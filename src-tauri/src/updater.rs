@@ -191,7 +191,7 @@ pub fn spawn(app: &AppHandle, staged: bool) {
     }
 
     let app = app.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         tokio::time::sleep(STARTUP_DELAY).await;
 
         let first = if staged {
@@ -304,7 +304,7 @@ async fn run(app: &AppHandle) -> Result<Finished, String> {
 
     let output = {
         let path = path.clone();
-        tauri::async_runtime::spawn_blocking(move || {
+        crate::runtime::spawn_blocking(move || {
             sidecar::quiet(&mut Command::new(&path))
                 .args(["--update-to", CHANNEL])
                 .output()
@@ -345,7 +345,7 @@ async fn run(app: &AppHandle) -> Result<Finished, String> {
 async fn version(path: &Path) -> Result<String, String> {
     let path = path.to_path_buf();
 
-    let output = tauri::async_runtime::spawn_blocking(move || {
+    let output = crate::runtime::spawn_blocking(move || {
         sidecar::quiet(&mut Command::new(&path)).arg("--version").output()
     })
     .await

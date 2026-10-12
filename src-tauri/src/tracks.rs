@@ -485,7 +485,7 @@ pub async fn set_many_in_library(
     if in_library && !changed.is_empty() {
         let pool = db.pool.clone();
         let covers = covers.inner().clone();
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             for track_id in changed {
                 crate::covers::ensure_for_track(app.clone(), pool.clone(), covers.clone(), track_id)
                     .await;

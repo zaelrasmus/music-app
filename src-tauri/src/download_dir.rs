@@ -273,7 +273,7 @@ pub async fn download_folder(
     let default = default_dir(&app)?;
     let is_default = in_use == default;
 
-    tauri::async_runtime::spawn_blocking(move || report(in_use, is_default))
+    crate::runtime::spawn_blocking(move || report(in_use, is_default))
         .await
         .map_err(|e| e.to_string())
 }
@@ -296,7 +296,7 @@ pub async fn set_download_folder(
         // on a fresh install it has never been created, and reporting it as
         // unreadable would read as a fault rather than as an empty folder.
         let in_use = resolve(&app, &chosen)?;
-        return tauri::async_runtime::spawn_blocking(move || report(in_use, true))
+        return crate::runtime::spawn_blocking(move || report(in_use, true))
             .await
             .map_err(|e| e.to_string());
     };
@@ -309,7 +309,7 @@ pub async fn set_download_folder(
     // Off the async runtime: canonicalizing and probing touch the filesystem,
     // and on a disconnected network share that blocks for seconds.
     let checked =
-        tauri::async_runtime::spawn_blocking(move || check_library_overlap(&path, &library))
+        crate::runtime::spawn_blocking(move || check_library_overlap(&path, &library))
             .await
             .map_err(|e| e.to_string())??;
 
@@ -318,7 +318,7 @@ pub async fn set_download_folder(
     let in_use = resolve(&app, &chosen)?;
     let is_default = in_use == default_dir(&app)?;
 
-    tauri::async_runtime::spawn_blocking(move || report(in_use, is_default))
+    crate::runtime::spawn_blocking(move || report(in_use, is_default))
         .await
         .map_err(|e| e.to_string())
 }
@@ -435,7 +435,7 @@ pub async fn move_downloads(
 
         let target = to.clone();
         let source = from.clone();
-        let outcome = tauri::async_runtime::spawn_blocking(move || move_file(&source, &target))
+        let outcome = crate::runtime::spawn_blocking(move || move_file(&source, &target))
             .await
             .map_err(|e| e.to_string())?;
 
@@ -770,7 +770,7 @@ pub async fn cache_folder(
     let in_use = cache.dir();
     let is_default = in_use == default_cache_dir(&app)?;
 
-    tauri::async_runtime::spawn_blocking(move || report(in_use, is_default))
+    crate::runtime::spawn_blocking(move || report(in_use, is_default))
         .await
         .map_err(|e| e.to_string())
 }
@@ -800,7 +800,7 @@ pub async fn set_cache_folder(
                 .await
                 .map_err(|e| e.to_string())?;
 
-            let checked = tauri::async_runtime::spawn_blocking(move || {
+            let checked = crate::runtime::spawn_blocking(move || {
                 check_library_overlap(&path, &library)
             })
             .await
@@ -818,14 +818,14 @@ pub async fn set_cache_folder(
     // hold a few hundred megabytes.
     let (moved, dropped) = {
         let destination = destination.clone();
-        tauri::async_runtime::spawn_blocking(move || {
+        crate::runtime::spawn_blocking(move || {
             crate::audio_cache::relocate(&cache, &destination)
         })
         .await
         .map_err(|e| e.to_string())?
     };
 
-    let folder = tauri::async_runtime::spawn_blocking(move || report(destination, is_default))
+    let folder = crate::runtime::spawn_blocking(move || report(destination, is_default))
         .await
         .map_err(|e| e.to_string())?;
 

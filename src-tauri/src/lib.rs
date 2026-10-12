@@ -31,6 +31,7 @@ pub mod playlists;
 pub mod player;
 mod providers;
 mod queue;
+mod runtime;
 mod scanner;
 mod search;
 pub mod sidecar;
@@ -67,6 +68,11 @@ use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Must run before anything touches Tauri's runtime, or Tauri builds a
+    // second one of its own. One runtime means one set of worker threads and
+    // tasks spawned by the core and by Tauri can share tokio resources.
+    tauri::async_runtime::set(runtime::handle().clone());
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
@@ -172,7 +178,7 @@ pub fn run() {
             // download, both of which need a user.
             {
                 let pool = pool.clone();
-                tauri::async_runtime::spawn(async move {
+                crate::runtime::spawn(async move {
                     let _ = scanner::sweep_covers(&pool, &cover_store).await;
                 });
             }
@@ -189,7 +195,7 @@ pub fn run() {
                 let pool = pool.clone();
                 let ffmpeg = ffmpeg.clone();
                 let cache = audio_cache.clone();
-                tauri::async_runtime::spawn(async move {
+                crate::runtime::spawn(async move {
                     loudness::run(pool, ffmpeg, Some(cache)).await;
                 });
             }
@@ -213,7 +219,7 @@ pub fn run() {
                         // context, so this hops onto the runtime rather than
                         // sending from where it was called.
                         let handle = handle.clone();
-                        tauri::async_runtime::spawn(async move {
+                        crate::runtime::spawn(async move {
                             use media_controls::Button;
                             use player::PlayerCommand;
 
@@ -298,7 +304,7 @@ pub fn run() {
             // from the app not starting. Showing late is a bad first frame;
             // never showing is a bug report with nothing to look at.
             if let Some(window) = app.get_webview_window("main") {
-                tauri::async_runtime::spawn(async move {
+                crate::runtime::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_secs(5)).await;
                     // A no-op if the frontend got there first.
                     let _ = window.show();

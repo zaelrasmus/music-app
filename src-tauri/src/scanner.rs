@@ -248,7 +248,7 @@ async fn scan_folder(
     // was deleted" and wipe the folder's tracks to 'missing'. Absence of the
     // root is not evidence about the files under it.
     let root = folder.path.clone();
-    let reachable = tauri::async_runtime::spawn_blocking(move || Path::new(&root).is_dir())
+    let reachable = crate::runtime::spawn_blocking(move || Path::new(&root).is_dir())
         .await
         .map_err(|e| e.to_string())?;
 
@@ -283,7 +283,7 @@ async fn scan_folder(
     .collect();
 
     let root = folder.path.clone();
-    let (entries, walk_errors) = tauri::async_runtime::spawn_blocking(move || walk(&root))
+    let (entries, walk_errors) = crate::runtime::spawn_blocking(move || walk(&root))
         .await
         .map_err(|e| e.to_string())?;
 
@@ -370,7 +370,7 @@ async fn scan_folder(
         let sink = progress.clone();
         let folder_path = folder.path.clone();
         let start = done;
-        let parsed = tauri::async_runtime::spawn_blocking(move || {
+        let parsed = crate::runtime::spawn_blocking(move || {
             paths
                 .into_iter()
                 .enumerate()

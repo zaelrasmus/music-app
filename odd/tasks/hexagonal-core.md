@@ -38,7 +38,7 @@ Branch: `refactor/hexagonal-core`
 ## Phase 1 — Tauri-free core (desktop, no behaviour change)
 
 - [x] 1. Baseline checks + architecture ratchet test (allowlist of modules that may reference `tauri`)
-- [ ] 2. Replace `tauri::async_runtime` in domain code with tokio
+- [x] 2. Replace `tauri::async_runtime` in domain code with tokio
 - [ ] 3. Event-sink port replacing `AppHandle` + `Emitter` outside adapters
 - [ ] 4. App-paths injection replacing `AppHandle` + `Manager` path/state lookups
 - [ ] 5. Move command handlers into `commands/` adapters (by area, several commits)
@@ -74,6 +74,9 @@ Branch: `refactor/hexagonal-core`
 - Build with `-j 2` on this machine: 15 GB RAM / ~19.5 GB commit limit; `-j 12`
   and `-j 4` exhaust the paging file (os error 1455) and leave corrupted
   artifacts in `target/`. A full `cargo clean` was needed once.
+- Full `cargo test` can still exhaust memory at `-j 2` (the lib rlib is
+  ~631 MB and test crates load it concurrently). Reliable: one target at a
+  time with `-j 1` (`--lib`, then each `--test <name>`), ~6 minutes total.
 - `bun run check` is broken before this feature: svelte-check needs
   TypeScript 6 + 7 with `--tsgo` while only `typescript ~7.0.2` is installed.
   Out of scope for Phase 1 (no frontend changes); fix separately.
@@ -87,3 +90,16 @@ Branch: `refactor/hexagonal-core`
 - `tests/architecture.rs`: RED with an empty allowlist (26 coupled modules
   listed), GREEN with the allowlist, stale-entry direction proven by a
   temporary `engine` entry (rejected), then reverted.
+- Commit `d29ac52`. Native review consent: declined for this candidate.
+
+### Task 2 — core-owned runtime
+
+- New `src/runtime.rs` owns the tokio runtime (`Runtime::new`, same as Tauri's
+  default); `lib.rs` hands it to Tauri via `tauri::async_runtime::set` before
+  the builder. All domain `spawn`/`spawn_blocking` go through it.
+- RED: runtime tests failed to compile (E0425) before the module existed;
+  GREEN: 2 passed.
+- Ratchet: `scanner`, `soundcloud`, `stream_urls` left `ALLOWED` (26 -> 23).
+- Per-target `-j 1`: lib 600/66 ignored, architecture 2, library_query 10,
+  playlists 23, two_tier_queue 9, player_progress 44/2 ignored. 0 failures.
+  Clippy 17 warnings (unchanged), `cargo build` links.

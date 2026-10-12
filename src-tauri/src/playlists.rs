@@ -1107,7 +1107,7 @@ fn find_avatar(
     artist_key: String,
     label: String,
 ) {
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         // Which provider to ask is decided by where the tracks came from. An
         // artist known only from local files has none, and gets no picture.
         let mut probe: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
@@ -1264,7 +1264,7 @@ pub async fn add_playlist_to_library(
     // stall the machine to decorate a list nobody is looking at yet.
     let pool = db.pool.clone();
     let covers = covers.inner().clone();
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         for track_id in filed {
             crate::covers::ensure_for_track(app.clone(), pool.clone(), covers.clone(), track_id)
                 .await;

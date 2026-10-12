@@ -21,7 +21,7 @@ async fn run_at(yt_dlp: std::path::PathBuf, args: Vec<String>) -> Result<String,
     // yt-dlp takes seconds -- ~4 for a search, ~7 to resolve a stream -- and is
     // a blocking process spawn. Running it inline would park a runtime worker
     // for that whole time, stalling every other command including playback.
-    let output = tauri::async_runtime::spawn_blocking(move || {
+    let output = crate::runtime::spawn_blocking(move || {
         crate::sidecar::quiet(Command::new(&yt_dlp).args(&args)).output()
     })
     .await

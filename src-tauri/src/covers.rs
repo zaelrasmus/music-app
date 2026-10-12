@@ -217,7 +217,7 @@ pub async fn set_playlist_cover(
     path: String,
 ) -> Result<(), String> {
     let store = (*covers).clone();
-    let key = tauri::async_runtime::spawn_blocking(move || {
+    let key = crate::runtime::spawn_blocking(move || {
         let bytes = std::fs::read(&path).map_err(|e| format!("Could not read that file: {e}"))?;
         store.store(&bytes)
     })
@@ -269,7 +269,7 @@ pub async fn fetch_remote_cover(
     url: String,
     covers: CoverStore,
 ) -> Result<String, String> {
-    let output = tauri::async_runtime::spawn_blocking(move || {
+    let output = crate::runtime::spawn_blocking(move || {
         crate::sidecar::quiet(&mut std::process::Command::new(&ffmpeg))
             .arg("-hide_banner")
             .args(["-loglevel", "error"])
@@ -308,7 +308,7 @@ pub async fn fetch_remote_cover(
 
     let store = covers;
     let bytes = output.stdout;
-    tauri::async_runtime::spawn_blocking(move || store.store(&bytes))
+    crate::runtime::spawn_blocking(move || store.store(&bytes))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -424,7 +424,7 @@ pub fn ensure_for_track_detached(
     let pool = pool.clone();
     let covers = covers.clone();
 
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         ensure_for_track(app, pool, covers, track_id).await;
     });
 }

@@ -135,7 +135,7 @@ impl StreamUrlCache {
         };
         let page_url = page_url.to_string();
 
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             let _ = sqlx::query(
                 "UPDATE tracks SET uploaded_at = ? \
                  WHERE remote_url = ? AND uploaded_at IS NULL",
@@ -198,7 +198,7 @@ impl StreamUrlCache {
         let artist = credits.creators.join(", ");
         let page_url = page_url.to_string();
 
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             let _ = sqlx::query(Self::CREDIT_TRACK)
                 .bind(&artist)
                 .bind(&channel)
@@ -234,7 +234,7 @@ impl StreamUrlCache {
         let artists = credits.artists();
         let page_url = page_url.to_string();
 
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             crate::tracks::name_remote_track(
                 &pool,
                 &page_url,

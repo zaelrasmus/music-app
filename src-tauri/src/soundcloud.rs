@@ -661,7 +661,7 @@ async fn discover_client_id(client: &reqwest::Client) -> Result<String, String> 
     for src in candidates {
         let client = client.clone();
         let tx = tx.clone();
-        running.push(tauri::async_runtime::spawn(async move {
+        running.push(crate::runtime::spawn(async move {
             let _ = tx.send(client_id_from(&client, &src).await).await;
         }));
     }

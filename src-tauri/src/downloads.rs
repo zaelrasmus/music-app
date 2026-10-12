@@ -260,7 +260,7 @@ fn prune_groups(activity: &mut Activity) {
 /// those together would make all six slower while saturating the connection
 /// the app is also streaming through.
 pub fn spawn_worker(app: AppHandle, pool: SqlitePool, covers: CoverStore, mut doorbell: UnboundedReceiver<()>) {
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         loop {
             // Drain everything waiting before sleeping again, so a burst of
             // fifty rings the doorbell once and still empties the queue.
