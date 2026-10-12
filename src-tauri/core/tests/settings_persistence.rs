@@ -19,14 +19,20 @@ use sqlx::SqlitePool;
 struct Recorder {
     states: Arc<Mutex<Vec<PlayerStatus>>>,
     queues: Arc<Mutex<usize>>,
+    progress: Arc<Mutex<Vec<f64>>>,
+    errors: Arc<Mutex<Vec<String>>>,
 }
 
 impl PlayerEvents for Recorder {
     fn state(&self, status: PlayerStatus) {
         self.states.lock().unwrap().push(status);
     }
-    fn progress(&self, _progress: PlayerProgress) {}
-    fn error(&self, _message: String) {}
+    fn progress(&self, progress: PlayerProgress) {
+        self.progress.lock().unwrap().push(progress.position_secs);
+    }
+    fn error(&self, message: String) {
+        self.errors.lock().unwrap().push(message);
+    }
     fn caching(&self, _track_id: i64, _title: Option<String>) {}
     fn queue(&self, _queue: QueueState) {
         *self.queues.lock().unwrap() += 1;
@@ -182,4 +188,61 @@ async fn asking_for_the_player_state_emits_it_and_nothing_else() {
 
     assert_eq!(recorder.latest().volume, 0.3);
     assert_eq!(recorder.queue_count(), queues, "the queue payload costs a query; not asked for");
+}
+
+/// A silent PCM WAV, long enough that playback is still going when checked.
+fn write_wav(path: &std::path::Path, millis: u32) {
+    use std::io::Write;
+
+    let samples = 44100 * millis / 1000;
+    let data_len = samples * 2;
+    let mut b = Vec::new();
+    b.extend_from_slice(b"RIFF");
+    b.extend_from_slice(&(36 + data_len).to_le_bytes());
+    b.extend_from_slice(b"WAVEfmt ");
+    b.extend_from_slice(&16u32.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&44100u32.to_le_bytes());
+    b.extend_from_slice(&88200u32.to_le_bytes());
+    b.extend_from_slice(&2u16.to_le_bytes());
+    b.extend_from_slice(&16u16.to_le_bytes());
+    b.extend_from_slice(b"data");
+    b.extend_from_slice(&data_len.to_le_bytes());
+    b.extend_from_slice(&vec![0u8; data_len as usize]);
+    std::fs::File::create(path).unwrap().write_all(&b).unwrap();
+}
+
+#[tokio::test]
+async fn playing_saves_where_it_got_to() {
+    let (recorder, handle, preferences, pool) = start("resume").await;
+    let wav = std::env::temp_dir().join("music-app-settings-persistence-resume.wav");
+    write_wav(&wav, 4000);
+    let track: i64 = sqlx::query_scalar(
+        "INSERT INTO tracks (source, title, local_path, state)          VALUES ('local', 'Tone', ?, 'present') RETURNING id",
+    )
+    .bind(wav.to_str().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    handle
+        .send(PlayerCommand::PlayQueue { track_ids: vec![track], start_index: 0, context_name: None })
+        .unwrap();
+
+    for _ in 0..500 {
+        if recorder.progress.lock().unwrap().iter().any(|&secs| secs > 0.0) {
+            break;
+        }
+        if recorder.errors.lock().unwrap().iter().any(|e| e.contains("No audio output device")) {
+            eprintln!("SKIP: no audio device on this machine");
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    preferences.flush().await;
+
+    let resume = settings::load(&pool).await.resume.expect("a resume point was saved");
+    assert_eq!(resume.track_id, track);
+    assert!(resume.position_secs > 0.0, "a moment in, not the start");
 }

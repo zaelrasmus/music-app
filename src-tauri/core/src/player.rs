@@ -12,7 +12,7 @@ use crate::playable::{get_playable_source, PlayableSource, PlayableTrack};
 use crate::providers::Provider;
 use crate::preferences::Preferences;
 use crate::queue::PlayerQueue;
-use crate::settings::Setting;
+use crate::settings::{Resume, Setting};
 
 /// Re-exported because it already forms part of this module public surface --
 /// `PlayerCommand::SetRepeat` takes one and `PlayerStatus` returns one -- and
@@ -134,6 +134,17 @@ const RESUME_MIN_POSITION: f64 = 2.0 * 60.0;
 /// Under five minutes left is less than one more song, so there is nothing to
 /// save by dropping the user into the middle of it.
 const RESUME_MIN_REMAINING: f64 = 5.0 * 60.0;
+
+/// How often the resume point is saved while a track plays.
+///
+/// Progress arrives several times a second; saving each tick would be a write
+/// per tick for a value nobody reads until the next launch. Losing at most a
+/// few seconds of position on a crash is imperceptible.
+const RESUME_SAVE_EVERY: Duration = Duration::from_secs(5);
+
+fn resume_due(last_saved: Option<std::time::Instant>, now: std::time::Instant) -> bool {
+    last_saved.is_none_or(|last| now.duration_since(last) >= RESUME_SAVE_EVERY)
+}
 
 /// Where a track restored from the last session should begin.
 ///
@@ -632,6 +643,9 @@ struct Coordinator<E: PlayerEvents> {
     /// for this run only, which is what tests that are not about settings
     /// want.
     preferences: Option<Preferences>,
+    /// When the resume point was last saved, to keep that to one write every
+    /// few seconds.
+    resume_saved_at: Option<std::time::Instant>,
     events: E,
 }
 
@@ -734,6 +748,7 @@ fn start<E: PlayerEvents>(
             stalled_since: None,
             resume_at: None,
             preferences,
+            resume_saved_at: None,
             events,
         }
         .run(command_rx, engine_rx, loads_rx, prepares_rx, levels_rx)
@@ -923,8 +938,18 @@ impl<E: PlayerEvents> Coordinator<E> {
 
             PlayerCommand::RequestQueueState => {}
 
-            // The state emission every command ends with is the answer.
-            PlayerCommand::RequestPlayerState => {}
+            // The state emission every command ends with answers which track;
+            // where it is comes as a progress tick. State first, because the
+            // frontend drops a tick for a track it has not been told about --
+            // the same order `restore` uses. The repeat state at the end is
+            // harmless: it says the same thing again.
+            PlayerCommand::RequestPlayerState => {
+                if self.queue.current().is_some() {
+                    self.emit_state();
+                    let position = self.resume_at.unwrap_or(self.last_position);
+                    self.emit_progress(position);
+                }
+            }
 
             PlayerCommand::Restore {
                 track_id,
@@ -2469,11 +2494,34 @@ impl<E: PlayerEvents> Coordinator<E> {
         }
     }
 
-    fn emit_progress(&self, position: Duration) {
+    fn emit_progress(&mut self, position: Duration) {
         self.events.progress(PlayerProgress {
             track_id: self.queue.current(),
             position_secs: position.as_secs_f64(),
         });
+        self.remember_position(position);
+    }
+
+    /// Saves where the current track has got to, so the next launch can put
+    /// it back. Every progress report passes through here -- playback, seeks
+    /// and a restore alike -- which is what makes it the one place to do it.
+    fn remember_position(&mut self, position: Duration) {
+        let Some(track_id) = self.queue.current() else {
+            return;
+        };
+        // The start of a track is not a place worth coming back to.
+        if position.is_zero() || self.preferences.is_none() {
+            return;
+        }
+        let now = std::time::Instant::now();
+        if !resume_due(self.resume_saved_at, now) {
+            return;
+        }
+        self.resume_saved_at = Some(now);
+        self.remember(Setting::Resume(Some(Resume {
+            track_id,
+            position_secs: position.as_secs_f64(),
+        })));
     }
 
     fn emit_state(&self) {
@@ -3164,6 +3212,14 @@ pub async fn seek(player: &PlayerHandle, position_secs: f64) -> Result<(), Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_resume_point_is_saved_at_most_every_few_seconds() {
+        let start = std::time::Instant::now();
+        assert!(resume_due(None, start), "the first tick of a session is always saved");
+        assert!(!resume_due(Some(start), start + Duration::from_secs(4)));
+        assert!(resume_due(Some(start), start + RESUME_SAVE_EVERY));
+    }
 
     /// The case the whole rule exists for: an ordinary song.
     ///

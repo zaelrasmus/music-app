@@ -190,11 +190,31 @@ Decisions:
     / 4 baseline warnings, `bun run build`, svelte-autofixer on
     `+page.svelte` (no issues), and a grep showing no domain
     `readSetting`/`writeSetting` left except `resume`.
-    NOT verified: a real launch (first launch performs the one-time import
-    into the user's real database; left to the user).
+    Manual launch by the user (first real run, legacy import included):
+    "it works" -- settings came back and changes persisted across restart.
   - 3b (Svelte): stores read from the core; domain `readSetting`/
     `writeSetting` and restore pushes removed (`resume` stays until task 4).
-- [ ] 4. Resume position owned by the core
+- [x] 4. Resume position owned by the core
+  - The coordinator saves `resume` from `emit_progress` (the one place every
+    progress report passes): a current track, a position above zero, at
+    most every 5 s (`resume_due`, unit-tested), same rule the frontend used.
+  - `restore::player` sends `Restore` last, after device and volume.
+  - Gap found while removing the frontend code: the restored track's
+    position was emitted before the webview listened, and
+    `request_player_state` only resent the state, so the bar would show 0:00.
+    `RequestPlayerState` now also reports the position (state first; the
+    restored `resume_at`, otherwise the last position). A first version of
+    the test passed falsely by reading the restore's own earlier tick; fixed
+    to require a new tick, observed RED, then GREEN.
+  - Frontend: `rememberPosition`/`restorePlayback` removed. plugin-store now
+    holds only presentation keys (sorts, sidebar, extras toggles).
+  - Checks so far: resume unit 2, restore_settings 8, settings_persistence 5
+    (playback test played real audio, no SKIP); `bun run check` 0 errors /
+    4 warnings; build; autofixer clean. Full suite `-j 1`: core lib 617/66,
+    restore_settings 8, settings_persistence 5, two_tier_queue 9, playlists
+    23, library_query 10, bindings 1, player_progress 44/2, app lib 3,
+    architecture 4; clippy 0 errors; build links. Manual resume check after
+    a restart: pending with the user.
 - [ ] 5. Radio autoplay in the core
 - [ ] 6. Typed API module + typed `listen`; replace scattered `invoke` and duplicated types
 

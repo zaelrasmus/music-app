@@ -56,20 +56,12 @@ class DeviceStore {
   chosenIsAway = $derived(this.chosen !== null && this.chosenDevice === null);
 
   /**
-   * Reads the saved choice and puts the engine on it.
+   * Reads which device was chosen.
    *
-   * Both halves, because this store is the only owner of the setting. Reading
-   * it here and sending it from the player's restore would be two places that
-   * have to agree about a key, which is the arrangement that eventually
-   * disagrees.
-   *
-   * Must finish before `restorePlayback`, or a track starts on one device and
-   * is rebuilt onto another a moment later — a gap at the start of every
-   * session. `+page.svelte` is what orders the two.
-   *
-   * The id is sent without checking it against the devices present: a saved
-   * choice for something that is not plugged in right now is the case the
-   * engine is built to hold on to.
+   * The core saves the choice and puts the engine on it at startup, including
+   * a choice for something that is not plugged in right now -- the case the
+   * engine is built to hold on to. This store only needs to know it, to show
+   * it and to tell when that device is away.
    */
   async restore() {
     // Read, not pushed: the core restored the device itself before the

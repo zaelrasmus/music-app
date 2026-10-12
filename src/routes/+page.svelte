@@ -57,10 +57,9 @@
         ytDlp.refresh();
         downloads.refresh();
         extras.restore().then(() => waveform.reload(player.trackId));
-        // The core has already put the device and volume back by now, so the
-        // track restored here starts on the right output at the right level.
+        // Read only: the core has already put the device, the volume and the
+        // last track back by the time the window opens.
         devices.restore();
-        player.restorePlayback();
         equalizer.restore();
 
         const scans = trackStore.listenForScans();

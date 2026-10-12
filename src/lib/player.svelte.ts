@@ -4,7 +4,6 @@ import { toast } from "svelte-sonner";
 import { sleepStore } from "$lib/sleep.svelte";
 import { abLoop } from "$lib/ab-loop.svelte";
 import { waveform } from "$lib/waveform.svelte";
-import { readSetting, writeSetting } from "$lib/settings.svelte";
 import { cacheStore } from "$lib/cache.svelte";
 import { loudnessStore } from "$lib/loudness.svelte";
 import { historyStore } from "$lib/history.svelte";
@@ -197,7 +196,6 @@ class PlayerStore {
         if (this.scrubbing) return;
         if (e.payload.trackId !== this.trackId) return;
         this.positionSecs = e.payload.positionSecs;
-        this.rememberPosition();
       },
     );
 
@@ -221,49 +219,6 @@ class PlayerStore {
       unlistenProgress();
       unlistenError();
     };
-  }
-
-  /**
-   * How often the resume point is written.
-   *
-   * Ticks arrive several times a second; persisting each one would be a
-   * write per tick for a value nobody reads until the next launch. Losing at
-   * most a few seconds of position is imperceptible.
-   */
-  #lastSaved = 0;
-
-  private rememberPosition() {
-    if (this.trackId === null || this.positionSecs <= 0) return;
-
-    const now = Date.now();
-    if (now - this.#lastSaved < 5000) return;
-    this.#lastSaved = now;
-
-    void writeSetting("resume", {
-      trackId: this.trackId,
-      positionSecs: this.positionSecs,
-    });
-  }
-
-  /**
-   * Puts the last session's track back in the bar, where it was left.
-   *
-   * Nothing is fetched: the backend holds the position and applies it to the
-   * load only if the user actually presses play. Resolving a stream here
-   * would cost seconds before the window was even usable.
-   */
-  async restorePlayback() {
-    const saved = await readSetting<{
-      trackId: number;
-      positionSecs: number;
-    } | null>("resume", null);
-
-    if (!saved) return;
-
-    await this.run("restore_playback", {
-      trackId: saved.trackId,
-      positionSecs: saved.positionSecs,
-    });
   }
 
   isCurrent(trackId: number) {

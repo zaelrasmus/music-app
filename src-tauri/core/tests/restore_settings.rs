@@ -12,7 +12,7 @@ use music_core::audio_cache::AudioCache;
 use music_core::download_dir::{self, CacheDir, DownloadDir};
 use music_core::paths::AppPaths;
 use music_core::player::{
-    self, PlayerEvents, PlayerProgress, PlayerStatus, QueueState, RepeatMode,
+    self, PlayerCommand, PlayerEvents, PlayerProgress, PlayerStatus, QueueState, RepeatMode,
 };
 use music_core::preferences::Preferences;
 use music_core::restore;
@@ -20,13 +20,15 @@ use music_core::settings::{self, Setting, Settings};
 use sqlx::SqlitePool;
 
 #[derive(Clone, Default)]
-struct Recorder(Arc<Mutex<Vec<PlayerStatus>>>);
+struct Recorder(Arc<Mutex<Vec<PlayerStatus>>>, Arc<Mutex<Vec<PlayerProgress>>>);
 
 impl PlayerEvents for Recorder {
     fn state(&self, status: PlayerStatus) {
         self.0.lock().unwrap().push(status);
     }
-    fn progress(&self, _progress: PlayerProgress) {}
+    fn progress(&self, progress: PlayerProgress) {
+        self.1.lock().unwrap().push(progress);
+    }
     fn error(&self, _message: String) {}
     fn caching(&self, _track_id: i64, _title: Option<String>) {}
     fn queue(&self, _queue: QueueState) {}
@@ -262,4 +264,68 @@ async fn folder_questions_wait_until_the_saved_folders_are_back() {
     tokio::time::timeout(Duration::from_secs(1), restored.clone().wait())
         .await
         .expect("still answered");
+}
+
+#[tokio::test]
+async fn the_last_track_comes_back_where_it_was_left() {
+    let (_dir, pool) = base("resume").await;
+    // Long enough that the resume rule keeps the position rather than
+    // starting over: ten minutes in, with plenty left.
+    let track: i64 = sqlx::query_scalar(
+        "INSERT INTO tracks (source, title, local_path, duration_secs, state)          VALUES ('local', 'Long mix', 'Z:/long-mix.wav', 3600, 'present') RETURNING id",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    settings::save(
+        &pool,
+        Setting::Resume(Some(settings::Resume { track_id: track, position_secs: 600.0 })),
+    )
+    .await
+    .unwrap();
+    let saved_rows = rows(&pool).await;
+
+    let preferences = Preferences::load(pool.clone()).await;
+    let recorder = Recorder::default();
+    let handle = player::spawn_with_preferences(
+        recorder.clone(),
+        pool.clone(),
+        ffmpeg(),
+        None,
+        None,
+        Default::default(),
+        preferences.clone(),
+    );
+
+    let sent = restore::player(&handle, &preferences.get()).unwrap();
+    let status = recorder.wait_for_states(sent).await;
+
+    assert_eq!(status.track_id, Some(track));
+    assert_eq!(status.state, music_core::player::PlaybackState::Stopped, "ready, not playing");
+
+    // A shell that starts listening only now still learns where the track
+    // was left, not just which track it is.
+    let ticks = recorder.1.lock().unwrap().len();
+    handle.send(PlayerCommand::RequestPlayerState).unwrap();
+    recorder.wait_for_states(sent + 1).await;
+    for _ in 0..100 {
+        if recorder.1.lock().unwrap().len() > ticks {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let tick = {
+        let progress = recorder.1.lock().unwrap();
+        assert!(progress.len() > ticks, "asking for the state also reports the position");
+        progress.last().cloned().unwrap()
+    };
+    assert_eq!(tick.track_id, Some(track));
+    assert_eq!(tick.position_secs, 600.0);
+
+    preferences.flush().await;
+    assert_eq!(rows(&pool).await, saved_rows, "putting it back did not rewrite it");
+    assert_eq!(
+        settings::load(&pool).await.resume,
+        Some(settings::Resume { track_id: track, position_secs: 600.0 })
+    );
 }

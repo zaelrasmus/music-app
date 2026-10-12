@@ -47,6 +47,14 @@ pub fn player(player: &PlayerHandle, settings: &Settings) -> Result<usize, Strin
     }
     commands.push(PlayerCommand::SetEqualizerEnabled(settings.equalizer_enabled));
     commands.push(PlayerCommand::SetKeepAbandoned(settings.keep_abandoned));
+    // Last, so the track comes back on the device and at the level it was
+    // left with rather than being rebuilt a moment later.
+    if let Some(resume) = &settings.resume {
+        commands.push(PlayerCommand::Restore {
+            track_id: resume.track_id,
+            position_secs: resume.position_secs,
+        });
+    }
 
     let sent = commands.len();
     for command in commands {
