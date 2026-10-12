@@ -1,14 +1,12 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as library from "$lib/api/library";
 import { selection } from "$lib/selection.svelte";
 import { toast } from "svelte-sonner";
 import type { Track } from "$lib/tracks.svelte";
 import type { Direction, Sort } from "$lib/sorting";
 import { readSetting, writeSetting } from "$lib/settings.svelte";
 
-export type ArtistGroup = {
-  artist: string;
-  tracks: Track[];
-};
+import type { ArtistGroup } from "$lib/bindings/ArtistGroup";
+export type { ArtistGroup } from "$lib/bindings/ArtistGroup";
 
 /** Same reasoning as the YouTube search box — this one is local, so shorter. */
 const DEBOUNCE_MS = 200;
@@ -106,17 +104,11 @@ class LibraryViewStore {
 
     try {
       if (this.groupByArtist) {
-        const groups = await invoke<ArtistGroup[]>("group_tracks_by_artist");
+        const groups = await library.groupTracksByArtist();
         if (request !== this.#latestRequest) return;
         this.groups = groups;
       } else {
-        const results = await invoke<Track[]>("query_library", {
-          search: this.query.trim() === "" ? null : this.query,
-          tagIds: this.selectedTagIds,
-          mode: this.mode,
-          sort: this.sort,
-          direction: this.direction,
-        });
+        const results = await library.queryLibrary(this.query.trim() === "" ? null : this.query, this.selectedTagIds, this.mode, this.sort, this.direction);
         if (request !== this.#latestRequest) return;
         this.results = results;
 

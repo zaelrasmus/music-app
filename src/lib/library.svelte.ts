@@ -1,13 +1,9 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as libraryApi from "$lib/api/library";
 import { open } from "@tauri-apps/plugin-dialog";
 import { trackStore } from "$lib/tracks.svelte";
 
-export type LibraryFolder = {
-  id: number;
-  path: string;
-  /** Unix seconds. */
-  addedAt: number;
-};
+import type { LibraryFolder } from "$lib/bindings/LibraryFolder";
+export type { LibraryFolder } from "$lib/bindings/LibraryFolder";
 
 /**
  * Library folder state.
@@ -25,7 +21,7 @@ class LibraryStore {
   async load() {
     this.loading = true;
     try {
-      this.folders = await invoke<LibraryFolder[]>("list_library_folders");
+      this.folders = await libraryApi.listLibraryFolders();
       this.error = null;
     } catch (e) {
       this.error = String(e);
@@ -45,9 +41,7 @@ class LibraryStore {
     if (picked === null) return;
 
     try {
-      const folder = await invoke<LibraryFolder>("add_library_folder", {
-        path: picked,
-      });
+      const folder = await libraryApi.addLibraryFolder(picked);
       this.folders.push(folder);
       this.error = null;
       await trackStore.rescan();
@@ -58,7 +52,7 @@ class LibraryStore {
 
   async remove(id: number) {
     try {
-      await invoke("remove_library_folder", { id });
+      await libraryApi.removeLibraryFolder(id);
       this.folders = this.folders.filter((f) => f.id !== id);
       this.error = null;
       // Its tracks are now 'missing' rather than deleted, so the list changed.

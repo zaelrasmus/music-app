@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as library from "$lib/api/library";
 import { toast } from "svelte-sonner";
 import type { Track } from "$lib/tracks.svelte";
 
@@ -24,9 +24,7 @@ class HistoryStore {
 
   async load() {
     try {
-      this.tracks = await invoke<Track[]>("recently_played", {
-        limit: HISTORY_LIMIT,
-      });
+      this.tracks = await library.recentlyPlayed(HISTORY_LIMIT);
     } catch (e) {
       toast.error(String(e));
     }

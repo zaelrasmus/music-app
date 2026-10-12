@@ -1,31 +1,21 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import * as storage from "$lib/api/storage";
+import { on } from "$lib/api/ipc";
 import { toast } from "svelte-sonner";
 import { trackStore } from "$lib/tracks.svelte";
 import { libraryView } from "$lib/library-view.svelte";
 
-export type JobState = "queued" | "running" | "done" | "failed";
+import type { JobState } from "$lib/bindings/JobState";
+export type { JobState } from "$lib/bindings/JobState";
 
-export type Job = {
-  id: number;
-  trackId: number;
-  title: string;
-  artist: string | null;
-  groupId: number | null;
-  state: JobState;
-  error: string | null;
-};
+import type { Job } from "$lib/bindings/Job";
+export type { Job } from "$lib/bindings/Job";
 
-export type Group = { id: number; name: string };
-
-/** A track being filled into the streaming cache in the background. */
-export type Caching = { trackId: number; title: string };
-
-export type Activity = {
-  jobs: Job[];
-  groups: Group[];
-  caching: Caching[];
-};
+import type { Group } from "$lib/bindings/Group";
+export type { Group } from "$lib/bindings/Group";
+import type { Caching } from "$lib/bindings/Caching";
+export type { Caching } from "$lib/bindings/Caching";
+import type { Activity } from "$lib/bindings/Activity";
+export type { Activity } from "$lib/bindings/Activity";
 
 /** A batch and its tracks, as the panel shows it. */
 export type GroupedJobs = {
@@ -117,14 +107,12 @@ class DownloadStore {
   }
 
   listenForActivity() {
-    return listen<Activity>("download-activity", ({ payload }) =>
-      this.apply(payload),
-    );
+    return on("download-activity", (payload) => this.apply(payload));
   }
 
   async refresh() {
     try {
-      this.apply(await invoke<Activity>("download_activity"));
+      this.apply(await storage.downloadActivity());
     } catch (e) {
       console.debug("could not read download activity", e);
     }
@@ -132,7 +120,7 @@ class DownloadStore {
 
   async queueTrack(trackId: number) {
     try {
-      await invoke("download_track", { trackId });
+      await storage.downloadTrack(trackId);
     } catch (e) {
       toast.error(String(e));
     }
@@ -141,7 +129,7 @@ class DownloadStore {
   /** Queues everything in a playlist that is not already on this device. */
   async queuePlaylist(playlistId: number) {
     try {
-      const queued = await invoke<number>("download_playlist", { playlistId });
+      const queued = await storage.downloadPlaylist(playlistId);
       toast.success(
         `Downloading ${queued} ${queued === 1 ? "track" : "tracks"} — one at a time.`,
       );
@@ -152,7 +140,7 @@ class DownloadStore {
 
   async cancel(jobId: number) {
     try {
-      await invoke("cancel_download", { jobId });
+      await storage.cancelDownload(jobId);
     } catch (e) {
       toast.error(String(e));
     }
@@ -160,7 +148,7 @@ class DownloadStore {
 
   async clearFinished() {
     try {
-      await invoke("clear_finished_downloads");
+      await storage.clearFinishedDownloads();
     } catch (e) {
       toast.error(String(e));
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import * as library from "$lib/api/library";
     import ScrubBar from "$components/scrub-bar.svelte";
     import CoverArt from "$components/cover-art.svelte";
     import SourceBadge from "$components/source-badge.svelte";
@@ -7,8 +8,7 @@
     import { player } from "$lib/player.svelte";
     import { queueStore } from "$lib/queue.svelte";
     import { trackStore, type Track } from "$lib/tracks.svelte";
-    import { invoke } from "@tauri-apps/api/core";
-    import { cacheStore } from "$lib/cache.svelte";
+        import { cacheStore } from "$lib/cache.svelte";
     import { lyricsStore } from "$lib/lyrics.svelte";
     import { abLoop } from "$lib/ab-loop.svelte";
     import { waveform } from "$lib/waveform.svelte";
@@ -96,7 +96,7 @@
         if (id === null || !undescribed || asked === id) return;
 
         asked = id;
-        void invoke<Track | null>("track_details", { trackId: id })
+        void library.trackDetails(id)
             .then((track) => {
                 if (track) fetched = { id, track };
             })

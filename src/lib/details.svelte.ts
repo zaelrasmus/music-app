@@ -1,26 +1,16 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as library from "$lib/api/library";
 import { toast } from "svelte-sonner";
 import { trackStore } from "$lib/tracks.svelte";
 import { libraryView } from "$lib/library-view.svelte";
 import { lyricsStore } from "$lib/lyrics.svelte";
 
-export type Proposal = { artist: string; title: string };
+import type { Proposal } from "$lib/bindings/Proposal";
+export type { Proposal } from "$lib/bindings/Proposal";
+import type { TrackProposal } from "$lib/bindings/TrackProposal";
+export type { TrackProposal } from "$lib/bindings/TrackProposal";
 
-export type TrackProposal = {
-  trackId: number;
-  currentTitle: string;
-  /** Read out of the title's own "Artist - Title" shape, when it has one. */
-  fromTitle: Proposal | null;
-  /** The same track read as though the folder named the artist. */
-  fromFolder: Proposal;
-};
-
-export type FolderGroup = {
-  path: string;
-  name: string;
-  total: number;
-  fromTitles: number;
-};
+import type { FolderGroup } from "$lib/bindings/FolderGroup";
+export type { FolderGroup } from "$lib/bindings/FolderGroup";
 
 /** Where a row's proposed artist comes from, or that it is being left alone. */
 export type Source = "title" | "folder" | "skip";
@@ -71,7 +61,7 @@ class DetailsStore {
   async load() {
     this.loading = true;
     try {
-      this.folders = await invoke<FolderGroup[]>("untagged_folders");
+      this.folders = await library.untaggedFolders();
     } catch (e) {
       toast.error(String(e));
       this.folders = [];
@@ -86,9 +76,7 @@ class DetailsStore {
     this.useFolderAsAlbum = false;
     this.loading = true;
     try {
-      const rows = await invoke<TrackProposal[]>("folder_proposals", {
-        folder: folder.path,
-      });
+      const rows = await library.folderProposals(folder.path);
       // Someone can go back and open another folder faster than this returns.
       if (this.open?.path !== folder.path) return;
       this.rows = rows;
@@ -167,7 +155,7 @@ class DetailsStore {
 
     this.saving = true;
     try {
-      const written = await invoke<number>("apply_track_details", { edits });
+      const written = await library.applyTrackDetails(edits);
       toast.success(
         `Filled in ${written} ${written === 1 ? "track" : "tracks"} in ${folder.name}.`,
       );

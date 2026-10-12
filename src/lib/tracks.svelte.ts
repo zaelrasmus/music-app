@@ -1,37 +1,17 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import * as library from "$lib/api/library";
+import * as storage from "$lib/api/storage";
+import { on } from "$lib/api/ipc";
+import type { ScanProgress } from "$lib/bindings/ScanProgress";
 import { toast } from "svelte-sonner";
 import { downloads } from "$lib/downloads.svelte";
 import { libraryView } from "$lib/library-view.svelte";
 import { lyricsStore } from "$lib/lyrics.svelte";
 
-export type Track = {
-  id: number;
-  source: "local" | "youtube" | "soundcloud";
-  title: string;
-  artist: string | null;
-  album: string | null;
-  durationSecs: number | null;
-  /** Names a file in the cover store; null means generated artwork. */
-  coverKey?: string | null;
-  /**
-   * The provider's own thumbnail, for a track whose cover was never stored.
-   *
-   * Artwork is only kept on disk once a track is kept — added to the library
-   * or downloaded. Everything else shows this URL directly, which costs
-   * nothing and looks identical while there is a network.
-   */
-  remoteThumbnailUrl?: string | null;
-  /**
-   * Whether the user keeps this in their library.
-   *
-   * Always true for local files. False for a streamed track that has been
-   * played but never explicitly kept — it stays in history and stays playable,
-   * it just is not filed in the library.
-   */
-  inLibrary?: boolean;
-  state: "present" | "missing" | "saved" | "downloaded";
-};
+// Generated from the core. `source` and `state` are plain strings there
+// because Rust stores them as `String`; making them enums in the core would
+// narrow them here again.
+export type { Track } from "$lib/bindings/Track";
+import type { Track } from "$lib/bindings/Track";
 
 export type ScanSummary = {
   scanned: number;
@@ -65,24 +45,19 @@ class TrackStore {
    * A thousand files takes long enough that a spinner alone is
    * indistinguishable from a hang. Null when nothing is scanning.
    */
-  progress = $state<{ folder: string; file: string | null; done: number; total: number } | null>(
-    null,
-  );
+  progress = $state<ScanProgress | null>(null);
   lastSummary = $state<ScanSummary | null>(null);
   error = $state<string | null>(null);
 
   /** Refetches whenever the backend reports a finished scan. */
   listenForScans() {
-    const finished = listen("scan-finished", () => {
+    const finished = on("scan-finished", () => {
       this.load();
     });
 
-    const progress = listen<{ folder: string; file: string | null; done: number; total: number }>(
-      "scan-progress",
-      ({ payload }) => {
-        this.progress = payload;
-      },
-    );
+    const progress = on("scan-progress", (payload) => {
+      this.progress = payload;
+    });
 
     return Promise.all([finished, progress]).then(
       ([offFinished, offProgress]) => () => {
@@ -94,7 +69,7 @@ class TrackStore {
 
   async load() {
     try {
-      this.tracks = await invoke<Track[]>("list_tracks");
+      this.tracks = await library.listTracks();
       this.error = null;
       // The library view runs its own filtered query, so it will not see an
       // edit, download or scan unless it is told to look again.
@@ -110,7 +85,7 @@ class TrackStore {
     try {
       // null means a scan was already running -- the backend refuses to start
       // a second one rather than interleaving two passes.
-      const summary = await invoke<ScanSummary | null>("rescan_library");
+      const summary = await library.rescanLibrary();
       if (summary === null) {
         this.error = "A scan is already running.";
         toast.info("A scan is already running.");
@@ -165,7 +140,7 @@ class TrackStore {
   /** Removes the downloaded file, returning the track to `saved`. */
   async deleteDownload(trackId: number) {
     try {
-      await invoke("delete_download", { trackId });
+      await storage.deleteDownload(trackId);
       await this.load();
     } catch (e) {
       toast.error(String(e));
@@ -188,7 +163,7 @@ class TrackStore {
     album: string | null,
   ) {
     try {
-      await invoke("update_track_metadata", { trackId, title, artist, album });
+      await library.updateTrackMetadata(trackId, title, artist, album);
       await this.load();
       await lyricsStore.reload();
       return true;
@@ -208,7 +183,7 @@ class TrackStore {
  */
 export async function setInLibrary(trackId: number, inLibrary: boolean) {
   try {
-    await invoke("set_in_library", { trackId, inLibrary });
+    await library.setInLibrary(trackId, inLibrary);
     return true;
   } catch (e) {
     toast.error(String(e));
@@ -251,10 +226,7 @@ function describeScan(summary: ScanSummary) {
  */
 export async function setManyInLibrary(trackIds: number[], inLibrary: boolean) {
   try {
-    const changed = await invoke<number>("set_many_in_library", {
-      trackIds,
-      inLibrary,
-    });
+    const changed = await library.setManyInLibrary(trackIds, inLibrary);
     toast.success(
       changed === 0
         ? "Nothing changed — they were already filed that way."
@@ -277,7 +249,7 @@ export async function setManyInLibrary(trackIds: number[], inLibrary: boolean) {
  */
 export async function setManyArtists(trackIds: number[], artist: string | null) {
   try {
-    const changed = await invoke<number>("set_many_artists", { trackIds, artist });
+    const changed = await library.setManyArtists(trackIds, artist);
     toast.success(
       `Set the artist on ${changed} ${changed === 1 ? "track" : "tracks"}.`,
     );

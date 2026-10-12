@@ -1,28 +1,15 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as storage from "$lib/api/storage";
 import { open } from "@tauri-apps/plugin-dialog";
 import { toast } from "svelte-sonner";
 import { coreSettings } from "$lib/settings.svelte";
 import { trackStore } from "$lib/tracks.svelte";
 import { cacheStore } from "$lib/cache.svelte";
 
-/** What the backend says about the folder downloads are kept in. */
-export type FolderReport = {
-  path: string;
-  isDefault: boolean;
-  /** Null when the folder cannot be read — unknown, not empty. */
-  usedBytes: number | null;
-  fileCount: number;
-  /** Null when the platform will not say. */
-  freeBytes: number | null;
-};
+import type { FolderReport } from "$lib/bindings/FolderReport";
+export type { FolderReport } from "$lib/bindings/FolderReport";
 
-/** What a move actually managed to do. */
-export type MoveReport = {
-  moved: number;
-  skipped: number;
-  failed: number;
-  problems: string[];
-};
+import type { MoveReport } from "$lib/bindings/MoveReport";
+export type { MoveReport } from "$lib/bindings/MoveReport";
 
 /** Bytes as a person reads them. */
 export function formatBytes(bytes: number): string {
@@ -84,7 +71,7 @@ class DownloadFolderStore {
 
   async refresh() {
     try {
-      this.folder = await invoke<FolderReport>("download_folder");
+      this.folder = await storage.downloadFolder();
     } catch (e) {
       console.debug("could not read the download folder", e);
     }
@@ -109,7 +96,7 @@ class DownloadFolderStore {
       // The core saves the choice once it has accepted it, so a rejected
       // folder — one inside the library, one that cannot be written to — is
       // never restored on the next launch.
-      this.folder = await invoke<FolderReport>("set_download_folder", { path });
+      this.folder = await storage.setDownloadFolder(path);
       this.lastMove = null;
     } catch (e) {
       toast.error(String(e));
@@ -129,7 +116,7 @@ class DownloadFolderStore {
   async moveExisting() {
     this.busy = true;
     try {
-      const report = await invoke<MoveReport>("move_downloads");
+      const report = await storage.moveDownloads();
       this.lastMove = report;
       await this.refresh();
 
@@ -154,12 +141,8 @@ class DownloadFolderStore {
 
 export const downloadFolder = new DownloadFolderStore();
 
-/** What changing the cache folder did, files included. */
-export type CacheMove = {
-  folder: FolderReport;
-  moved: number;
-  dropped: number;
-};
+import type { CacheMove } from "$lib/bindings/CacheMove";
+export type { CacheMove } from "$lib/bindings/CacheMove";
 
 /**
  * Where cached streamed audio is kept.
@@ -198,7 +181,7 @@ class CacheFolderStore {
 
   async refresh() {
     try {
-      this.folder = await invoke<FolderReport>("cache_folder");
+      this.folder = await storage.cacheFolder();
     } catch (e) {
       console.debug("could not read the cache folder", e);
     }
@@ -217,7 +200,7 @@ class CacheFolderStore {
   async #apply(path: string | null) {
     this.busy = true;
     try {
-      const result = await invoke<CacheMove>("set_cache_folder", { path });
+      const result = await storage.setCacheFolder(path);
       this.folder = result.folder;
       this.lastMove = result;
 

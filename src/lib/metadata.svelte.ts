@@ -1,12 +1,8 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as library from "$lib/api/library";
 import { trackStore, type Track } from "$lib/tracks.svelte";
 
-/** What the file's own tags say. Null for anything with no file to read. */
-export type FileTags = {
-  title: string;
-  artist: string | null;
-  album: string | null;
-};
+import type { FileTags } from "$lib/bindings/FileTags";
+export type { FileTags } from "$lib/bindings/FileTags";
 
 /**
  * The metadata editor.
@@ -76,9 +72,7 @@ class MetadataEditor {
     this.fileTags = null;
     const id = track.id;
     try {
-      const tags = await invoke<FileTags | null>("track_file_tags", {
-        trackId: id,
-      });
+      const tags = await library.trackFileTags(id);
       // Someone can open one row, close it and open another faster than this
       // returns.
       if (this.track?.id === id) this.fileTags = tags;

@@ -1,5 +1,6 @@
-import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import * as library from "$lib/api/library";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { on } from "$lib/api/ipc";
 
 /** Fired when a saved remote track's artwork has finished downloading. */
 export type CoverReady = { trackId: number; coverKey: string };
@@ -24,7 +25,7 @@ class CoverStore {
   async load() {
     if (this.#dir !== "") return;
     try {
-      this.#dir = await invoke<string>("cover_dir");
+      this.#dir = await library.coverDir();
     } catch (e) {
       // Not fatal: every caller falls back to generated artwork, so the app
       // simply looks the way it did before covers existed.
@@ -56,7 +57,7 @@ class CoverStore {
    * four list stores it has no other reason to know about.
    */
   async listenForCovers(onReady: (event: CoverReady) => void) {
-    return listen<CoverReady>("cover-ready", (e) => onReady(e.payload));
+    return on("cover-ready", onReady);
   }
 }
 

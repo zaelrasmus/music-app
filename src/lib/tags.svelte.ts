@@ -1,14 +1,9 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as library from "$lib/api/library";
 import { toast } from "svelte-sonner";
 import { SvelteMap } from "svelte/reactivity";
 
-export type Tag = {
-  id: number;
-  name: string;
-  trackCount: number;
-  /** A palette name, or null for "colour this one automatically". */
-  color: string | null;
-};
+import type { Tag } from "$lib/bindings/Tag";
+export type { Tag } from "$lib/bindings/Tag";
 
 /** A tag as it appears on a track: enough to draw a chip, and no more. */
 export type TagRef = {
@@ -38,8 +33,8 @@ class TagStore {
   async load() {
     try {
       const [tags, pairs] = await Promise.all([
-        invoke<Tag[]>("list_tags"),
-        invoke<TrackTag[]>("list_track_tags"),
+        library.listTags(),
+        library.listTrackTags(),
       ]);
 
       this.tags = tags;
@@ -59,7 +54,7 @@ class TagStore {
   async loadPalette() {
     if (this.palette.length > 0) return;
     try {
-      this.palette = await invoke<string[]>("list_tag_colors");
+      this.palette = await library.listTagColors();
     } catch (e) {
       console.debug("could not load the tag palette", e);
     }
@@ -84,7 +79,7 @@ class TagStore {
 
   async assign(trackId: number, name: string) {
     try {
-      await invoke("assign_tag", { trackId, name });
+      await library.assignTag(trackId, name);
       await this.load();
     } catch (e) {
       toast.error(String(e));
@@ -93,7 +88,7 @@ class TagStore {
 
   async remove(trackId: number, tagId: number) {
     try {
-      await invoke("remove_tag_from_track", { trackId, tagId });
+      await library.removeTagFromTrack(trackId, tagId);
       await this.load();
     } catch (e) {
       toast.error(String(e));
@@ -102,7 +97,7 @@ class TagStore {
 
   async rename(tagId: number, name: string) {
     try {
-      await invoke("rename_tag", { tagId, name });
+      await library.renameTag(tagId, name);
       await this.load();
       return true;
     } catch (e) {
@@ -120,7 +115,7 @@ class TagStore {
    */
   async setColor(tagId: number, color: string | null) {
     try {
-      await invoke("set_tag_color", { tagId, color });
+      await library.setTagColor(tagId, color);
       await this.load();
     } catch (e) {
       toast.error(String(e));
@@ -129,7 +124,7 @@ class TagStore {
 
   async destroy(tagId: number) {
     try {
-      await invoke("delete_tag", { tagId });
+      await library.deleteTag(tagId);
       await this.load();
     } catch (e) {
       toast.error(String(e));

@@ -18,21 +18,10 @@ use std::path::{Path, PathBuf};
 /// Frontend files that still import `invoke` or `listen` themselves.
 /// Shrinks; never grows.
 const ALLOWED_DIRECT_IPC: &[&str] = &[
-    "src/components/player-bar.svelte",
     "src/components/provider-search.svelte",
-    "src/lib/covers.svelte.ts",
-    "src/lib/details.svelte.ts",
-    "src/lib/download-folder.svelte.ts",
-    "src/lib/downloads.svelte.ts",
-    "src/lib/history.svelte.ts",
-    "src/lib/library-view.svelte.ts",
-    "src/lib/library.svelte.ts",
     "src/lib/lyrics.svelte.ts",
-    "src/lib/metadata.svelte.ts",
     "src/lib/playlists.svelte.ts",
     "src/lib/provider-search.svelte.ts",
-    "src/lib/tags.svelte.ts",
-    "src/lib/tracks.svelte.ts",
 ];
 
 fn repo_root() -> PathBuf {
