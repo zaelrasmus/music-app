@@ -27,6 +27,33 @@ enum Write {
     Flush(oneshot::Sender<()>),
 }
 
+/// Drops every save that a later save of the same setting makes pointless.
+///
+/// Only within the stretch between two flushes: a flush promises that what
+/// came before it has been saved, so a value from before one cannot be
+/// replaced by a value from after it.
+fn coalesce(batch: Vec<Write>) -> Vec<Write> {
+    let mut kept: Vec<Write> = Vec::with_capacity(batch.len());
+    let mut since_flush = 0;
+    for write in batch {
+        if let Write::Save(setting) = &write {
+            let key = setting.key();
+            let stale = kept[since_flush..]
+                .iter()
+                .position(|earlier| matches!(earlier, Write::Save(s) if s.key() == key));
+            if let Some(index) = stale {
+                kept.remove(since_flush + index);
+            }
+        }
+        let is_flush = matches!(write, Write::Flush(_));
+        kept.push(write);
+        if is_flush {
+            since_flush = kept.len();
+        }
+    }
+    kept
+}
+
 /// The domain settings, shared by every clone.
 #[derive(Clone)]
 pub struct Preferences {
@@ -42,15 +69,20 @@ impl Preferences {
 
         // Ends when the last clone is dropped and the channel closes.
         crate::runtime::spawn(async move {
-            while let Some(write) = queue.recv().await {
-                match write {
-                    Write::Save(setting) => {
-                        if let Err(e) = settings::save(&pool, setting).await {
-                            eprintln!("{e}");
+            let mut batch = Vec::new();
+            // Takes everything queued at once, so a slider dragged across
+            // fifty values while the last save ran costs one save, not fifty.
+            while queue.recv_many(&mut batch, usize::MAX).await > 0 {
+                for write in coalesce(std::mem::take(&mut batch)) {
+                    match write {
+                        Write::Save(setting) => {
+                            if let Err(e) = settings::save(&pool, setting).await {
+                                eprintln!("{e}");
+                            }
                         }
-                    }
-                    Write::Flush(done) => {
-                        let _ = done.send(());
+                        Write::Flush(done) => {
+                            let _ = done.send(());
+                        }
                     }
                 }
             }
@@ -175,6 +207,40 @@ mod tests {
             preferences.flush().await;
             assert_eq!(settings::load(&pool).await.target_lufs, -50.0);
         });
+    }
+
+    fn describe(batch: &[Write]) -> Vec<String> {
+        batch
+            .iter()
+            .map(|write| match write {
+                Write::Save(setting) => format!("{:?}", setting),
+                Write::Flush(_) => "flush".into(),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_burst_of_changes_to_one_setting_is_saved_once() {
+        let (first, _) = oneshot::channel();
+        let batch = vec![
+            Write::Save(Setting::Volume(0.1)),
+            Write::Save(Setting::Muted(true)),
+            Write::Save(Setting::Volume(0.2)),
+            Write::Flush(first),
+            Write::Save(Setting::Volume(0.3)),
+            Write::Save(Setting::Volume(0.4)),
+        ];
+
+        assert_eq!(
+            describe(&coalesce(batch)),
+            [
+                "Muted(true)",
+                "Volume(0.2)",
+                // Not merged across a flush: it promised that 0.2 was saved.
+                "flush",
+                "Volume(0.4)",
+            ]
+        );
     }
 
     #[test]
