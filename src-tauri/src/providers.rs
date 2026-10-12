@@ -258,19 +258,18 @@ pub struct ProviderInfo {
 
 /// The providers the app can search.
 ///
-/// A command rather than a constant in the frontend: the enum is the single
-/// source of truth, and a hardcoded TypeScript list would drift the first time
-/// one is added.
-#[tauri::command]
-pub async fn list_providers() -> Result<Vec<ProviderInfo>, String> {
-    Ok(Provider::ALL
+/// Served to the frontend rather than kept as a constant there: the enum is the
+/// single source of truth, and a hardcoded TypeScript list would drift the first
+/// time one is added.
+pub fn catalogue() -> Vec<ProviderInfo> {
+    Provider::ALL
         .into_iter()
         .map(|id| ProviderInfo {
             id,
             name: id.display_name(),
             kinds: id.searchable_kinds(),
         })
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]

@@ -1,8 +1,6 @@
 use serde::{Deserialize, Serialize};
-use sqlx::{QueryBuilder, Sqlite};
-use tauri::State;
+use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
-use crate::db::Db;
 use crate::tracks::Track;
 
 /// How multiple selected tags combine.
@@ -142,11 +140,10 @@ pub(crate) fn to_fts_expression(input: &str) -> Option<String> {
 ///
 /// Both filters are applied in SQL rather than intersected in Rust, so the
 /// database does the set logic and only matching rows cross the boundary.
-#[tauri::command]
-pub async fn query_library(
-    db: State<'_, Db>,
-    search: Option<String>,
-    tag_ids: Vec<i64>,
+pub async fn query(
+    pool: &SqlitePool,
+    search: Option<&str>,
+    tag_ids: &[i64],
     mode: Option<TagMode>,
     sort: Option<Sort>,
     direction: Option<Direction>,
@@ -154,10 +151,10 @@ pub async fn query_library(
     let mode = mode.unwrap_or_default();
     let sort = sort.unwrap_or_default();
     let direction = direction.unwrap_or_default();
-    let expression = search.as_deref().and_then(to_fts_expression);
+    let expression = search.and_then(to_fts_expression);
 
     // The user typed something, but it was all punctuation.
-    if search.as_deref().is_some_and(|s| !s.trim().is_empty()) && expression.is_none() {
+    if search.is_some_and(|s| !s.trim().is_empty()) && expression.is_none() {
         return Ok(Vec::new());
     }
 
@@ -186,7 +183,7 @@ pub async fn query_library(
         query.push("tt.tag_id IN (");
 
         let mut list = query.separated(", ");
-        for id in &tag_ids {
+        for id in tag_ids {
             list.push_bind(id);
         }
         query.push(")");
@@ -234,7 +231,7 @@ pub async fn query_library(
 
     query
         .build_query_as::<Track>()
-        .fetch_all(&db.pool)
+        .fetch_all(pool)
         .await
         .map_err(|e| e.to_string())
 }
@@ -244,8 +241,7 @@ pub async fn query_library(
 /// One query, folded in Rust. Grouping on the lowercased name means "Radiohead"
 /// and "radiohead" -- which scanned tags produce all the time -- land together
 /// rather than as two headings; the first spelling seen is what gets displayed.
-#[tauri::command]
-pub async fn group_tracks_by_artist(db: State<'_, Db>) -> Result<Vec<ArtistGroup>, String> {
+pub async fn group_by_artist(pool: &SqlitePool) -> Result<Vec<ArtistGroup>, String> {
     let tracks: Vec<Track> = sqlx::query_as(
         "SELECT t.id, t.source, t.title, t.artist, t.album, t.duration_secs, t.state, t.cover_key,
                 t.in_library, t.remote_thumbnail_url
@@ -255,7 +251,7 @@ pub async fn group_tracks_by_artist(db: State<'_, Db>) -> Result<Vec<ArtistGroup
                   t.album,
                   t.title",
     )
-    .fetch_all(&db.pool)
+    .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())?;
 

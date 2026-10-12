@@ -7,4 +7,5 @@
 //! point at, and so `tests/architecture.rs` -- which scans the top-level
 //! modules only -- treats it as the adapter layer it is.
 
+pub mod commands;
 pub mod events;

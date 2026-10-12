@@ -18,6 +18,10 @@ Branch: `refactor/hexagonal-core`
   `LibrarySource`) are introduced when a second adapter exists to validate their
   shape (Phase 0 spike / Phase 4), not speculatively in Phase 1.
 - SQLite/sqlx stays concrete inside the core; no repository traits.
+- User decision: no RDD native review for Phase 1; stop after Phase 1.
+- Commands: domain logic stays in the domain module as plain fns with explicit
+  dependencies; only thin `#[tauri::command]` adapters (same idents, same JS
+  arguments) move to `src/shell/commands/`. No SQL in the shell (guarded).
 
 ## Coupling inventory (baseline)
 
@@ -150,6 +154,16 @@ Branch: `refactor/hexagonal-core`
   isolated and in a full `--lib` rerun (602/0) -- it drains ffmpeg faster
   than it decodes under load and counts silence as a slower tone. Clippy 16
   matching lines (was 18), build links.
+
+- Commit `4430a75`. Native review consent: declined for this candidate.
+
+### Task 5 — commands to shell adapters
+
+- 5a (tags, search, infer, library, providers): 17 commands moved. RED:
+  ratchet reported the 5 modules as no longer coupled; GREEN after removing
+  them (22 -> 17). New guard `the_shell_holds_no_sql`. `generate_handler!`
+  idents identical (113). check: 2 baseline warnings; architecture 6, lib
+  602/66, library_query 10.
 
 ### Follow-ups (outside this feature)
 

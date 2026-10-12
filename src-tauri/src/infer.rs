@@ -26,9 +26,7 @@
 
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
-use tauri::State;
 
-use crate::db::Db;
 use crate::lyrics;
 
 /// What can stand between an artist and a title.
@@ -358,11 +356,6 @@ pub async fn group_untagged(pool: &SqlitePool) -> Result<Vec<FolderGroup>, Strin
     Ok(out)
 }
 
-#[tauri::command]
-pub async fn untagged_folders(db: State<'_, Db>) -> Result<Vec<FolderGroup>, String> {
-    group_untagged(&db.pool).await
-}
-
 /// What could be done with each track in one folder.
 pub async fn proposals_in(pool: &SqlitePool, folder: &str) -> Result<Vec<TrackProposal>, String> {
     let rows = needs_artist(pool).await?;
@@ -381,14 +374,6 @@ pub async fn proposals_in(pool: &SqlitePool, folder: &str) -> Result<Vec<TrackPr
 
     out.sort_by(|a, b| a.current_title.cmp(&b.current_title));
     Ok(out)
-}
-
-#[tauri::command]
-pub async fn folder_proposals(
-    db: State<'_, Db>,
-    folder: String,
-) -> Result<Vec<TrackProposal>, String> {
-    proposals_in(&db.pool, &folder).await
 }
 
 /// Writes the edits a person accepted.
@@ -436,14 +421,6 @@ pub async fn write_details(pool: &SqlitePool, edits: &[TrackEdit]) -> Result<usi
 
     tx.commit().await.map_err(|e| e.to_string())?;
     Ok(written)
-}
-
-#[tauri::command]
-pub async fn apply_track_details(
-    db: State<'_, Db>,
-    edits: Vec<TrackEdit>,
-) -> Result<usize, String> {
-    write_details(&db.pool, &edits).await
 }
 
 #[cfg(test)]

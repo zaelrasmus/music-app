@@ -1,10 +1,10 @@
 use std::path::MAIN_SEPARATOR;
 
 use serde::Serialize;
-use sqlx::FromRow;
-use tauri::State;
+use sqlx::{FromRow, SqlitePool};
 
-use crate::db::Db;
+use crate::download_dir::DownloadDir;
+use crate::paths::AppPaths;
 
 /// A root folder the user added to their library.
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -94,15 +94,14 @@ pub(crate) fn is_inside(child: &str, parent: &str) -> bool {
 /// Rejects duplicates and any folder that overlaps one already in the library:
 /// overlapping roots would make the next task's scanner walk the same files
 /// twice.
-#[tauri::command]
-pub async fn add_library_folder(
-    paths: State<'_, crate::paths::AppPaths>,
-    path: String,
-    db: State<'_, Db>,
+pub async fn add_folder(
+    pool: &SqlitePool,
+    paths: &AppPaths,
     // Where downloads are kept is now a choice, and this guard is only as good
     // as its knowing the current answer -- the default folder stops being the
     // one to check the moment somebody picks another drive.
-    chosen: State<'_, crate::download_dir::DownloadDir>,
+    chosen: &DownloadDir,
+    path: String,
 ) -> Result<LibraryFolder, String> {
     let candidate = crate::runtime::spawn_blocking(move || LibraryPath::parse(&path))
         .await
@@ -111,7 +110,7 @@ pub async fn add_library_folder(
     // Downloaded YouTube audio lives in the app's own folder. Scanning it would
     // have the scanner try to claim those files as separate local tracks, so
     // adding it -- or anything containing it -- is refused up front.
-    if let Ok(downloads) = crate::download_dir::resolve(&paths, &chosen) {
+    if let Ok(downloads) = crate::download_dir::resolve(paths, chosen) {
         if let Some(downloads_key) = downloads.to_str().map(comparison_key) {
             if candidate.key == downloads_key || is_inside(&downloads_key, &candidate.key) {
                 return Err(
@@ -123,7 +122,7 @@ pub async fn add_library_folder(
     }
 
     let existing: Vec<FolderKey> = sqlx::query_as("SELECT path, path_key FROM library_folders")
-        .fetch_all(&db.pool)
+        .fetch_all(pool)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -145,22 +144,20 @@ pub async fn add_library_folder(
     )
     .bind(&candidate.path)
     .bind(&candidate.key)
-    .fetch_one(&db.pool)
+    .fetch_one(pool)
     .await
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub async fn list_library_folders(db: State<'_, Db>) -> Result<Vec<LibraryFolder>, String> {
+pub async fn list_folders(pool: &SqlitePool) -> Result<Vec<LibraryFolder>, String> {
     sqlx::query_as("SELECT id, path, added_at FROM library_folders ORDER BY added_at, id")
-        .fetch_all(&db.pool)
+        .fetch_all(pool)
         .await
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub async fn remove_library_folder(id: i64, db: State<'_, Db>) -> Result<(), String> {
-    let mut tx = db.pool.begin().await.map_err(|e| e.to_string())?;
+pub async fn remove_folder(pool: &SqlitePool, id: i64) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
     // The foreign key is ON DELETE SET NULL, which detaches the tracks but says
     // nothing about their availability -- mark them explicitly so the UI stops

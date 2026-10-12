@@ -31,18 +31,13 @@ const ALLOWED: &[&str] = &[
     "download",
     "download_dir",
     "downloads",
-    "infer",
     "lib",
-    "library",
     "loudness",
     "lyrics",
     "player",
     "playlists",
-    "providers",
     "radio",
-    "search",
     "sidecar",
-    "tags",
     "tracks",
     "updater",
     "waveform",
@@ -174,5 +169,40 @@ fn the_event_port_stays_free_of_tauri() {
     assert!(
         !references_tauri(&source),
         "src/events.rs is the core's event port; the Tauri side belongs in src/shell/"
+    );
+}
+
+/// Every `.rs` file under `dir`, at any depth.
+fn rust_files(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).expect("directory is readable") {
+        let path = entry.expect("directory entry").path();
+        if path.is_dir() {
+            files.extend(rust_files(&path));
+        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// The shell extracts state and delegates; the query belongs to the domain.
+///
+/// A command that grew its own SQL would be logic a different shell could not
+/// reach, which is the whole reason the commands were moved out here thin.
+#[test]
+fn the_shell_holds_no_sql() {
+    let offenders: Vec<_> = rust_files(&source_dir().join("shell"))
+        .into_iter()
+        .filter(|path| {
+            fs::read_to_string(path)
+                .expect("source file is UTF-8")
+                .contains("sqlx::query")
+        })
+        .map(|path| path.display().to_string())
+        .collect();
+    assert!(
+        offenders.is_empty(),
+        "these shell files run SQL; move it into the domain module: {offenders:?}"
     );
 }

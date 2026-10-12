@@ -1,8 +1,5 @@
 use serde::Serialize;
 use sqlx::{FromRow, SqlitePool};
-use tauri::State;
-
-use crate::db::Db;
 
 /// The colours a tag may be given.
 ///
@@ -57,11 +54,10 @@ fn clean_tag_name(name: &str) -> Result<(String, String), String> {
 }
 
 /// Attaches a tag to a track, creating the tag if it does not exist yet.
-#[tauri::command]
-pub async fn assign_tag(db: State<'_, Db>, track_id: i64, name: String) -> Result<Tag, String> {
-    let (display, key) = clean_tag_name(&name)?;
+pub async fn assign(pool: &SqlitePool, track_id: i64, name: &str) -> Result<Tag, String> {
+    let (display, key) = clean_tag_name(name)?;
 
-    let mut tx = db.pool.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
     // Get-or-create in one statement. A SELECT-then-INSERT would race with
     // itself; the no-op SET exists purely so RETURNING fires on the conflict
@@ -95,27 +91,21 @@ pub async fn assign_tag(db: State<'_, Db>, track_id: i64, name: String) -> Resul
 
     tx.commit().await.map_err(|e| e.to_string())?;
 
-    load_tag(&db.pool, tag_id).await
+    load_tag(pool, tag_id).await
 }
 
-#[tauri::command]
-pub async fn remove_tag_from_track(
-    db: State<'_, Db>,
-    track_id: i64,
-    tag_id: i64,
-) -> Result<(), String> {
+pub async fn remove_from_track(pool: &SqlitePool, track_id: i64, tag_id: i64) -> Result<(), String> {
     sqlx::query("DELETE FROM track_tags WHERE track_id = ? AND tag_id = ?")
         .bind(track_id)
         .bind(tag_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 
     Ok(())
 }
 
-#[tauri::command]
-pub async fn list_tags(db: State<'_, Db>) -> Result<Vec<Tag>, String> {
+pub async fn list(pool: &SqlitePool) -> Result<Vec<Tag>, String> {
     sqlx::query_as(
         "SELECT g.id, g.name, g.color, COUNT(tt.track_id) AS track_count
          FROM tags g
@@ -123,7 +113,7 @@ pub async fn list_tags(db: State<'_, Db>) -> Result<Vec<Tag>, String> {
          GROUP BY g.id
          ORDER BY g.name_key",
     )
-    .fetch_all(&db.pool)
+    .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())
 }
@@ -132,35 +122,33 @@ pub async fn list_tags(db: State<'_, Db>) -> Result<Vec<Tag>, String> {
 ///
 /// The UI needs chips on every row; fetching per row would be one IPC call per
 /// track. Tags are few and short, so the whole set is cheaper than the calls.
-#[tauri::command]
-pub async fn list_track_tags(db: State<'_, Db>) -> Result<Vec<TrackTag>, String> {
+pub async fn list_track_tags(pool: &SqlitePool) -> Result<Vec<TrackTag>, String> {
     sqlx::query_as(
         "SELECT tt.track_id, tt.tag_id, g.name, g.color
          FROM track_tags tt
          JOIN tags g ON g.id = tt.tag_id
          ORDER BY g.name_key",
     )
-    .fetch_all(&db.pool)
+    .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub async fn rename_tag(db: State<'_, Db>, tag_id: i64, name: String) -> Result<Tag, String> {
-    let (display, key) = clean_tag_name(&name)?;
+pub async fn rename(pool: &SqlitePool, tag_id: i64, name: &str) -> Result<Tag, String> {
+    let (display, key) = clean_tag_name(name)?;
 
     let result = sqlx::query("UPDATE tags SET name = ?, name_key = ? WHERE id = ?")
         .bind(&display)
         .bind(&key)
         .bind(tag_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await;
 
     match result {
         Ok(outcome) if outcome.rows_affected() == 0 => {
             Err("That tag no longer exists.".to_string())
         }
-        Ok(_) => load_tag(&db.pool, tag_id).await,
+        Ok(_) => load_tag(pool, tag_id).await,
         Err(e) if e.to_string().contains("UNIQUE") => {
             // Renaming onto an existing name would need merging the two tags'
             // tracks, which is a different operation with different intent.
@@ -188,18 +176,13 @@ fn clean_tag_color(color: Option<&str>) -> Result<Option<String>, String> {
 }
 
 /// Sets a tag's colour, or clears it back to automatic with `None`.
-#[tauri::command]
-pub async fn set_tag_color(
-    db: State<'_, Db>,
-    tag_id: i64,
-    color: Option<String>,
-) -> Result<Tag, String> {
-    let color = clean_tag_color(color.as_deref())?;
+pub async fn set_color(pool: &SqlitePool, tag_id: i64, color: Option<&str>) -> Result<Tag, String> {
+    let color = clean_tag_color(color)?;
 
     let outcome = sqlx::query("UPDATE tags SET color = ? WHERE id = ?")
         .bind(&color)
         .bind(tag_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -207,21 +190,19 @@ pub async fn set_tag_color(
         return Err("That tag no longer exists.".to_string());
     }
 
-    load_tag(&db.pool, tag_id).await
+    load_tag(pool, tag_id).await
 }
 
 /// The palette, so the picker does not have to hardcode its own copy.
-#[tauri::command]
-pub fn list_tag_colors() -> Vec<String> {
+pub fn colors() -> Vec<String> {
     TAG_COLORS.iter().map(|c| c.to_string()).collect()
 }
 
-#[tauri::command]
-pub async fn delete_tag(db: State<'_, Db>, tag_id: i64) -> Result<(), String> {
+pub async fn delete(pool: &SqlitePool, tag_id: i64) -> Result<(), String> {
     // track_tags rows go with it via ON DELETE CASCADE; tracks are untouched.
     sqlx::query("DELETE FROM tags WHERE id = ?")
         .bind(tag_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 
