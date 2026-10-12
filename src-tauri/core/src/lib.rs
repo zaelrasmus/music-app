@@ -43,6 +43,7 @@ pub mod player;
 pub mod preferences;
 pub mod providers;
 mod queue;
+pub mod restore;
 pub mod runtime;
 pub mod scanner;
 pub mod search;

@@ -58,15 +58,16 @@ pub fn run() {
             app.manage(preferences.clone());
             app.manage(db);
             app.manage(music_core::scanner::ScanLock::new());
-            // Empty until the frontend restores the setting and tells us. Until
-            // then `resolve` answers with the default, which is what a fresh
+            // Empty until the saved choice is restored below. Until then
+            // `resolve` answers with the default, which is what a fresh
             // install wants anyway.
             //
             // Kept as a handle: the settings commands change it and the
             // download worker below reads it, and both must see one choice.
             let download_dir = music_core::download_dir::DownloadDir::default();
             app.manage(download_dir.clone());
-            app.manage(music_core::download_dir::CacheDir::default());
+            let cache_dir = music_core::download_dir::CacheDir::default();
+            app.manage(cache_dir.clone());
 
             // Where the core announces what happened. Built once and shared:
             // the stateful pieces below hold it, and commands that announce
@@ -146,7 +147,7 @@ pub fn run() {
                 music_core::download::Downloader {
                     paths: paths.clone(),
                     lock: music_core::download::DownloadLock::new(),
-                    chosen: download_dir,
+                    chosen: download_dir.clone(),
                     events: events.clone(),
                     pool: pool.clone(),
                     covers: cover_store.clone(),
@@ -254,25 +255,55 @@ pub fn run() {
                 Some(now_playing) => {
                     app.manage(music_core::player::spawn_with_preferences(
                         now_playing,
-                        pool,
+                        pool.clone(),
                         ffmpeg,
                         yt_dlp,
-                        Some(audio_cache),
+                        Some(audio_cache.clone()),
                         active_output,
-                        preferences,
+                        preferences.clone(),
                     ));
                 }
                 None => {
                     app.manage(music_core::player::spawn_with_preferences(
                         shell::events::TauriPlayerEvents::new(app.handle().clone()),
-                        pool,
+                        pool.clone(),
                         ffmpeg,
                         yt_dlp,
-                        Some(audio_cache),
+                        Some(audio_cache.clone()),
                         active_output,
-                        preferences,
+                        preferences.clone(),
                     ));
                 }
+            }
+
+            // The saved settings go back in here, not from the frontend: every
+            // shell starts from the same place, whether or not it knows the
+            // order they must arrive in. Queued before the webview can send
+            // anything, so a late push from it can only repeat a value.
+            if let Err(e) = music_core::restore::player(
+                &app.state::<music_core::player::PlayerHandle>(),
+                &preferences.get(),
+            ) {
+                eprintln!("could not restore the player settings: {e}");
+            }
+            // Spawned: a saved folder on a network share can take seconds to
+            // answer, and the window should not wait for it. Downloads are
+            // started by the listener, long after this has finished.
+            {
+                let (paths, pool, preferences) = (paths.clone(), pool.clone(), preferences.clone());
+                let (download_dir, cache_dir, audio_cache) =
+                    (download_dir.clone(), cache_dir.clone(), audio_cache.clone());
+                music_core::runtime::spawn(async move {
+                    music_core::restore::storage(
+                        &paths,
+                        &pool,
+                        &preferences,
+                        &download_dir,
+                        &cache_dir,
+                        &audio_cache,
+                    )
+                    .await;
+                });
             }
 
             // Keeps yt-dlp current. Managed before it is started so the first
@@ -378,6 +409,8 @@ pub fn run() {
             shell::commands::player::clear_queue,
             shell::commands::player::request_queue_state,
             shell::commands::player::request_player_state,
+            shell::commands::settings::settings,
+            shell::commands::settings::set_autoplay_radio,
             shell::commands::player::restore_playback,
             shell::commands::player::set_keep_abandoned,
             shell::commands::player::toggle_play_pause,

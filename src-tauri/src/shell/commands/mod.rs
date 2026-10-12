@@ -20,6 +20,7 @@ pub mod playlists;
 pub mod providers;
 pub mod radio;
 pub mod search;
+pub mod settings;
 pub mod sidecar;
 pub mod tags;
 pub mod tracks;

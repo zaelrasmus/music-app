@@ -4,6 +4,7 @@ use music_core::audio_cache::AudioCache;
 use music_core::db::Db;
 use music_core::download_dir::{CacheDir, CacheMove, DownloadDir, FolderReport, MoveReport};
 use music_core::paths::AppPaths;
+use music_core::preferences::Preferences;
 
 #[tauri::command]
 pub async fn download_folder(
@@ -18,9 +19,10 @@ pub async fn set_download_folder(
     paths: State<'_, AppPaths>,
     db: State<'_, Db>,
     chosen: State<'_, DownloadDir>,
+    preferences: State<'_, Preferences>,
     path: Option<String>,
 ) -> Result<FolderReport, String> {
-    music_core::download_dir::set_download_folder(&paths, &db.pool, &chosen, path).await
+    music_core::download_dir::set_download_folder(&paths, &db.pool, &chosen, &preferences, path).await
 }
 
 #[tauri::command]
@@ -46,7 +48,9 @@ pub async fn set_cache_folder(
     db: State<'_, Db>,
     chosen: State<'_, CacheDir>,
     cache: State<'_, AudioCache>,
+    preferences: State<'_, Preferences>,
     path: Option<String>,
 ) -> Result<CacheMove, String> {
-    music_core::download_dir::set_cache_folder(&paths, &db.pool, &chosen, &cache, path).await
+    music_core::download_dir::set_cache_folder(&paths, &db.pool, &chosen, &cache, &preferences, path)
+        .await
 }

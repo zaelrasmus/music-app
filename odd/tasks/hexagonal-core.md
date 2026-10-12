@@ -145,7 +145,30 @@ Decisions:
     no `RequestPlayerState`); GREEN: 4 tests. Full per-target `-j 1`: core
     lib 615/66, settings_persistence 4, two_tier_queue 9, playlists 23,
     library_query 10, bindings 1, player_progress 44/2, app lib 3,
-    architecture 4; check baseline warnings only; build links.
+    architecture 4; check baseline warnings only; build links. Commit
+    `8da6c9c`.
+  - 3a-3: new `core/src/restore.rs`: `player()` sends the saved settings
+    through the normal commands (volume before mute; output device even
+    when `None`; EQ bands only for a curve of `BAND_COUNT` bands, since the
+    engine starts flat); `storage()` restores the cache limit, the download
+    folder and (only if one was chosen) the cache folder, never fails, and
+    keeps a saved folder that cannot be used right now. Setup calls
+    `player()` right after spawning the coordinator and spawns `storage()`.
+    `set_download_folder`/`set_cache_folder` save the choice once accepted
+    (as typed, not canonicalized); `set_audio_cache_limit` saves the limit
+    the cache accepted (it has a floor). New commands `settings` and
+    `set_autoplay_radio` (handlers 114 -> 116, additions only).
+    RED: `restore_settings` failed to compile (no `restore`, old
+    signatures); GREEN: 6 tests, including "restoring rewrote nothing".
+    Suite `-j 1`: core lib 614/1/66 (known flaky
+    `reopen_audio_tests::the_rebuild_starts_where_it_was_asked_to`; passed
+    on rerun), restore_settings 6, settings_persistence 4, two_tier_queue 9,
+    playlists 23, library_query 10, bindings 1, player_progress 44/2, app
+    lib 3, architecture 4; clippy 0 errors; build links; `bun run check`
+    0 errors / 4 warnings.
+    Known gap for 3b: the startup toast for a folder that could not be
+    restored now has to come from the UI comparing `settings()` with the
+    folder in use.
   - 3b (Svelte): stores read from the core; domain `readSetting`/
     `writeSetting` and restore pushes removed (`resume` stays until task 4).
 - [ ] 4. Resume position owned by the core
@@ -327,6 +350,9 @@ adapter: settings/radio/resume into core, typed API module over the
 generated bindings).
 
 ### Follow-ups (outside this feature)
+
+- Clippy `new_without_default` on `ScanLock` and `DownloadLock` (files not
+  touched by Phase 2).
 
 - Two Rust doc comments read oddly in generated TS: `lyrics::Candidate`
   (opens with a paragraph about a function), `PlayerStatus.track_gain_db`

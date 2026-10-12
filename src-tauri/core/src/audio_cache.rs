@@ -400,8 +400,16 @@ fn sanitize(value: &str) -> String {
 // --- commands -----------------------------------------------------------
 
 /// Changes the ceiling, evicting immediately if the new one is lower.
-pub fn set_audio_cache_limit(cache: &AudioCache, limit_bytes: u64) -> CacheStats {
+///
+/// Saves the limit the cache accepted rather than the one asked for, since
+/// the cache keeps a floor.
+pub fn set_audio_cache_limit(
+    cache: &AudioCache,
+    preferences: &crate::preferences::Preferences,
+    limit_bytes: u64,
+) -> CacheStats {
     cache.set_limit(limit_bytes);
+    preferences.set(crate::settings::Setting::AudioCacheLimitBytes(cache.limit()));
     cache.stats()
 }
 

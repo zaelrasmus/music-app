@@ -24,6 +24,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use crate::paths::AppPaths;
+use crate::preferences::Preferences;
+use crate::settings::Setting;
 
 /// The folder downloads are written to, when the listener has chosen one.
 ///
@@ -279,10 +281,16 @@ pub async fn set_download_folder(
     paths: &AppPaths,
     pool: &sqlx::SqlitePool,
     chosen: &DownloadDir,
+    preferences: &Preferences,
     path: Option<String>,
 ) -> Result<FolderReport, String> {
+    // Saved only once the folder has been accepted, so a rejected one is not
+    // tried again on the next launch -- and saved as the listener chose it,
+    // not as canonicalized, so the setting reads the way it was picked.
+    let requested = path.clone();
     let Some(path) = path else {
         chosen.set(None);
+        preferences.set(Setting::DownloadFolder(None));
         // Through `resolve` so the default folder exists before it is measured:
         // on a fresh install it has never been created, and reporting it as
         // unreadable would read as a fault rather than as an empty folder.
@@ -305,6 +313,7 @@ pub async fn set_download_folder(
             .map_err(|e| e.to_string())??;
 
     chosen.set(Some(checked));
+    preferences.set(Setting::DownloadFolder(requested));
 
     let in_use = resolve(paths, chosen)?;
     let is_default = in_use == default_dir(paths);
@@ -770,11 +779,15 @@ pub async fn set_cache_folder(
     pool: &sqlx::SqlitePool,
     chosen: &CacheDir,
     cache: &crate::audio_cache::AudioCache,
+    preferences: &Preferences,
     path: Option<String>,
 ) -> Result<CacheMove, String> {
+    // As with the download folder: saved once accepted, as chosen.
+    let requested = path.clone();
     let destination = match path {
         None => {
             chosen.set(None);
+            preferences.set(Setting::CacheFolder(None));
             default_cache_dir(paths)
         }
         Some(path) => {
@@ -790,6 +803,7 @@ pub async fn set_cache_folder(
             .map_err(|e| e.to_string())??;
 
             chosen.set(Some(checked.clone()));
+            preferences.set(Setting::CacheFolder(requested));
             checked
         }
     };
