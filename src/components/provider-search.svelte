@@ -1,8 +1,8 @@
 <script lang="ts">
+    import * as playlists from "$lib/api/playlists";
     import { onMount } from "svelte";
     import { SEARCH_ROW_HEIGHT } from "$lib/virtual.svelte";
-    import { invoke } from "@tauri-apps/api/core";
-    import PageShell from "$components/page-shell.svelte";
+        import PageShell from "$components/page-shell.svelte";
     import EmptyState from "$components/empty-state.svelte";
     import SearchField from "$components/search-field.svelte";
     import CoverArt from "$components/cover-art.svelte";
@@ -156,7 +156,7 @@
         void providerSearch.refreshFiled();
 
         try {
-            maxExpanded = await invoke<number>("max_expanded_tracks");
+            maxExpanded = await playlists.maxExpandedTracks();
         } catch {
             // Cosmetic — it only decides whether one line of text appears.
         }

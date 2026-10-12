@@ -1,4 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as library from "$lib/api/library";
+import * as playlists from "$lib/api/playlists";
 import { toast } from "svelte-sonner";
 import { player } from "$lib/player.svelte";
 import { trackStore } from "$lib/tracks.svelte";
@@ -60,22 +61,8 @@ export type LibraryArtist = {
   source: string | null;
 };
 
-export type Playlist = {
-  id: number;
-  name: string;
-  coverPath: string | null;
-  createdAt: number;
-  trackCount: number;
-  coverKey?: string | null;
-  /**
-   * The artist names this playlist fills itself from.
-   *
-   * Empty for an ordinary playlist. Non-empty is what makes it an artist
-   * collection, and the only thing the UI reads to decide that -- so the
-   * circle it draws can never disagree with how the playlist behaves.
-   */
-  artistRules: ArtistRule[];
-};
+import type { Playlist } from "$lib/bindings/Playlist";
+export type { Playlist } from "$lib/bindings/Playlist";
 
 /** Whether a playlist fills itself from exactly one artist. */
 export function isArtistPlaylist(playlist: Playlist) {
@@ -92,10 +79,8 @@ export function drawsAsArtist(playlist: Playlist) {
   return (playlist.artistRules?.length ?? 0) === 1;
 }
 
-export type PlaylistDetail = {
-  playlist: Playlist;
-  tracks: Track[];
-};
+import type { PlaylistDetail } from "$lib/bindings/PlaylistDetail";
+export type { PlaylistDetail } from "$lib/bindings/PlaylistDetail";
 
 type AddOutcome = { added: number; skipped: number };
 
@@ -211,7 +196,7 @@ class PlaylistStore {
 
   async loadArtists() {
     try {
-      this.artists = await invoke<LibraryArtist[]>("list_library_artists");
+      this.artists = await playlists.listLibraryArtists();
     } catch (e) {
       toast.error(String(e));
     }
@@ -225,7 +210,7 @@ class PlaylistStore {
    */
   async addArtistRule(playlistId: number, label: string) {
     try {
-      await invoke<Playlist>("add_playlist_artist_rule", { playlistId, label });
+      await playlists.addPlaylistArtistRule(playlistId, label);
       await this.refreshOpen();
       await this.load();
     } catch (e) {
@@ -242,9 +227,7 @@ class PlaylistStore {
    */
   async addAllToLibrary(playlistId: number) {
     try {
-      const filed = await invoke<number>("add_playlist_to_library", {
-        playlistId,
-      });
+      const filed = await playlists.addPlaylistToLibrary(playlistId);
 
       if (filed === 0) {
         toast.info("Everything here is already in your library.");
@@ -267,10 +250,7 @@ class PlaylistStore {
 
   async removeArtistRule(playlistId: number, artistKey: string) {
     try {
-      await invoke<Playlist>("remove_playlist_artist_rule", {
-        playlistId,
-        artistKey,
-      });
+      await playlists.removePlaylistArtistRule(playlistId, artistKey);
       await this.refreshOpen();
       await this.load();
     } catch (e) {
@@ -286,13 +266,8 @@ class PlaylistStore {
    */
   async createFromArtist(artist: LibraryArtist) {
     try {
-      const created = await invoke<Playlist>("create_playlist", {
-        name: artist.name,
-      });
-      await invoke<Playlist>("add_playlist_artist_rule", {
-        playlistId: created.id,
-        label: artist.name,
-      });
+      const created = await playlists.createPlaylist(artist.name);
+      await playlists.addPlaylistArtistRule(created.id, artist.name);
       await this.load();
       await this.openPlaylist(created.id);
     } catch (e) {
@@ -302,10 +277,7 @@ class PlaylistStore {
 
   async load() {
     try {
-      this.playlists = await invoke<Playlist[]>("list_playlists", {
-        sort: this.gridSort,
-        direction: this.gridDirection,
-      });
+      this.playlists = await playlists.listPlaylists(this.gridSort, this.gridDirection);
     } catch (e) {
       toast.error(String(e));
     }
@@ -331,14 +303,7 @@ class PlaylistStore {
   async openPlaylist(playlistId: number) {
     this.loading = true;
     try {
-      this.open = await invoke<PlaylistDetail>("get_playlist", {
-        playlistId,
-        search: this.query.trim() === "" ? null : this.query,
-        tagIds: this.selectedTagIds,
-        mode: this.mode,
-        sort: this.sort,
-        direction: this.direction,
-      });
+      this.open = await playlists.getPlaylist(playlistId, this.query.trim() === "" ? null : this.query, this.selectedTagIds, this.mode, this.sort, this.direction);
     } catch (e) {
       toast.error(String(e));
       this.open = null;
@@ -399,7 +364,7 @@ class PlaylistStore {
 
   async create(name: string) {
     try {
-      const playlist = await invoke<Playlist>("create_playlist", { name });
+      const playlist = await playlists.createPlaylist(name);
       await this.load();
       return playlist;
     } catch (e) {
@@ -410,7 +375,7 @@ class PlaylistStore {
 
   async rename(playlistId: number, name: string) {
     try {
-      await invoke("rename_playlist", { playlistId, name });
+      await playlists.renamePlaylist(playlistId, name);
       await this.refreshOpen();
       return true;
     } catch (e) {
@@ -427,7 +392,7 @@ class PlaylistStore {
    */
   async setCover(playlistId: number, path: string) {
     try {
-      await invoke("set_playlist_cover", { playlistId, path });
+      await library.setPlaylistCover(playlistId, path);
       await this.refreshOpen();
     } catch (e) {
       toast.error(String(e));
@@ -437,7 +402,7 @@ class PlaylistStore {
   /** Back to artwork generated from the playlist's name. */
   async clearCover(playlistId: number) {
     try {
-      await invoke("clear_playlist_cover", { playlistId });
+      await library.clearPlaylistCover(playlistId);
       await this.refreshOpen();
     } catch (e) {
       toast.error(String(e));
@@ -446,7 +411,7 @@ class PlaylistStore {
 
   async remove(playlistId: number) {
     try {
-      await invoke("delete_playlist", { playlistId });
+      await playlists.deletePlaylist(playlistId);
       if (this.open?.playlist.id === playlistId) this.open = null;
       await this.load();
     } catch (e) {
@@ -462,10 +427,7 @@ class PlaylistStore {
    */
   async addTracks(playlistId: number, trackIds: number[]) {
     try {
-      const outcome = await invoke<AddOutcome>("add_tracks_to_playlist", {
-        playlistId,
-        trackIds,
-      });
+      const outcome = await playlists.addTracksToPlaylist(playlistId, trackIds);
 
       const name =
         this.playlists.find((p) => p.id === playlistId)?.name ?? "playlist";
@@ -485,7 +447,7 @@ class PlaylistStore {
 
   async removeTrack(playlistId: number, trackId: number) {
     try {
-      await invoke("remove_track_from_playlist", { playlistId, trackId });
+      await playlists.removeTrackFromPlaylist(playlistId, trackId);
       await this.refreshOpen();
     } catch (e) {
       toast.error(String(e));
@@ -495,11 +457,7 @@ class PlaylistStore {
   /** Moves a track to a new index. Positions are dense, so index == position. */
   async reorder(playlistId: number, trackId: number, newPosition: number) {
     try {
-      await invoke("reorder_playlist_track", {
-        playlistId,
-        trackId,
-        newPosition,
-      });
+      await playlists.reorderPlaylistTrack(playlistId, trackId, newPosition);
       await this.refreshOpen();
     } catch (e) {
       toast.error(String(e));
@@ -525,7 +483,7 @@ class PlaylistStore {
     // Not awaited before playback, and failure is silent: an ordering hint is
     // not worth delaying a play or interrupting one.
     try {
-      await invoke("mark_playlist_played", { playlistId });
+      await playlists.markPlaylistPlayed(playlistId);
       await this.load();
     } catch {
       // The grid keeps the order it had.

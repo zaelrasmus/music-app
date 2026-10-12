@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as lyrics from "$lib/api/lyrics";
 import { player } from "$lib/player.svelte";
 
 export type LyricLine = {
@@ -224,9 +224,7 @@ class LyricsStore {
     this.status = "reading";
 
     try {
-      const local = await invoke<TrackLyrics | null>("track_lyrics", {
-        trackId,
-      });
+      const local = await lyrics.trackLyrics(trackId);
       // The track moved on while we were reading. Anything we found belongs
       // to a song that is no longer playing.
       if (this.#loadedFor !== trackId) return;
@@ -238,7 +236,7 @@ class LyricsStore {
       }
 
       this.status = "searching";
-      const lookup = await invoke<Lookup>("fetch_track_lyrics", { trackId });
+      const lookup = await lyrics.fetchTrackLyrics(trackId);
       if (this.#loadedFor !== trackId) return;
 
       this.lyrics = lookup.lyrics;
@@ -276,10 +274,7 @@ class LyricsStore {
     this.status = "searching";
 
     try {
-      const found = await invoke<Candidate[]>("search_lyrics", {
-        trackId,
-        query: query?.trim() || null,
-      });
+      const found = await lyrics.searchLyrics(trackId, query?.trim() || null);
       if (this.#loadedFor !== trackId) return;
 
       this.candidates = found;
@@ -300,11 +295,7 @@ class LyricsStore {
 
     this.status = "searching";
     try {
-      const found = await invoke<TrackLyrics | null>("pick_lyrics", {
-        trackId,
-        lyricsId,
-        provider,
-      });
+      const found = await lyrics.pickLyrics(trackId, lyricsId, provider);
       if (this.#loadedFor !== trackId) return;
 
       this.lyrics = found;
@@ -446,10 +437,7 @@ class LyricsStore {
     // Optimistic, then corrected: the backend clamps, and showing the clamp
     // is more honest than silently keeping a value it refused.
     this.lyrics = { ...this.lyrics, offsetMs };
-    const stored = await invoke<number>("set_lyrics_offset", {
-      trackId,
-      offsetMs,
-    });
+    const stored = await lyrics.setLyricsOffset(trackId, offsetMs);
     if (this.#loadedFor === trackId && this.lyrics) {
       this.lyrics = { ...this.lyrics, offsetMs: stored };
     }

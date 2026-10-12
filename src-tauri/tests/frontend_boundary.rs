@@ -16,13 +16,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Frontend files that still import `invoke` or `listen` themselves.
-/// Shrinks; never grows.
-const ALLOWED_DIRECT_IPC: &[&str] = &[
-    "src/components/provider-search.svelte",
-    "src/lib/lyrics.svelte.ts",
-    "src/lib/playlists.svelte.ts",
-    "src/lib/provider-search.svelte.ts",
-];
+/// Empty, and meant to stay that way: a file that needs a command adds it to
+/// `src/lib/api/` instead.
+const ALLOWED_DIRECT_IPC: &[&str] = &[];
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
@@ -181,3 +177,4 @@ fn the_scanners_see_what_they_are_meant_to() {
     );
     assert!(registered_commands().contains("set_volume"));
 }
+

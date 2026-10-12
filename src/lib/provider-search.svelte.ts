@@ -1,4 +1,6 @@
-import { invoke } from "@tauri-apps/api/core";
+import * as library from "$lib/api/library";
+import * as playlists from "$lib/api/playlists";
+import * as providers from "$lib/api/providers";
 import { toast } from "svelte-sonner";
 import { nav } from "$lib/nav.svelte";
 import { player } from "$lib/player.svelte";
@@ -52,46 +54,8 @@ export type OpenedCollection = {
   tracks: SearchResult[];
 };
 
-export type SearchResult = {
-  provider: Provider;
-  remoteId: string;
-  /**
-   * The provider's page. Stored, not derived — SoundCloud URLs embed the
-   * uploader's handle and cannot be rebuilt from the numeric id.
-   */
-  remoteUrl: string;
-  title: string;
-  channel: string | null;
-  durationSecs: number | null;
-  viewCount: number | null;
-  thumbnailUrl: string | null;
-  /**
-   * The uploader's own page, when the provider gives one.
-   *
-   * What makes "go to the artist" work from any track on both providers —
-   * including SoundCloud, where artists cannot be searched for at all.
-   */
-  channelUrl: string | null;
-  isLive: boolean;
-  /**
-   * Everyone credited, when the search already knows who they are.
-   *
-   * YouTube Music names them individually and links each one, so this arrives
-   * filled and the picker needs no network. A plain YouTube search knows only
-   * the byline, so this is empty and `collaboration` is what says there is
-   * more behind it.
-   */
-  artists: Artist[];
-  /**
-   * Whether `channel` is a byline rather than a name.
-   *
-   * YouTube lets several channels co-own an upload and then reports the row as
-   * "benny blanco and 2 more", with no channel to open. Two things follow: the
-   * name shown is nobody's, and "go to the artist" has nowhere to go until the
-   * credits are fetched.
-   */
-  collaboration: boolean;
-};
+import type { SearchResult } from "$lib/bindings/SearchResult";
+export type { SearchResult } from "$lib/bindings/SearchResult";
 
 /** One of the people a track is credited to. */
 export type Artist = {
@@ -121,21 +85,8 @@ export type ArtistChoice = {
   error: string | null;
 };
 
-/** Where a track's artist can be reached, and by which route. */
-export type ArtistLink = {
-  /** Null for a local file, which has no artist page anywhere. */
-  provider: Provider | null;
-  name: string | null;
-  url: string | null;
-  trackUrl: string | null;
-  /**
-   * Everyone credited, when the row was saved knowing more than one.
-   *
-   * Empty means `name` and `url` are the whole answer. When it holds several,
-   * the click is a question — `url` alone is only the first of them.
-   */
-  artists: Artist[];
-};
+import type { ArtistLink } from "$lib/bindings/ArtistLink";
+export type { ArtistLink } from "$lib/bindings/ArtistLink";
 
 /**
  * Long enough that typing a few more characters cancels the previous attempt,
@@ -202,7 +153,7 @@ class ProviderSearchStore {
 
   async loadProviders() {
     try {
-      this.providers = await invoke<ProviderInfo[]>("list_providers");
+      this.providers = await providers.listProviders();
     } catch (e) {
       toast.error(String(e));
     }
@@ -351,7 +302,7 @@ class ProviderSearchStore {
       [...byProvider].map(async ([provider, remoteIds]) => {
         try {
           const found = new Set(
-            await invoke<string[]>("filed_remote_ids", { provider, remoteIds }),
+            await library.filedRemoteIds(provider, remoteIds),
           );
           for (const id of remoteIds) {
             const key = this.#key(provider, id);
@@ -406,7 +357,7 @@ class ProviderSearchStore {
     this.saving = result.remoteId;
 
     try {
-      const trackId = await invoke<number>("save_remote_track", { result });
+      const trackId = await providers.saveRemoteTrack(result);
       // Deliberately *not* added to the library. Playing something to find out
       // whether you like it is not a decision to keep it, and nine rejected
       // auditions in the library is the cost of assuming otherwise. History
@@ -433,7 +384,7 @@ class ProviderSearchStore {
   async saveResult(result: SearchResult): Promise<number | null> {
     this.saving = result.remoteId;
     try {
-      const trackId = await invoke<number>("save_remote_track", { result });
+      const trackId = await providers.saveRemoteTrack(result);
       await trackStore.load();
       return trackId;
     } catch (e) {
@@ -453,8 +404,8 @@ class ProviderSearchStore {
   async addToLibrary(result: SearchResult): Promise<boolean> {
     this.saving = result.remoteId;
     try {
-      const trackId = await invoke<number>("save_remote_track", { result });
-      await invoke("set_in_library", { trackId, inLibrary: true });
+      const trackId = await providers.saveRemoteTrack(result);
+      await library.setInLibrary(trackId, true);
       this.filed.add(this.#key(result.provider, result.remoteId));
       await Promise.all([trackStore.load(), libraryView.refresh()]);
       return true;
@@ -485,15 +436,8 @@ class ProviderSearchStore {
         // real failure rather than the private API having moved again.
         const results =
           this.source === "ytmusic"
-            ? await invoke<SearchResult[]>("search_yt_music", {
-                query,
-                limit: 25,
-              })
-            : await invoke<SearchResult[]>("search_provider", {
-                provider: this.provider,
-                query,
-                limit: 25,
-              });
+            ? await providers.searchYtMusic(query, 25)
+            : await providers.searchProvider(this.provider, query, 25);
 
         if (request !== this.#latestRequest) return;
         this.results = results;
@@ -502,11 +446,7 @@ class ProviderSearchStore {
         // badge is an annotation on them rather than something to wait for.
         void this.#markFiled(results);
       } else {
-        const collections = await invoke<Collection[]>("search_collections", {
-          provider: this.provider,
-          kind: this.kind,
-          query,
-        });
+        const collections = await playlists.searchCollections(this.provider, this.kind, query);
 
         if (request !== this.#latestRequest) return;
         this.collections = collections;
@@ -592,11 +532,7 @@ class ProviderSearchStore {
     this.opened = { collection, tracks: [] };
 
     try {
-      const expansion = await invoke<OpenedCollection>("expand_collection", {
-        provider: collection.provider,
-        kind: collection.kind,
-        url: collection.url,
-      });
+      const expansion = await playlists.expandCollection(collection.provider, collection.kind, collection.url);
 
       // Still the one being opened? A second click while the first was in
       // flight would otherwise fill this one with the other's tracks.
@@ -686,7 +622,7 @@ class ProviderSearchStore {
     this.artistChoice = { title, artists: [], loading: true, error: null };
 
     try {
-      const artists = await invoke<Artist[]>("track_artists", { url: trackUrl });
+      const artists = await providers.trackArtists(trackUrl);
 
       // Still the one being asked about? Opening another row's credits while
       // this was in flight would otherwise fill this dialog with the other's
@@ -732,7 +668,7 @@ class ProviderSearchStore {
   async openArtistOfTrack(trackId: number) {
     let link: ArtistLink;
     try {
-      link = await invoke<ArtistLink>("artist_link", { trackId });
+      link = await library.artistLink(trackId);
     } catch (e) {
       toast.error(String(e));
       return;
@@ -749,6 +685,10 @@ class ProviderSearchStore {
       toast("Nothing on this track says who made it.");
       return;
     }
+    // The core sends the track's `source` column as a plain string, and a
+    // track with an artist link only ever comes from a provider. Typing the
+    // field as `Provider` in Rust would make this narrowing unnecessary.
+    const provider = link.provider as Provider;
 
     nav.go("search");
 
@@ -768,7 +708,7 @@ class ProviderSearchStore {
 
     if (link.url) {
       await this.openCollection({
-        provider: link.provider,
+        provider,
         kind: "artist",
         url: link.url,
         title: link.name ?? "Artist",
@@ -790,7 +730,7 @@ class ProviderSearchStore {
     }
 
     if (link.name) {
-      await this.searchArtists(link.name, link.provider);
+      await this.searchArtists(link.name, provider);
       return;
     }
 
@@ -892,9 +832,7 @@ class ProviderSearchStore {
 
     this.importing = true;
     try {
-      const ids = await invoke<number[]>("save_remote_tracks", {
-        results: opened.tracks,
-      });
+      const ids = await providers.saveRemoteTracks(opened.tracks);
       await player.playQueue(ids, startIndex, opened.collection.title);
     } catch (e) {
       toast.error(String(e));
@@ -935,19 +873,9 @@ class ProviderSearchStore {
 
     this.importing = true;
     try {
-      const trackIds = await invoke<number[]>("save_remote_tracks", {
-        results: opened.tracks,
-      });
+      const trackIds = await providers.saveRemoteTracks(opened.tracks);
 
-      const playlist = await invoke<{ id: number; name: string }>(
-        "import_playlist",
-        {
-          name: opened.collection.title,
-          source: opened.collection.provider,
-          sourceUrl: opened.collection.url,
-          trackIds,
-        },
-      );
+      const playlist = await playlists.importPlaylist(opened.collection.title, opened.collection.provider, opened.collection.url, trackIds);
 
       await playlistStore.load();
       toast.success(
