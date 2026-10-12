@@ -178,3 +178,115 @@ fn the_scanners_see_what_they_are_meant_to() {
     assert!(registered_commands().contains("set_volume"));
 }
 
+/// The JS argument names each registered command takes: the camelCase of its
+/// Rust parameters, minus the injected `State`/`AppHandle` ones. Tauri matches
+/// arguments by name, so this is the whole calling convention.
+fn command_arguments() -> std::collections::BTreeMap<String, BTreeSet<String>> {
+    fn camel(snake: &str) -> String {
+        let mut parts = snake.split('_');
+        let mut out = parts.next().unwrap_or_default().to_string();
+        for part in parts {
+            let mut chars = part.chars();
+            out.extend(chars.next().map(|c| c.to_ascii_uppercase()));
+            out += chars.as_str();
+        }
+        out
+    }
+
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/shell/commands");
+    let mut commands = std::collections::BTreeMap::new();
+    for entry in fs::read_dir(dir).expect("readable commands directory") {
+        let source = fs::read_to_string(entry.unwrap().path()).unwrap();
+        for chunk in source.split("#[tauri::command]").skip(1) {
+            let signature = &chunk[..chunk.find('{').expect("a function body")];
+            let name_at = signature.find("fn ").expect("a function") + 3;
+            let open = signature.find('(').unwrap();
+            let name = signature[name_at..open].trim().to_string();
+            let params = &signature[open + 1..signature.rfind(')').unwrap()];
+            // Split on commas outside generics: `State<'_, Db>` has one inside.
+            let (mut depth, mut start, mut names) = (0, 0, BTreeSet::new());
+            let mut push = |param: &str, names: &mut BTreeSet<String>| {
+                let param = param.trim();
+                if param.is_empty() || param.contains("State<") || param.contains("AppHandle") {
+                    return;
+                }
+                if let Some((ident, _)) = param.split_once(':') {
+                    names.insert(camel(ident.trim()));
+                }
+            };
+            for (i, c) in params.char_indices() {
+                match c {
+                    '<' | '(' => depth += 1,
+                    '>' | ')' => depth -= 1,
+                    ',' if depth == 0 => {
+                        push(&params[start..i], &mut names);
+                        start = i + 1;
+                    }
+                    _ => {}
+                }
+            }
+            push(&params[start..], &mut names);
+            commands.insert(name, names);
+        }
+    }
+    commands
+}
+
+/// The argument names each `call("name", { ... })` in `src/lib/api/` sends.
+fn sent_arguments(source: &str) -> Vec<(String, BTreeSet<String>)> {
+    let mut found = Vec::new();
+    for (at, _) in source.match_indices("call") {
+        let rest = &source[at..];
+        let Some(quote) = rest.find('"') else { continue };
+        if !rest[4..quote].trim_start_matches(|c: char| c != '(').starts_with('(') {
+            continue;
+        }
+        let name_end = quote + 1 + rest[quote + 1..].find('"').unwrap();
+        let name = rest[quote + 1..name_end].to_string();
+        let after = rest[name_end + 1..].trim_start();
+        let mut keys = BTreeSet::new();
+        if let Some(object) = after.strip_prefix(',').map(str::trim_start) {
+            if let Some(body) = object.strip_prefix('{') {
+                for field in body[..body.find('}').unwrap()].split(',') {
+                    let key = field.split(':').next().unwrap().trim();
+                    if !key.is_empty() {
+                        keys.insert(key.to_string());
+                    }
+                }
+            }
+        }
+        found.push((name, keys));
+    }
+    found
+}
+
+#[test]
+fn every_call_sends_exactly_the_arguments_its_command_takes() {
+    let expected = command_arguments();
+    let mut wrong = Vec::new();
+    let mut checked = 0;
+    for (path, source) in frontend_files() {
+        if !path.starts_with("src/lib/api/") {
+            continue;
+        }
+        for (command, sent) in sent_arguments(&source) {
+            let Some(takes) = expected.get(&command) else { continue };
+            checked += 1;
+            if &sent != takes {
+                wrong.push(format!("{path}: {command} sends {sent:?}, takes {takes:?}"));
+            }
+        }
+    }
+    assert!(checked > 50, "only {checked} calls checked; the scan is broken");
+    assert!(wrong.is_empty(), "argument names Tauri will not match: {wrong:#?}");
+}
+
+#[test]
+fn the_argument_scanners_read_both_sides() {
+    let sent = sent_arguments(r#"call<Track[]>("query_library", { search, tagIds: ids, mode })"#);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].0, "query_library");
+    assert_eq!(sent[0].1, ["mode", "search", "tagIds"].map(String::from).into());
+    let takes = &command_arguments()["set_cache_folder"];
+    assert_eq!(takes, &["path".to_string()].into());
+}
