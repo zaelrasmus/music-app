@@ -1,5 +1,5 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import * as playback from "$lib/api/player";
+import { on } from "$lib/api/ipc";
 import { toast } from "svelte-sonner";
 import { sleepStore } from "$lib/sleep.svelte";
 import { abLoop } from "$lib/ab-loop.svelte";
@@ -8,56 +8,14 @@ import { cacheStore } from "$lib/cache.svelte";
 import { loudnessStore } from "$lib/loudness.svelte";
 import { historyStore } from "$lib/history.svelte";
 
-export type PlaybackState = "loading" | "playing" | "paused" | "stopped";
-export type RepeatMode = "off" | "all" | "one";
+import type { PlaybackState } from "$lib/bindings/PlaybackState";
+import type { RepeatMode } from "$lib/bindings/RepeatMode";
 
-/** The consolidated snapshot the coordinator emits on every change. */
-export type PlayerStatus = {
-  state: PlaybackState;
-  trackId: number | null;
-  repeat: RepeatMode;
-  shuffle: boolean;
-  volume: number;
-  muted: boolean;
-  /**
-   * The *context* queue, not the total. The manual queue is not positional,
-   * so "3 of 12" would be a lie the moment anything is queued.
-   */
-  contextLength: number;
-  contextPosition: number;
-  manualLength: number;
-  /** Whether the queue recycles instead of draining. */
-  loopQueue: boolean;
-  /** The chosen top of the slider, in dB below unity. 0 passes audio through. */
-  volumeCeilingDb: number;
-  targetLufs: number;
-  /** The stream has run dry without ending: the connection is not keeping up. */
-  stalled: boolean;
-  /** Whether per-track loudness correction is on. */
-  normalize: boolean;
-  /** Whether one track hands over to the next without a gap. */
-  gapless: boolean;
-  /** Whether a track ends when its music does rather than when its file does. */
-  trimSilence: boolean;
-  /**
-   * What the current track is being corrected by, in dB. `null` means it has
-   * not been measured yet — the honest state for a stream nobody has finished
-   * playing once — and is distinct from a measured correction of zero.
-   */
-  trackGainDb: number | null;
-  /** Whether an unheard stream is measured before it starts playing. */
-  /** Seconds until the sleep timer pauses, at the moment this was sent. */
-  sleepInSecs: number | null;
-  /** The timer is waiting for the track to end rather than for a clock. */
-  sleepAfterTrack: boolean;
-  /** The A-B loop, in seconds from the start of the track. */
-  loopPoints: [number, number] | null;
-};
-
-export type PlayerProgress = {
-  trackId: number | null;
-  positionSecs: number;
-};
+// Generated from the core: the shapes the coordinator actually sends.
+export type { PlaybackState } from "$lib/bindings/PlaybackState";
+export type { RepeatMode } from "$lib/bindings/RepeatMode";
+export type { PlayerStatus } from "$lib/bindings/PlayerStatus";
+export type { PlayerProgress } from "$lib/bindings/PlayerProgress";
 
 const REPEAT_CYCLE: RepeatMode[] = ["off", "all", "one"];
 
@@ -132,8 +90,7 @@ class PlayerStore {
   }
 
   async listenForPlayer() {
-    const unlistenState = await listen<PlayerStatus>("player-state", (e) => {
-      const s = e.payload;
+    const unlistenState = await on("player-state", (s) => {
       const previousTrack = this.trackId;
       this.state = s.state;
       this.trackId = s.trackId;
@@ -188,28 +145,25 @@ class PlayerStore {
       if (s.state === "stopped" && s.trackId === null) this.positionSecs = 0;
     });
 
-    const unlistenProgress = await listen<PlayerProgress>(
-      "player-progress",
-      (e) => {
-        // A tick that arrived just after a track change belongs to the old
-        // track; and while scrubbing the user owns the handle, not the clock.
-        if (this.scrubbing) return;
-        if (e.payload.trackId !== this.trackId) return;
-        this.positionSecs = e.payload.positionSecs;
-      },
-    );
+    const unlistenProgress = await on("player-progress", (progress) => {
+      // A tick that arrived just after a track change belongs to the old
+      // track; and while scrubbing the user owns the handle, not the clock.
+      if (this.scrubbing) return;
+      if (progress.trackId !== this.trackId) return;
+      this.positionSecs = progress.positionSecs;
+    });
 
     // Resolution failures happen after the command returns, so they arrive
-    // here rather than as a rejected invoke.
-    const unlistenError = await listen<string>("player-error", (e) => {
-      toast.error(e.payload);
+    // here rather than as a rejected command.
+    const unlistenError = await on("player-error", (message) => {
+      toast.error(message);
     });
 
     // The core restored its settings before the window opened, so nothing
     // here pushes them; it only asks for the state it would otherwise have
     // missed while these listeners were being set up.
     try {
-      await invoke("request_player_state");
+      await playback.requestPlayerState();
     } catch (e) {
       console.debug("could not ask for the player state", e);
     }
@@ -225,9 +179,10 @@ class PlayerStore {
     return this.trackId === trackId;
   }
 
-  private async run(command: string, args?: Record<string, unknown>) {
+  /** Sends a command; a refusal is the user's to see, not an exception's. */
+  private async run(command: Promise<void>) {
     try {
-      await invoke(command, args);
+      await command;
     } catch (e) {
       toast.error(String(e));
     }
@@ -243,37 +198,33 @@ class PlayerStore {
    * `contextName` is the "Next from …" heading.
    */
   async playQueue(trackIds: number[], startIndex: number, contextName?: string) {
-    await this.run("play_queue", {
-      trackIds,
-      startIndex,
-      contextName: contextName ?? null,
-    });
+    await this.run(playback.playQueue(trackIds, startIndex, contextName ?? null));
   }
 
   /** Queues `trackId` to play right after the current track. */
   async playNext(trackId: number) {
-    await this.run("play_next", { trackId });
+    await this.run(playback.playNext(trackId));
   }
 
   /** Queues `trackId` behind everything already queued. */
   async addToQueue(trackId: number) {
-    await this.run("add_to_queue", { trackId });
+    await this.run(playback.addToQueue(trackId));
   }
 
   async togglePlayPause() {
-    await this.run("toggle_play_pause");
+    await this.run(playback.togglePlayPause());
   }
 
   async next() {
-    await this.run("next_track");
+    await this.run(playback.nextTrack());
   }
 
   async previous() {
-    await this.run("previous_track");
+    await this.run(playback.previousTrack());
   }
 
   async stop() {
-    await this.run("stop");
+    await this.run(playback.stop());
   }
 
   /**
@@ -286,7 +237,7 @@ class PlayerStore {
    * that costs something".
    */
   async previewVolume(volume: number) {
-    await this.run("set_volume", { volume });
+    await this.run(playback.setVolume(volume));
   }
 
   /**
@@ -296,7 +247,7 @@ class PlayerStore {
    * ear needs the same passage both ways, not a restart.
    */
   async setNormalize(on: boolean) {
-    await this.run("set_normalize", { on });
+    await this.run(playback.setNormalize(on));
   }
 
   /**
@@ -307,7 +258,7 @@ class PlayerStore {
    * running player, which is a gap, to switch off gaps.
    */
   async setGapless(on: boolean) {
-    await this.run("set_gapless", { on });
+    await this.run(playback.setGapless(on));
   }
 
   /**
@@ -317,27 +268,27 @@ class PlayerStore {
    * tick, so switching it on part-way through still catches that track's tail.
    */
   async setTrimSilence(on: boolean) {
-    await this.run("set_trim_silence", { on });
+    await this.run(playback.setTrimSilence(on));
   }
 
   async setVolume(volume: number) {
-    await this.run("set_volume", { volume });
+    await this.run(playback.setVolume(volume));
   }
 
   async toggleMute() {
     const muted = !this.muted;
-    await this.run("set_muted", { muted });
+    await this.run(playback.setMuted(muted));
   }
 
   async cycleRepeat() {
     const next =
       REPEAT_CYCLE[(REPEAT_CYCLE.indexOf(this.repeat) + 1) % REPEAT_CYCLE.length];
-    await this.run("set_repeat", { mode: next });
+    await this.run(playback.setRepeat(next));
   }
 
   async toggleShuffle() {
     const shuffle = !this.shuffle;
-    await this.run("set_shuffle", { shuffle });
+    await this.run(playback.setShuffle(shuffle));
   }
 
   /**
@@ -348,7 +299,7 @@ class PlayerStore {
    * survive a restart that empties the queue would be a setting about nothing.
    */
   async toggleLoopQueue() {
-    await this.run("set_loop_queue", { on: !this.loopQueue });
+    await this.run(playback.setLoopQueue(!this.loopQueue));
   }
 
   /**
@@ -364,11 +315,11 @@ class PlayerStore {
    * hearing nothing until the next track is how a setting gets called broken.
    */
   async setTargetLufs(lufs: number) {
-    await this.run("set_target_lufs", { lufs });
+    await this.run(playback.setTargetLufs(lufs));
   }
 
   async setVolumeCeiling(db: number) {
-    await this.run("set_volume_ceiling", { db });
+    await this.run(playback.setVolumeCeiling(db));
   }
 
   /** Called continuously while dragging — updates the handle, does not seek. */
@@ -391,7 +342,7 @@ class PlayerStore {
     // Show the target straight away, then let ticks resume from the backend.
     this.positionSecs = positionSecs;
     this.scrubbing = false;
-    await this.run("seek", { positionSecs });
+    await this.run(playback.seek(positionSecs));
   }
 }
 

@@ -248,8 +248,21 @@ Decisions:
     notice shown as a toast, toggle via `set_autoplay_radio`);
     `radio-decision.ts` deleted. `bun run check` 0 errors / 4 warnings,
     build, autofixer clean on `+page.svelte` and `radio-settings.svelte`.
-    Manual check pending with the user.
+    Manual check by the user (resume after restart, radio station after a
+    playlist ends): "all good".
 - [ ] 6. Typed API module + typed `listen`; replace scattered `invoke` and duplicated types
+  - 6a: `src/lib/api/ipc.ts` (`call`, and `on` typed by the generated
+    `EventPayloads`) is the only file allowed to import `invoke`/`listen`;
+    `src/lib/api/player.ts` names every player, settings and autoplay
+    command once with generated types. `player.svelte.ts` and
+    `queue.svelte.ts` migrated; their hand-written types are now re-exports
+    of the generated ones (same names, so importers are unchanged).
+    Guard `src-tauri/tests/frontend_boundary.rs`: ratchet allowlist of files
+    still importing `invoke`/`listen` (26 left, shrinks only) and every
+    `call("...")` name in `src/lib/api/` must be in `generate_handler!`.
+    RED: 28 direct files + "found no calls"; GREEN after the first
+    migration. Typo mutation (`set_volumee`) fails the name check.
+    `bun run check` 0 errors / 4 warnings; build ok.
 
 ## Phase 3 — yt-dlp latency
 

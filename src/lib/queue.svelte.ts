@@ -1,37 +1,11 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import * as playback from "$lib/api/player";
+import { on } from "$lib/api/ipc";
+import type { QueueEntry } from "$lib/bindings/QueueEntry";
 import { toast } from "svelte-sonner";
 
-/** One row in the queue panel, hydrated by the backend. */
-export type QueueEntry = {
-  /**
-   * Present only for manual entries.
-   *
-   * The manual queue is addressed by this rather than by list index: the
-   * front pops whenever a track ends, so an index captured when the panel
-   * rendered can point at a different row by the time it is clicked. It is
-   * also what keys the list — the same track may legitimately be queued
-   * twice, so `trackId` is not unique here.
-   */
-  entryId: number | null;
-  trackId: number;
-  title: string;
-  artist: string | null;
-  durationSecs: number | null;
-  state: string;
-  source: string;
-  coverKey: string | null;
-  /** The provider thumbnail, for a row with no stored cover. */
-  remoteThumbnailUrl: string | null;
-};
-
-export type QueueState = {
-  current: QueueEntry | null;
-  manual: QueueEntry[];
-  upNext: QueueEntry[];
-  contextName: string | null;
-  contextRemaining: number;
-};
+// Generated from the core: one row of the queue panel, and the whole panel.
+export type { QueueEntry } from "$lib/bindings/QueueEntry";
+export type { QueueState } from "$lib/bindings/QueueState";
 
 /**
  * Mirrors the backend's two-tier queue.
@@ -52,8 +26,7 @@ class QueueStore {
   open = $state(false);
 
   async listenForQueue() {
-    const unlisten = await listen<QueueState>("player-queue", (e) => {
-      const q = e.payload;
+    const unlisten = await on("player-queue", (q) => {
       this.current = q.current;
       this.manual = q.manual;
       this.upNext = q.upNext;
@@ -68,9 +41,10 @@ class QueueStore {
     return unlisten;
   }
 
-  private async run(command: string, args?: Record<string, unknown>) {
+  /** Sends a command; a refusal is the user's to see, not an exception's. */
+  private async run(command: Promise<void>) {
     try {
-      await invoke(command, args);
+      await command;
     } catch (e) {
       toast.error(String(e));
     }
@@ -78,7 +52,7 @@ class QueueStore {
 
   /** Asks the coordinator to re-emit the current queue. */
   async refresh() {
-    await this.run("request_queue_state");
+    await this.run(playback.requestQueueState());
   }
 
   toggle() {
@@ -92,24 +66,24 @@ class QueueStore {
    * going to play first, and choosing the fourth is choosing not to hear them.
    */
   async playEntry(entryId: number) {
-    await invoke("play_queued_entry", { entryId });
+    await playback.playQueuedEntry(entryId);
   }
 
   /** Plays the nth row of "up next", counting from zero. */
   async playUpcoming(offset: number) {
-    await invoke("play_upcoming", { offset });
+    await playback.playUpcoming(offset);
   }
 
   async remove(entryId: number) {
-    await this.run("remove_from_queue", { entryId });
+    await this.run(playback.removeFromQueue(entryId));
   }
 
   async reorder(entryId: number, toIndex: number) {
-    await this.run("reorder_queue", { entryId, toIndex });
+    await this.run(playback.reorderQueue(entryId, toIndex));
   }
 
   async clear() {
-    await this.run("clear_queue");
+    await this.run(playback.clearQueue());
   }
 }
 
