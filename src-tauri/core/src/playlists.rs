@@ -4,7 +4,7 @@ use sqlx::{FromRow, QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 use crate::search::{to_fts_expression, Direction, Sort, TagMode};
 use crate::tracks::Track;
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize, FromRow, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Playlist {
     pub id: i64,
@@ -32,7 +32,7 @@ pub struct Playlist {
 }
 
 /// One name that counts as a playlist's artist.
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize, FromRow, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtistRule {
     /// Matched against. Trimmed and lowercased.
@@ -47,7 +47,7 @@ pub struct ArtistRule {
 }
 
 /// An artist present in the library, for the picker and the browse list.
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize, FromRow, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryArtist {
     pub artist_key: String,
@@ -59,7 +59,7 @@ pub struct LibraryArtist {
 }
 
 /// A playlist together with its tracks, in order.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaylistDetail {
     pub playlist: Playlist,
@@ -70,7 +70,7 @@ pub struct PlaylistDetail {
 ///
 /// Adding is idempotent, so "nothing happened" is a normal outcome and the UI
 /// needs to be able to say so rather than implying a failure.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct AddOutcome {
     pub added: usize,
@@ -84,7 +84,7 @@ pub struct AddOutcome {
 /// the same: a playlist has no artist, no duration and no upload date, and
 /// reusing an enum whose options mostly do not apply would put five dead
 /// entries in the menu to save one type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum PlaylistSort {
     /// Which list you put on last. The default, because with seventy of them

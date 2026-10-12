@@ -148,7 +148,7 @@ fn describe(device: &rodio::cpal::Device) -> String {
 /// that forgets itself on the next launch is worse than one that was never
 /// offered; a device that will not report a config is one [`identify`] has
 /// already judged unusable.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OutputDevice {
     pub id: String,

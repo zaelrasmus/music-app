@@ -7,7 +7,7 @@ use crate::download_dir::DownloadDir;
 use crate::paths::AppPaths;
 
 /// A root folder the user added to their library.
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize, FromRow, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryFolder {
     pub id: i64,

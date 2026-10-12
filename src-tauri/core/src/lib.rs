@@ -8,6 +8,7 @@
 
 pub mod audio_cache;
 pub mod collections;
+pub mod contract;
 pub mod covers;
 pub mod db;
 pub mod device_watch;

@@ -181,7 +181,7 @@ fn slider_to_linear(slider: f32, muted: bool, ceiling_db: f32) -> f32 {
     rodio::math::db_to_linear(ceiling - (ceiling - MIN_DB) * (1.0 - slider))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum PlaybackState {
     /// Resolving a source. Only YouTube streams stay here long enough to see.
@@ -193,7 +193,7 @@ pub enum PlaybackState {
 
 /// One consolidated snapshot. A single event keeps the frontend from having to
 /// stitch several partial updates into a consistent view.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerStatus {
     pub state: PlaybackState,
@@ -248,7 +248,7 @@ pub struct PlayerStatus {
 /// Sent frequently while playing, so it is deliberately small and separate
 /// from `PlayerStatus` — the UI should not re-render everything five times a
 /// second just to move a progress bar.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerProgress {
     /// Which track the position belongs to, so a tick that arrives just after
@@ -261,7 +261,7 @@ pub struct PlayerProgress {
 ///
 /// The panel cannot look these up itself: a queued YouTube result may have
 /// been saved seconds ago and is not in whatever list the frontend has loaded.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueEntry {
     /// Present only for manual entries -- they are the only removable,
@@ -281,7 +281,7 @@ pub struct QueueEntry {
 }
 
 /// The whole "Up Next" panel in one payload.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueState {
     pub current: Option<QueueEntry>,
@@ -295,7 +295,7 @@ pub struct QueueState {
 }
 
 /// When the sleep timer should act.
-#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase", tag = "kind", content = "secs")]
 pub enum Sleep {
     /// After this many seconds from now.
@@ -2991,7 +2991,7 @@ pub async fn set_normalize(player: &PlayerHandle, on: bool) -> Result<(), String
 /// device that is not plugged in is absent from `devices` while `active` names
 /// whatever the engine fell back to. Two commands would let the picker render
 /// one half of a moment and the other half of the next.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OutputStatus {
     pub devices: Vec<crate::device_watch::OutputDevice>,

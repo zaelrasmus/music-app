@@ -85,6 +85,11 @@ reqwest = { version = "0.13", default-features = false, features = [
     "native-tls",
 ] }
 url = "2.5.8"
+# TypeScript types for everything that crosses the UI boundary, generated from
+# the Rust definitions (`contract.rs`). It lives in the core rather than the
+# app so every shell reads one source of truth. The default `serde-compat`
+# feature is what makes `rename_all` and `default` show up in the output.
+ts-rs = "12.0.1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

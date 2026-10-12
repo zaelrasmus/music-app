@@ -337,7 +337,7 @@ fn find_on_path(file_name: &str) -> Option<PathBuf> {
 /// pressing play: the library lists, the playlists open, the settings work,
 /// and then every track fails. Asking once at launch lets the app say what is
 /// wrong while the listener is still looking at a screen that seems fine.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct DecoderStatus {
     /// False means nothing will play, whatever is clicked.

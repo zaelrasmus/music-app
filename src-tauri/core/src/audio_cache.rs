@@ -43,7 +43,7 @@ static NEXT_WRITE: AtomicU64 = AtomicU64::new(0);
 const MIN_MAX_BYTES: u64 = 64 * 1024 * 1024;
 
 /// What the settings UI shows.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CacheStats {
     pub used_bytes: u64,

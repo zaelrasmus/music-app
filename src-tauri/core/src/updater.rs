@@ -93,7 +93,7 @@ impl Trigger {
 }
 
 /// What the frontend shows.
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     /// yt-dlp's own version string, or `None` before it has been asked.

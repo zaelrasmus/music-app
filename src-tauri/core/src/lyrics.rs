@@ -61,7 +61,7 @@ const MAX_OFFSET_MS: i64 = 30_000;
 const MIN_SYNCED_LINES: usize = 2;
 
 /// One line, with a time if it has one.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LyricLine {
     /// Milliseconds from the start of the recording. `None` on unsynced
@@ -72,7 +72,7 @@ pub struct LyricLine {
     pub text: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     Synced,
@@ -81,7 +81,7 @@ pub enum Kind {
 }
 
 /// What to show for one track.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackLyrics {
     pub kind: Kind,
@@ -1300,7 +1300,7 @@ async fn store(pool: &SqlitePool, key: &str, chosen: Option<&Match>) -> Result<(
 /// is rendered, the user clicks, and [`pick`] fetches that exact row. It also
 /// carries the two facts that make one row obviously better than another —
 /// how far its length is from ours, and whether it is actually timed.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
     pub id: i64,
@@ -1335,7 +1335,7 @@ impl Candidate {
 }
 
 /// What a lookup produced: lyrics, or a question.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Lookup {
     pub lyrics: Option<TrackLyrics>,

@@ -79,7 +79,7 @@ impl Drop for ScanGuard<'_> {
     }
 }
 
-#[derive(Debug, Default, Clone, Serialize)]
+#[derive(Debug, Default, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanSummary {
     /// Audio files found on disk across all scanned folders.
@@ -141,7 +141,7 @@ struct Metadata {
 /// A thousand files takes long enough that a spinner alone is indistinguishable
 /// from a hang -- the honest complaint was "it is eternally loading". This is
 /// what turns that into a number that moves.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanProgress {
     /// The folder being walked, for when several are registered.

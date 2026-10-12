@@ -95,7 +95,7 @@ pub(crate) fn explain(stderr: &str) -> String {
 const MAX_RESULTS: u32 = 25;
 
 /// One of the people a track is credited to, and the way to their page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Artist {
     pub name: String,
@@ -109,7 +109,7 @@ pub struct Artist {
 }
 
 /// One row in the results list.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchResult {
     /// Which service this came from. Carried through to `tracks.source`.

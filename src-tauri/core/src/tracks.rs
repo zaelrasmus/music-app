@@ -6,7 +6,7 @@ use crate::paths::AppPaths;
 use crate::scanner::{self, ScanLock, ScanSummary};
 
 /// Deliberately minimal -- the real track view is the next task.
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize, FromRow, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Track {
     pub id: i64,
@@ -95,7 +95,7 @@ pub(crate) async fn name_remote_track(
 /// Sent on demand rather than on every row of `list_tracks`: a library of a
 /// thousand tracks would carry three more columns for a click almost none of
 /// them get, and this is one indexed read at the moment somebody asks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtistLink {
     /// Which service, or `None` for a local file -- which has no artist page
@@ -331,7 +331,7 @@ pub async fn rescan_library(
 /// is gone, or the file has not been read since `0024` added these columns.
 /// All three mean the same thing to the UI -- there is nothing to compare
 /// against and nothing to revert to.
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize, FromRow, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FileTags {
     pub title: String,

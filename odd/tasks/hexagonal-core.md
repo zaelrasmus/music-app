@@ -59,7 +59,13 @@ Branch: `refactor/hexagonal-core`
     `TAURI_ENV_TARGET_TRIPLE` is a CLI-set env var, so it still reaches core.
   - Guard: the compiler now enforces the boundary; `architecture.rs` checks
     the core manifest has no `tauri*` dependency and the shell holds no SQL.
-- [ ] 7. Typed command/event contract with generated TS types
+- [x] 7. Typed command/event contract with generated TS types
+  - ts-rs derives on core boundary types (contract lives in the Tauri-free
+    core; tauri-specta rejected: it would anchor the contract in the shell).
+  - Generated into `src/lib/bindings/`; a freshness test exports to a temp
+    dir and compares (tests never write into the repo unless
+    `UPDATE_BINDINGS=1`). Event names + payload map generated from the
+    shell's wire constants. Typed `invoke` signatures are Phase 2.
 
 ## Phase 2 — Dumb Svelte adapter
 
@@ -216,7 +222,37 @@ Branch: `refactor/hexagonal-core`
   player_progress 44/2, architecture 4. Clippy 0 errors; build links;
   handler idents identical (113).
 
+- Commit `410506d`.
+
+### Task 7 — TypeScript contract
+
+- ts-rs 12.0.1 (core only, default `serde-compat`). 56 boundary types
+  derived; provider-JSON parsing types excluded (never reach the UI).
+  `core/src/contract.rs::export_bindings` exports 45 roots with deps; 64-bit
+  ints map to `number` (serde_json sends plain numbers).
+- 57 files in `src/lib/bindings/` (56 types + `events.ts` with all 10 event
+  names and their payload types, rendered from the shell wire constants).
+- RED: missing `contract` module (E0433), then missing bindings dir, then
+  missing `events.ts`; GREEN after `UPDATE_BINDINGS=1`, fresh without it.
+- Checks: baseline warnings only; core lib 601/66; app lib 3; architecture
+  4; bindings 1. `tsc --ignoreConfig --noEmit --strict ... src/lib/bindings/*.ts`
+  -> 0 errors (TS 7 needs `--ignoreConfig` with explicit files).
+- Drift check vs hand-written frontend types (PlayerStatus, PlayerProgress,
+  Activity/Job/Group/Caching/JobState, QueueState/QueueEntry): none.
+- Not rerun after this task: player_progress (change is derive-only).
+
+## Phase 1 closed
+
+Domain is a Tauri-free crate (`music-core`); Tauri is one adapter
+(`music-app`: composition root + `shell/`). Next: Phase 2 (dumb Svelte
+adapter: settings/radio/resume into core, typed API module over the
+generated bindings).
+
 ### Follow-ups (outside this feature)
+
+- Two Rust doc comments read oddly in generated TS: `lyrics::Candidate`
+  (opens with a paragraph about a function), `PlayerStatus.track_gain_db`
+  (leftover sentence).
 
 - Pre-existing broken rustdoc links: `download.rs` -> `download_track`
   (lives in `downloads`), `download_dir.rs` -> `check_choice` (no such fn);

@@ -314,7 +314,7 @@ pub async fn fetch_remote_cover(
 /// Lives here rather than with the provider search that used to own it: the
 /// fetch is no longer part of finding a track, it is part of keeping one, and
 /// keeping happens in places that know nothing about searching.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CoverReady {
     pub track_id: i64,

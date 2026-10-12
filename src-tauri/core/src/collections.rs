@@ -22,7 +22,7 @@ use crate::providers::{Provider, SearchKind};
 use crate::youtube::{self, SearchResult};
 
 /// A playlist or an artist, as a row in a result list.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Collection {
     pub provider: Provider,
@@ -287,7 +287,7 @@ const EMPTY: &str = "There is nothing playable in there.";
 /// clicked: that row is whatever the search happened to say, and for an artist
 /// reached from a track it is a bare name and a URL. The page itself knows its
 /// real name, its picture and how much it holds.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Expansion {
     pub collection: Collection,

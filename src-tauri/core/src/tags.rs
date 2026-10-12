@@ -11,7 +11,7 @@ pub const TAG_COLORS: [&str; 10] = [
     "rose", "orange", "amber", "lime", "emerald", "teal", "sky", "indigo", "violet", "fuchsia",
 ];
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize, FromRow, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Tag {
     pub id: i64,
@@ -24,7 +24,7 @@ pub struct Tag {
 
 /// One tag on one track. Returned flat for the whole library in a single query
 /// -- the alternative is one request per row to render chips.
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize, FromRow, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackTag {
     pub track_id: i64,

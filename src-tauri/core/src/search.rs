@@ -4,7 +4,7 @@ use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 use crate::tracks::Track;
 
 /// How multiple selected tags combine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum TagMode {
     /// Tracks carrying every selected tag.
@@ -15,7 +15,7 @@ pub enum TagMode {
 }
 
 /// What the library list is ordered by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub enum Sort {
     /// Best match while searching, artist/album/title otherwise.
@@ -45,7 +45,7 @@ pub enum Sort {
     Custom,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum Direction {
     #[default]
@@ -104,7 +104,7 @@ impl Sort {
 }
 
 /// Tracks grouped under one artist heading.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ArtistGroup {
     pub artist: String,

@@ -50,7 +50,7 @@ const MIN_SIDE: usize = 2;
 const MAX_ARTIST: usize = 60;
 
 /// One suggestion for one track.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Proposal {
     pub artist: String,
@@ -59,7 +59,7 @@ pub struct Proposal {
 }
 
 /// A track that has no artist, and what could be done about it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackProposal {
     pub track_id: i64,
@@ -78,7 +78,7 @@ pub struct TrackProposal {
 }
 
 /// A folder holding tracks with no artist.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderGroup {
     /// Full path, which is what identifies it.
@@ -95,7 +95,7 @@ pub struct FolderGroup {
 }
 
 /// One row's worth of "yes, write this".
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackEdit {
     pub track_id: i64,

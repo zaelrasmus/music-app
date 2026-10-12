@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// Bounded because a long listening session would otherwise grow this forever.
 const MAX_HISTORY: usize = 200;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum RepeatMode {
     #[default]

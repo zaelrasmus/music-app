@@ -164,7 +164,7 @@ pub fn check_library_overlap(candidate: &str, library: &[String]) -> Result<Path
 }
 
 /// What the settings panel shows about a folder.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderReport {
     /// The folder in use right now, chosen or not.
@@ -321,7 +321,7 @@ pub async fn set_download_folder(
 /// Counts rather than a bare success, because a partial move is the expected
 /// outcome, not an edge case: one file locked by another program does not make
 /// the other four hundred a failure.
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MoveReport {
     pub moved: u64,
@@ -733,7 +733,7 @@ pub fn default_cache_dir(paths: &AppPaths) -> PathBuf {
 }
 
 /// What a cache move did.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct CacheMove {
     pub folder: FolderReport,

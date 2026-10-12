@@ -119,7 +119,7 @@ fn without_seed(found: Vec<SearchResult>, seed: &Seed) -> Vec<SearchResult> {
 }
 
 /// A batch of recommendations, ready to queue.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct Station {
     /// Rows in the database, in the order to play them.
