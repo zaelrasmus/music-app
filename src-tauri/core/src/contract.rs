@@ -30,6 +30,7 @@ use crate::providers::{Provider, ProviderInfo, SearchKind};
 use crate::radio::Station;
 use crate::scanner::{ScanProgress, ScanSummary};
 use crate::search::{ArtistGroup, Direction, Sort, TagMode};
+use crate::settings::{Resume, Settings};
 use crate::sidecar::DecoderStatus;
 use crate::tags::{Tag, TrackTag};
 use crate::tracks::{ArtistLink, FileTags, Track};
@@ -56,7 +57,7 @@ pub fn export_bindings(dir: &Path) -> io::Result<()> {
         FolderGroup, TrackProposal, LibraryFolder, Candidate, Lookup, TrackLyrics, OutputStatus,
         Playlist, PlaylistDetail, AddOutcome, LibraryArtist, ProviderInfo, Station, ArtistGroup,
         Track, DecoderStatus, Tag, TrackTag, ArtistLink, FileTags, ScanSummary, Status, Artist,
-        SearchResult,
+        SearchResult, Settings, Resume,
         // Command arguments.
         Provider, SearchKind, TrackEdit, RepeatMode, Sleep, PlaylistSort, TagMode, Sort,
         Direction,

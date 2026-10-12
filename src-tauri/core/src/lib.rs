@@ -45,6 +45,7 @@ mod queue;
 pub mod runtime;
 pub mod scanner;
 pub mod search;
+pub mod settings;
 pub mod sidecar;
 mod soundcloud;
 mod stream_urls;

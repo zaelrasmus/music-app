@@ -95,7 +95,27 @@ Decisions:
     and 4 warnings. Declaration moved above its first use.
   - Baseline now: `bun run check` 0 errors / 4 warnings (pre-existing
     `state_referenced_locally` etc.); `bun run build` succeeds.
-- [ ] 2. Core settings store (migration + typed `Settings`) and one-time legacy import in the shell
+- [x] 2. Core settings store (migration + typed `Settings`) and one-time legacy import in the shell
+  - `core/migrations/0027_settings.sql` (key/JSON rows); `core/src/settings.rs`:
+    one `settings!` table declares each field once -> `Settings` field,
+    default, key, and a typed `Setting` variant, so `save` cannot write a
+    wrong-typed value. `load` never fails; a corrupt row costs one field.
+    `import_legacy` is once-ever (marker row, same transaction), never
+    overwrites, ignores presentation/unknown keys.
+  - Defaults verified against every frontend `readSetting` fallback: all 18
+    match. `Settings`/`Resume` exported to bindings.
+  - `shell/legacy_settings.rs` reads plugin-store `settings.json` via
+    `resolve_store_path` (same AppData path as the JS `LazyStore`) and imports
+    in setup right after DB init. Missing/empty file: skipped without the
+    marker, so a later launch can still import. Never writes the file;
+    failures are logged, never block startup.
+  - Interrupted once (terminal closed mid-worker); partial core work was
+    reviewed and kept, the rest finished by a second worker.
+  - Checks: core settings 8 tests (10 matching filter), bindings 1,
+    library_query 10 (migration applies), app lib 3, architecture 4;
+    `bun run check` 0 errors / 4 warnings; build links; baseline warnings
+    only. Not exercised end-to-end against a real `settings.json` yet.
+  - Paused here at the user's request.
 - [ ] 3. Core applies and persists domain settings; remove JS restore/push code for them
 - [ ] 4. Resume position owned by the core
 - [ ] 5. Radio autoplay in the core

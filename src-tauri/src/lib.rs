@@ -48,6 +48,9 @@ pub fn run() {
             // window can load and call a command before the pool is managed.
             let db = tauri::async_runtime::block_on(music_core::db::init(&data_dir))?;
             let pool = db.pool.clone();
+            // Before anything reads a setting, so the first read already sees
+            // what the old store held. Never stops startup.
+            shell::legacy_settings::import(app.handle(), &db);
             app.manage(db);
             app.manage(music_core::scanner::ScanLock::new());
             // Empty until the frontend restores the setting and tells us. Until
