@@ -1,8 +1,6 @@
 use serde::Serialize;
-use sqlx::{FromRow, Row};
-use tauri::State;
+use sqlx::{FromRow, Row, SqlitePool};
 
-use crate::db::Db;
 use crate::events::{AppEvent, Events};
 use crate::paths::AppPaths;
 use crate::scanner::{self, ScanLock, ScanSummary};
@@ -122,12 +120,6 @@ pub struct ArtistLink {
 }
 
 /// What clicking a track's artist should open.
-#[tauri::command]
-pub async fn artist_link(db: State<'_, Db>, track_id: i64) -> Result<ArtistLink, String> {
-    artist_link_for(&db.pool, track_id).await
-}
-
-/// Same, against a pool rather than the managed state, so it can be tested.
 pub(crate) async fn artist_link_for(
     pool: &sqlx::SqlitePool,
     track_id: i64,
@@ -166,14 +158,13 @@ pub(crate) async fn artist_link_for(
     })
 }
 
-#[tauri::command]
-pub async fn list_tracks(db: State<'_, Db>) -> Result<Vec<Track>, String> {
+pub async fn list_tracks(pool: &SqlitePool) -> Result<Vec<Track>, String> {
     sqlx::query_as(
         "SELECT id, source, title, artist, album, duration_secs, state, cover_key, in_library, \
          remote_thumbnail_url \
          FROM tracks WHERE in_library = 1 ORDER BY artist, album, title",
     )
-    .fetch_all(&db.pool)
+    .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())
 }
@@ -203,11 +194,10 @@ pub(crate) const TRACK_BY_ID: &str =
 /// reach are exactly the ones every other list leaves out. That makes the bar
 /// able to *ask* rather than only be told, so naming what is playing no longer
 /// depends on an event arriving.
-#[tauri::command]
-pub async fn track_details(db: State<'_, Db>, track_id: i64) -> Result<Option<Track>, String> {
+pub async fn track_details(pool: &SqlitePool, track_id: i64) -> Result<Option<Track>, String> {
     sqlx::query_as(TRACK_BY_ID)
         .bind(track_id)
-        .fetch_optional(&db.pool)
+        .fetch_optional(pool)
         .await
         .map_err(|e| e.to_string())
 }
@@ -224,8 +214,7 @@ pub async fn track_details(db: State<'_, Db>, track_id: i64) -> Result<Option<Tr
 ///
 /// The limit is a display choice, not a storage one -- nothing is discarded by
 /// asking for fewer.
-#[tauri::command]
-pub async fn recently_played(db: State<'_, Db>, limit: Option<u32>) -> Result<Vec<Track>, String> {
+pub async fn recently_played(pool: &SqlitePool, limit: Option<u32>) -> Result<Vec<Track>, String> {
     let limit = limit.unwrap_or(50).clamp(1, 500);
 
     sqlx::query_as(
@@ -235,7 +224,7 @@ pub async fn recently_played(db: State<'_, Db>, limit: Option<u32>) -> Result<Ve
          ORDER BY last_played DESC LIMIT ?",
     )
     .bind(limit)
-    .fetch_all(&db.pool)
+    .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())
 }
@@ -276,12 +265,11 @@ pub(crate) const SET_IN_LIBRARY: &str = "UPDATE tracks
 /// This is also where a streamed track earns its stored artwork. Filing one is
 /// the gesture that says it should still be there with the network off, and
 /// until then the provider's thumbnail URL is doing the job for free.
-#[tauri::command]
 pub async fn set_in_library(
-    paths: State<'_, AppPaths>,
-    events: State<'_, Events>,
-    db: State<'_, Db>,
-    covers: State<'_, crate::covers::CoverStore>,
+    paths: &AppPaths,
+    events: &Events,
+    pool: &SqlitePool,
+    covers: &crate::covers::CoverStore,
     track_id: i64,
     in_library: bool,
 ) -> Result<(), String> {
@@ -289,7 +277,7 @@ pub async fn set_in_library(
         .bind(i64::from(in_library))
         .bind(i64::from(in_library))
         .bind(track_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -301,7 +289,7 @@ pub async fn set_in_library(
     // not throw its cover away: the row survives, history still shows it, and
     // re-filing it would only have to fetch the same bytes again.
     if in_library {
-        crate::covers::ensure_for_track_detached(&paths, &events, &db.pool, &covers, track_id);
+        crate::covers::ensure_for_track_detached(paths, events, pool, covers, track_id);
     }
 
     Ok(())
@@ -311,24 +299,23 @@ pub async fn set_in_library(
 ///
 /// Returns `None` if a scan is already running, so the caller can say so
 /// rather than silently queueing a second pass.
-#[tauri::command]
 pub async fn rescan_library(
-    events: State<'_, Events>,
-    db: State<'_, Db>,
-    lock: State<'_, ScanLock>,
-    covers: State<'_, crate::covers::CoverStore>,
+    events: &Events,
+    pool: &SqlitePool,
+    lock: &ScanLock,
+    covers: &crate::covers::CoverStore,
 ) -> Result<Option<ScanSummary>, String> {
     // The scan reports through this, so a thousand files stop looking like a
     // hang. A closure rather than handing the scanner the event sink: it stays
     // testable without one, which is the same trade the player makes.
-    let reporter = events.inner().clone();
+    let reporter = events.clone();
     let report: scanner::ProgressSink = Some(std::sync::Arc::new(
         move |progress: scanner::ScanProgress| {
             reporter.emit(AppEvent::ScanProgress(progress));
         },
     ));
 
-    let summary = scanner::scan_all(&db.pool, &lock, Some(&covers), &report).await?;
+    let summary = scanner::scan_all(pool, lock, Some(covers), &report).await?;
 
     if summary.is_some() {
         events.emit(AppEvent::ScanFinished);
@@ -360,14 +347,13 @@ pub struct FileTags {
 /// could have typed by hand. It also lands the row back in the state the
 /// scanner reads as "not diverged" -- see the CASE arms in `scanner.rs` -- so
 /// the track resumes following its file with nothing to reset.
-#[tauri::command]
-pub async fn track_file_tags(db: State<'_, Db>, track_id: i64) -> Result<Option<FileTags>, String> {
+pub async fn track_file_tags(pool: &SqlitePool, track_id: i64) -> Result<Option<FileTags>, String> {
     sqlx::query_as(
         "SELECT file_title AS title, file_artist AS artist, file_album AS album \
          FROM tracks WHERE id = ? AND file_title IS NOT NULL",
     )
     .bind(track_id)
-    .fetch_optional(&db.pool)
+    .fetch_optional(pool)
     .await
     .map_err(|e| e.to_string())
 }
@@ -382,9 +368,8 @@ pub async fn track_file_tags(db: State<'_, Db>, track_id: i64) -> Result<Option<
 /// Since `0024` the same split exists for local rows: `file_title` and friends
 /// hold what the file's tags say, and writing here is exactly what makes a row
 /// diverge from its file so a rescan stops overwriting it.
-#[tauri::command]
 pub async fn update_track_metadata(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     track_id: i64,
     title: String,
     artist: Option<String>,
@@ -407,7 +392,7 @@ pub async fn update_track_metadata(
         .bind(&artist)
         .bind(&album)
         .bind(track_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?
         .rows_affected();
@@ -458,12 +443,11 @@ fn set_many_statement(
 /// One statement rather than the single-track command in a loop: three hundred
 /// round trips to answer one gesture is a frozen window, and it was the shape
 /// of the problem the scan already had.
-#[tauri::command]
 pub async fn set_many_in_library(
-    paths: State<'_, AppPaths>,
-    events: State<'_, Events>,
-    db: State<'_, Db>,
-    covers: State<'_, crate::covers::CoverStore>,
+    paths: &AppPaths,
+    events: &Events,
+    pool: &SqlitePool,
+    covers: &crate::covers::CoverStore,
     track_ids: Vec<i64>,
     in_library: bool,
 ) -> Result<usize, String> {
@@ -473,7 +457,7 @@ pub async fn set_many_in_library(
 
     let changed: Vec<i64> = set_many_statement(in_library, &track_ids)
         .build_query_scalar()
-        .fetch_all(&db.pool)
+        .fetch_all(pool)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -483,10 +467,10 @@ pub async fn set_many_in_library(
     // fetch is an ffmpeg process, and three hundred starting at once would
     // stall the machine to decorate rows nobody is looking at yet.
     if in_library && !changed.is_empty() {
-        let pool = db.pool.clone();
-        let covers = covers.inner().clone();
-        let events = events.inner().clone();
-        let paths = paths.inner().clone();
+        let pool = pool.clone();
+        let covers = covers.clone();
+        let events = events.clone();
+        let paths = paths.clone();
         crate::runtime::spawn(async move {
             for track_id in changed {
                 crate::covers::ensure_for_track(
@@ -527,9 +511,8 @@ const FILED_CHUNK: usize = 400;
 ///
 /// Returns the subset that is filed, so the caller can mark rows without
 /// holding a second list of everything it asked about.
-#[tauri::command]
 pub async fn filed_remote_ids(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     provider: crate::providers::Provider,
     remote_ids: Vec<String>,
 ) -> Result<Vec<String>, String> {
@@ -550,7 +533,7 @@ pub async fn filed_remote_ids(
 
         let found: Vec<String> = query
             .build_query_scalar()
-            .fetch_all(&db.pool)
+            .fetch_all(pool)
             .await
             .map_err(|e| e.to_string())?;
 
@@ -571,9 +554,8 @@ pub async fn filed_remote_ids(
 /// `title` is deliberately untouched -- that is per-track by nature -- and so
 /// are `remote_uploader` and `remote_title`, which record what a provider said
 /// rather than what the user prefers.
-#[tauri::command]
 pub async fn set_many_artists(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     track_ids: Vec<i64>,
     artist: Option<String>,
 ) -> Result<usize, String> {
@@ -597,7 +579,7 @@ pub async fn set_many_artists(
 
     let affected = query
         .build()
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?
         .rows_affected();

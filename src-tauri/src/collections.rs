@@ -16,7 +16,6 @@
 //! reached by a link therefore works even where searching does not.
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
 
 use crate::paths::AppPaths;
 use crate::providers::{Provider, SearchKind};
@@ -64,18 +63,6 @@ const MAX_EXPANDED: u32 = 200;
 /// Returns `Ok(vec![])` rather than an error when the provider cannot be
 /// searched this way, because the UI does not offer the tab in the first place
 /// -- reaching here at all would be a bug, not something to explain to a user.
-#[tauri::command]
-pub async fn search_collections(
-    paths: State<'_, AppPaths>,
-    provider: Provider,
-    kind: SearchKind,
-    query: String,
-) -> Result<Vec<Collection>, String> {
-    search(&paths, provider, kind, query).await
-}
-
-/// [`search_collections`], for callers that are not the webview -- a
-/// background task holds no managed state to hand the command.
 pub(crate) async fn search(
     paths: &AppPaths,
     provider: Provider,
@@ -130,9 +117,8 @@ pub(crate) async fn search(
 /// already has -- a search result, a track's uploader, or something the user
 /// pasted -- and because only the URL survives the differences between
 /// providers.
-#[tauri::command]
 pub async fn expand_collection(
-    paths: State<'_, AppPaths>,
+    paths: &AppPaths,
     provider: Provider,
     kind: SearchKind,
     url: String,
@@ -146,10 +132,10 @@ pub async fn expand_collection(
     }
 
     if provider == Provider::SoundCloud {
-        return expand_soundcloud(&paths, kind, url).await;
+        return expand_soundcloud(paths, kind, url).await;
     }
 
-    let (collection, tracks) = expand_youtube(&paths, kind, &url).await?;
+    let (collection, tracks) = expand_youtube(paths, kind, &url).await?;
     Ok(Expansion { collection, tracks })
 }
 
@@ -309,7 +295,6 @@ pub struct Expansion {
 }
 
 /// The cap, so the UI can say "the first 200" without hardcoding it twice.
-#[tauri::command]
 pub fn max_expanded_tracks() -> u32 {
     MAX_EXPANDED
 }

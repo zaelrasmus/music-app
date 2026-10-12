@@ -1,8 +1,6 @@
 use serde::Serialize;
-use sqlx::{FromRow, QueryBuilder, Sqlite, SqliteConnection};
-use tauri::State;
+use sqlx::{FromRow, QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
-use crate::db::Db;
 use crate::search::{to_fts_expression, Direction, Sort, TagMode};
 use crate::tracks::Track;
 
@@ -176,19 +174,18 @@ fn clean_name(name: &str) -> Result<String, String> {
     Ok(name.to_string())
 }
 
-#[tauri::command]
-pub async fn create_playlist(db: State<'_, Db>, name: String) -> Result<Playlist, String> {
+pub async fn create_playlist(pool: &SqlitePool, name: String) -> Result<Playlist, String> {
     let name = clean_name(&name)?;
 
     // Names are deliberately not unique: two playlists called "Chill" is the
     // user's business.
     let id: i64 = sqlx::query_scalar("INSERT INTO playlists (name) VALUES (?) RETURNING id")
         .bind(&name)
-        .fetch_one(&db.pool)
+        .fetch_one(pool)
         .await
         .map_err(|e| e.to_string())?;
 
-    load_playlist(&db.pool, id).await
+    load_playlist(pool, id).await
 }
 
 /// Creates a playlist from a provider's, remembering where it came from.
@@ -205,9 +202,8 @@ pub async fn create_playlist(db: State<'_, Db>, name: String) -> Result<Playlist
 ///
 /// A name is taken rather than derived, so the provider's own title can be
 /// edited before it lands.
-#[tauri::command]
 pub async fn import_playlist(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     name: String,
     source: crate::providers::Provider,
     source_url: String,
@@ -222,7 +218,7 @@ pub async fn import_playlist(
         ));
     }
 
-    let mut tx = db.pool.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
     let playlist_id: i64 = sqlx::query_scalar(
         "INSERT INTO playlists (name, source, source_url) VALUES (?, ?, ?) RETURNING id",
@@ -253,12 +249,11 @@ pub async fn import_playlist(
 
     tx.commit().await.map_err(|e| e.to_string())?;
 
-    load_playlist(&db.pool, playlist_id).await
+    load_playlist(pool, playlist_id).await
 }
 
-#[tauri::command]
 pub async fn rename_playlist(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     playlist_id: i64,
     name: String,
 ) -> Result<(), String> {
@@ -267,7 +262,7 @@ pub async fn rename_playlist(
     let affected = sqlx::query("UPDATE playlists SET name = ? WHERE id = ?")
         .bind(&name)
         .bind(playlist_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?
         .rows_affected();
@@ -279,22 +274,20 @@ pub async fn rename_playlist(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn delete_playlist(db: State<'_, Db>, playlist_id: i64) -> Result<(), String> {
+pub async fn delete_playlist(pool: &SqlitePool, playlist_id: i64) -> Result<(), String> {
     // playlist_tracks rows go with it via ON DELETE CASCADE; the tracks
     // themselves are untouched.
     sqlx::query("DELETE FROM playlists WHERE id = ?")
         .bind(playlist_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 
     Ok(())
 }
 
-#[tauri::command]
 pub async fn list_playlists(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     sort: Option<PlaylistSort>,
     direction: Option<crate::search::Direction>,
 ) -> Result<Vec<Playlist>, String> {
@@ -312,11 +305,11 @@ pub async fn list_playlists(
 
     let mut playlists: Vec<Playlist> = query
         .build_query_as()
-        .fetch_all(&db.pool)
+        .fetch_all(pool)
         .await
         .map_err(|e| e.to_string())?;
 
-    attach_rules(&db.pool, &mut playlists).await?;
+    attach_rules(pool, &mut playlists).await?;
     Ok(playlists)
 }
 
@@ -326,9 +319,8 @@ pub async fn list_playlists(
 /// user, so ranking its contents by search relevance -- which is right for the
 /// library -- would be wrong here: `playlist.trackCount` stays the real size
 /// while the returned list is what survived the filter.
-#[tauri::command]
 pub async fn get_playlist(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     playlist_id: i64,
     search: Option<String>,
     tag_ids: Option<Vec<i64>>,
@@ -336,9 +328,9 @@ pub async fn get_playlist(
     sort: Option<Sort>,
     direction: Option<Direction>,
 ) -> Result<PlaylistDetail, String> {
-    let playlist = load_playlist(&db.pool, playlist_id).await?;
+    let playlist = load_playlist(pool, playlist_id).await?;
     let tracks =
-        playlist_tracks(&db.pool, playlist_id, search, tag_ids, mode, sort, direction).await?;
+        playlist_tracks(pool, playlist_id, search, tag_ids, mode, sort, direction).await?;
     Ok(PlaylistDetail { playlist, tracks })
 }
 
@@ -468,16 +460,6 @@ pub async fn playlist_tracks(
 }
 
 /// Appends tracks, ignoring any already present.
-#[tauri::command]
-pub async fn add_tracks_to_playlist(
-    db: State<'_, Db>,
-    playlist_id: i64,
-    track_ids: Vec<i64>,
-) -> Result<AddOutcome, String> {
-    add_tracks(&db.pool, playlist_id, track_ids).await
-}
-
-/// Appends tracks, ignoring any already present.
 ///
 /// A free function taking a pool, for the same reason `playlist_tracks` is one:
 /// this is where "added by hand" is distinguished from "the rule put it there",
@@ -549,13 +531,12 @@ pub async fn add_tracks(
     Ok(outcome)
 }
 
-#[tauri::command]
 pub async fn remove_track_from_playlist(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     playlist_id: i64,
     track_id: i64,
 ) -> Result<(), String> {
-    let mut tx = db.pool.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
     // Recorded whatever happens below. On a list nobody enumerated, deleting
     // the row is not enough -- a rule would put the track straight back and
@@ -604,9 +585,8 @@ pub async fn remove_track_from_playlist(
 }
 
 /// Moves a track to `new_position`, shifting everything between.
-#[tauri::command]
 pub async fn reorder_playlist_track(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     playlist_id: i64,
     track_id: i64,
     new_position: i64,
@@ -623,9 +603,9 @@ pub async fn reorder_playlist_track(
     // neighbours without one, which sorts hand-placed tracks above rule matches
     // -- so dragging a row *downwards* would fling it to the top. Freezing the
     // whole order is the only version where the row lands where it was dropped.
-    materialise_order(&db.pool, playlist_id).await?;
+    materialise_order(pool, playlist_id).await?;
 
-    let mut tx = db.pool.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
 
     let Some(old_position) = position_of(&mut tx, playlist_id, track_id).await? else {
         return Err("That track is not in this playlist.".to_string());
@@ -1016,8 +996,7 @@ mod import_tests {
 /// "Unknown" heading. They are 98% of a local library scanned from files with
 /// no tags, and a rule naming them would sweep the entire library into one
 /// playlist -- which is never what anybody meant.
-#[tauri::command]
-pub async fn list_library_artists(db: State<'_, Db>) -> Result<Vec<LibraryArtist>, String> {
+pub async fn list_library_artists(pool: &SqlitePool) -> Result<Vec<LibraryArtist>, String> {
     let sql = format!(
         "SELECT {ARTIST_KEY_BARE} AS artist_key,
                 MIN(COALESCE(NULLIF(trim(remote_uploader), ''), artist)) AS name,
@@ -1034,7 +1013,7 @@ pub async fn list_library_artists(db: State<'_, Db>) -> Result<Vec<LibraryArtist
     let mut query: QueryBuilder<Sqlite> = QueryBuilder::new(sql);
     query
         .build_query_as()
-        .fetch_all(&db.pool)
+        .fetch_all(pool)
         .await
         .map_err(|e| e.to_string())
 }
@@ -1043,10 +1022,9 @@ pub async fn list_library_artists(db: State<'_, Db>) -> Result<Vec<LibraryArtist
 ///
 /// Idempotent: naming the same artist twice is a no-op rather than an error,
 /// because the user's intent ("this artist counts") is already satisfied.
-#[tauri::command]
 pub async fn add_playlist_artist_rule(
-    paths: State<'_, crate::paths::AppPaths>,
-    db: State<'_, Db>,
+    paths: &crate::paths::AppPaths,
+    pool: &SqlitePool,
     playlist_id: i64,
     label: String,
 ) -> Result<Playlist, String> {
@@ -1063,7 +1041,7 @@ pub async fn add_playlist_artist_rule(
     .bind(playlist_id)
     .bind(&key)
     .bind(label.trim())
-    .execute(&db.pool)
+    .execute(pool)
     .await
     .map_err(|e| e.to_string())?;
 
@@ -1081,14 +1059,14 @@ pub async fn add_playlist_artist_rule(
     // them costs the rule nothing -- it still decides membership -- and it
     // means the playlist can be rearranged from the moment it exists, with
     // no invisible change of behaviour partway through.
-    materialise_order(&db.pool, playlist_id).await?;
+    materialise_order(pool, playlist_id).await?;
 
     // Spawned, not awaited: finding the picture is a provider round trip of
     // several seconds, and naming an artist should take effect immediately.
     // The playlist keeps its generated art until this lands.
-    find_avatar((*paths).clone(), db.pool.clone(), playlist_id, key, label);
+    find_avatar(paths.clone(), pool.clone(), playlist_id, key, label);
 
-    load_playlist(&db.pool, playlist_id).await
+    load_playlist(pool, playlist_id).await
 }
 
 /// Looks for the artist's own picture, and files it against the rule.
@@ -1169,16 +1147,15 @@ fn find_avatar(
 ///
 /// Tracks the rule brought in simply stop appearing. Anything the user added
 /// by hand stays, because that was a separate decision.
-#[tauri::command]
 pub async fn remove_playlist_artist_rule(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     playlist_id: i64,
     artist_key: String,
 ) -> Result<Playlist, String> {
     sqlx::query("DELETE FROM playlist_artist_rules WHERE playlist_id = ? AND artist_key = ?")
         .bind(playlist_id)
         .bind(artist_key_of(&artist_key))
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 
@@ -1201,11 +1178,11 @@ pub async fn remove_playlist_artist_rule(
 
     orphans
         .build()
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 
-    load_playlist(&db.pool, playlist_id).await
+    load_playlist(pool, playlist_id).await
 }
 
 /// The statement behind [`add_playlist_to_library`].
@@ -1239,17 +1216,16 @@ const ADD_PLAYLIST_TO_LIBRARY: &str = "UPDATE tracks
 ///
 /// Only `playlist_tracks` rows can be affected: a rule already requires library
 /// membership, so anything it admitted is filed by definition.
-#[tauri::command]
 pub async fn add_playlist_to_library(
-    paths: State<'_, crate::paths::AppPaths>,
-    events: State<'_, crate::events::Events>,
-    db: State<'_, Db>,
-    covers: State<'_, crate::covers::CoverStore>,
+    paths: &crate::paths::AppPaths,
+    events: &crate::events::Events,
+    pool: &SqlitePool,
+    covers: &crate::covers::CoverStore,
     playlist_id: i64,
 ) -> Result<usize, String> {
     let filed: Vec<i64> = sqlx::query_scalar(ADD_PLAYLIST_TO_LIBRARY)
     .bind(playlist_id)
-    .fetch_all(&db.pool)
+    .fetch_all(pool)
     .await
     .map_err(|e| e.to_string())?;
 
@@ -1263,10 +1239,10 @@ pub async fn add_playlist_to_library(
     // once. One task walking the list rather than one task per track: each
     // fetch is an ffmpeg process, and fifty of those starting together would
     // stall the machine to decorate a list nobody is looking at yet.
-    let pool = db.pool.clone();
-    let covers = covers.inner().clone();
-    let events = events.inner().clone();
-    let paths = paths.inner().clone();
+    let pool = pool.clone();
+    let covers = covers.clone();
+    let events = events.clone();
+    let paths = paths.clone();
     crate::runtime::spawn(async move {
         for track_id in filed {
             crate::covers::ensure_for_track(
@@ -1289,14 +1265,13 @@ pub async fn add_playlist_to_library(
 /// the library that happens to sit here does not count: "which list did I put on
 /// last" is the question, and answering it from track history would push a
 /// playlist nobody opened to the top of the grid.
-#[tauri::command]
-pub async fn mark_playlist_played(db: State<'_, Db>, playlist_id: i64) -> Result<(), String> {
+pub async fn mark_playlist_played(pool: &SqlitePool, playlist_id: i64) -> Result<(), String> {
     sqlx::query(
         "UPDATE playlists SET last_played = unixepoch(), play_count = play_count + 1
          WHERE id = ?",
     )
     .bind(playlist_id)
-    .execute(&db.pool)
+    .execute(pool)
     .await
     .map_err(|e| e.to_string())?;
 

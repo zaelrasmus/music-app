@@ -163,7 +163,12 @@ Branch: `refactor/hexagonal-core`
   ratchet reported the 5 modules as no longer coupled; GREEN after removing
   them (22 -> 17). New guard `the_shell_holds_no_sql`. `generate_handler!`
   idents identical (113). check: 2 baseline warnings; architecture 6, lib
-  602/66, library_query 10.
+  602/66, library_query 10. Commit `c2eed1e`.
+- 5b (tracks, playlists, collections): 28 commands moved; domain fns keep the
+  command names (doc links stay valid; 5a used shorter names -- cosmetic
+  inconsistency, acceptable). RED/GREEN via ratchet (17 -> 14). Handler idents
+  identical (113). check: baseline warnings only; architecture 6, lib 602/66,
+  playlists 23, library_query 10.
 
 ### Follow-ups (outside this feature)
 

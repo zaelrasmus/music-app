@@ -26,7 +26,6 @@ use std::path::Path;
 /// app and wires the adapters. Every other entry is a debt being paid down.
 const ALLOWED: &[&str] = &[
     "audio_cache",
-    "collections",
     "covers",
     "download",
     "download_dir",
@@ -35,10 +34,8 @@ const ALLOWED: &[&str] = &[
     "loudness",
     "lyrics",
     "player",
-    "playlists",
     "radio",
     "sidecar",
-    "tracks",
     "updater",
     "waveform",
     "youtube",
