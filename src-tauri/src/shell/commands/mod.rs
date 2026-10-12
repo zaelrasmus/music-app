@@ -8,8 +8,13 @@
 pub mod collections;
 pub mod infer;
 pub mod library;
+pub mod lyrics;
 pub mod playlists;
 pub mod providers;
+pub mod radio;
 pub mod search;
+pub mod sidecar;
 pub mod tags;
 pub mod tracks;
+pub mod updater;
+pub mod youtube;

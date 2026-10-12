@@ -29,7 +29,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::State;
 use tokio::sync::mpsc::Sender;
 
 use crate::events::{AppEvent, Events};
@@ -446,14 +445,7 @@ fn record_check(paths: &AppPaths) {
 /// Reads the version off the binary the first time it is asked, so the panel
 /// says something true rather than "unknown" until an update has run.
 ///
-/// A `Result` that never fails: Tauri only lets an async command borrow
-/// managed state if it returns one. The webview sees the same value either way.
-#[tauri::command]
-pub async fn yt_dlp_status(updater: State<'_, Updater>) -> Result<Status, String> {
-    Ok(status(&updater).await)
-}
-
-async fn status(updater: &Updater) -> Status {
+pub async fn yt_dlp_status(updater: &Updater) -> Status {
     let known = updater.snapshot();
     if known.version.is_some() || known.updating {
         return known;
@@ -475,9 +467,8 @@ async fn status(updater: &Updater) -> Status {
 }
 
 /// The button in Settings.
-#[tauri::command]
-pub async fn update_yt_dlp(updater: State<'_, Updater>) -> Result<Status, String> {
-    check(&updater, Trigger::Manual).await
+pub async fn update_yt_dlp(updater: &Updater) -> Result<Status, String> {
+    check(updater, Trigger::Manual).await
 }
 
 #[cfg(test)]

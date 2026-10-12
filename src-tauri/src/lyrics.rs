@@ -47,9 +47,6 @@ use std::path::Path;
 
 use serde::Serialize;
 use sqlx::{Row, SqlitePool};
-use tauri::State;
-
-use crate::db::Db;
 
 /// A sidecar larger than this is not lyrics.
 const MAX_SIDECAR_BYTES: u64 = 1024 * 1024;
@@ -1623,57 +1620,13 @@ pub async fn pick(
     Ok(cached(pool, &identity, track.offset_ms).await?.into_hit())
 }
 
-// --- commands ------------------------------------------------------------
-
-/// What can be shown right now, without asking anyone.
-///
-/// Deliberately separate from [`fetch_track_lyrics`]. This one reads a file
-/// and a table and returns in milliseconds, so the panel can paint immediately
-/// instead of opening onto a spinner that is usually unnecessary.
-#[tauri::command]
-pub async fn track_lyrics(db: State<'_, Db>, track_id: i64) -> Result<Option<TrackLyrics>, String> {
-    resolve(&db.pool, track_id).await
-}
-
-/// The slow half: ask a provider.
-///
-/// Called only when [`track_lyrics`] came back empty, which is what lets the
-/// UI show "searching" for exactly as long as something is actually being
-/// searched for.
-#[tauri::command]
-pub async fn fetch_track_lyrics(db: State<'_, Db>, track_id: i64) -> Result<Lookup, String> {
-    fetch(&db.pool, track_id).await
-}
-
-/// Ask again, on purpose, and show everything.
-#[tauri::command]
-pub async fn search_lyrics(
-    db: State<'_, Db>,
-    track_id: i64,
-    query: Option<String>,
-) -> Result<Vec<Candidate>, String> {
-    search(&db.pool, track_id, query).await
-}
-
-/// The user picked one.
-#[tauri::command]
-pub async fn pick_lyrics(
-    db: State<'_, Db>,
-    track_id: i64,
-    lyrics_id: i64,
-    provider: String,
-) -> Result<Option<TrackLyrics>, String> {
-    pick(&db.pool, track_id, lyrics_id, &provider).await
-}
-
 /// Shifts this track's lyrics against its audio.
 ///
 /// Per track and not per song: a YouTube upload with a three-second intro card
 /// needs the shift and the release does not, and both point at one `lyrics`
 /// row.
-#[tauri::command]
 pub async fn set_lyrics_offset(
-    db: State<'_, Db>,
+    pool: &SqlitePool,
     track_id: i64,
     offset_ms: i64,
 ) -> Result<i64, String> {
@@ -1682,7 +1635,7 @@ pub async fn set_lyrics_offset(
     sqlx::query("UPDATE tracks SET lyrics_offset_ms = ? WHERE id = ?")
         .bind(offset_ms)
         .bind(track_id)
-        .execute(&db.pool)
+        .execute(pool)
         .await
         .map_err(|e| e.to_string())?;
 

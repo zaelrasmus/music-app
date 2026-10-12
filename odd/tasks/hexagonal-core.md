@@ -168,7 +168,11 @@ Branch: `refactor/hexagonal-core`
   command names (doc links stay valid; 5a used shorter names -- cosmetic
   inconsistency, acceptable). RED/GREEN via ratchet (17 -> 14). Handler idents
   identical (113). check: baseline warnings only; architecture 6, lib 602/66,
-  playlists 23, library_query 10.
+  playlists 23, library_query 10. Commit `59e988d`.
+- 5c (lyrics, radio, youtube, sidecar, updater): 14 commands moved; one-line
+  lyrics wrappers dropped (adapters call `resolve`/`fetch`/`search`/`pick`).
+  Ratchet 14 -> 9. Handler idents identical (113). check: baseline warnings
+  only; architecture 6, lib 602/66, two_tier_queue 9.
 
 ### Follow-ups (outside this feature)
 

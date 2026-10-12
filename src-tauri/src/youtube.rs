@@ -1,7 +1,7 @@
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use sqlx::SqlitePool;
 
 use crate::collections::Collection;
 use crate::paths::AppPaths;
@@ -537,9 +537,8 @@ fn pick_thumbnail(thumbnails: &[Thumbnail]) -> Option<String> {
 /// Deliberately `--flat-playlist`: it returns listing metadata only. Resolving
 /// each track's formats during a search would multiply the runtime by the
 /// result count for data nothing displays.
-#[tauri::command]
 pub async fn search_provider(
-    paths: State<'_, AppPaths>,
+    paths: &AppPaths,
     provider: Provider,
     query: String,
     limit: Option<u32>,
@@ -554,7 +553,7 @@ pub async fn search_provider(
 
     // The query is one argv entry embedded after `<prefix>N:`, and no shell is
     // involved, so it cannot become a flag or a second argument.
-    let response = flat_playlist(&paths, &format!("{prefix}{limit}:{query}"), None).await?;
+    let response = flat_playlist(paths, &format!("{prefix}{limit}:{query}"), None).await?;
 
     Ok(response
         .entries
@@ -749,10 +748,9 @@ fn parse_credits(line: &str) -> Credits {
 /// extraction, measured at 4.2s for an ordinary video and 4.8s for a
 /// collaboration, so twenty-five results would be two minutes of waiting for
 /// something almost nobody clicks.
-#[tauri::command]
 pub async fn track_artists(
-    paths: State<'_, AppPaths>,
-    db: tauri::State<'_, crate::db::Db>,
+    paths: &AppPaths,
+    pool: &SqlitePool,
     url: String,
 ) -> Result<Vec<Artist>, String> {
     // The URL reaches a subprocess and arrives from the frontend.
@@ -760,7 +758,7 @@ pub async fn track_artists(
         return Err("That is not a YouTube link.".to_string());
     }
 
-    let tool = sidecar::resolve(&paths, Tool::YtDlp)?;
+    let tool = sidecar::resolve(paths, Tool::YtDlp)?;
     let credits = credits_at(tool.path, &url).await?;
 
     let artists = credits.artists();
@@ -771,7 +769,7 @@ pub async fn track_artists(
     // channel URL to save, ever gets one. Keeping the *list* is what stops the
     // next click going straight to whoever happens to be first.
     crate::tracks::name_remote_track(
-        &db.pool,
+        pool,
         &url,
         credits.channel.as_deref(),
         credits.channel_url.as_deref(),
@@ -1837,9 +1835,8 @@ where
 /// Idempotent per provider: choosing the same track twice returns the existing
 /// row rather than creating a duplicate, and deliberately does **not**
 /// overwrite `title` or `artist`, which the user may have edited.
-#[tauri::command]
 pub async fn save_remote_track(
-    db: tauri::State<'_, crate::db::Db>,
+    pool: &SqlitePool,
     result: SearchResult,
 ) -> Result<i64, String> {
     // The result round-trips through the frontend, so neither field is trusted
@@ -1857,7 +1854,7 @@ pub async fn save_remote_track(
         ));
     }
 
-    let id = save_one(&db.pool, &result).await?;
+    let id = save_one(pool, &result).await?;
 
     // No artwork is fetched here, deliberately.
     //
@@ -1882,12 +1879,11 @@ pub async fn save_remote_track(
 /// One transaction, so the set either lands or does not. Order is preserved
 /// because the caller is about to use it as a queue or a playlist, where the
 /// order *is* the content.
-#[tauri::command]
 pub async fn save_remote_tracks(
-    db: tauri::State<'_, crate::db::Db>,
+    pool: &SqlitePool,
     results: Vec<SearchResult>,
 ) -> Result<Vec<i64>, String> {
-    let mut tx = db.pool.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     let mut ids = Vec::with_capacity(results.len());
 
     for result in results {
@@ -1998,9 +1994,8 @@ mod thumbnail_tests {
 /// peers -- see the module docs on `crate::ytmusic` -- and picking between them
 /// is the user's choice, made in the UI. This command is "the music catalogue,
 /// or the best we can manage".
-#[tauri::command]
 pub async fn search_yt_music(
-    paths: State<'_, AppPaths>,
+    paths: &AppPaths,
     query: String,
     limit: Option<u32>,
 ) -> Result<Vec<SearchResult>, String> {

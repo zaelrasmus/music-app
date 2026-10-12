@@ -32,13 +32,8 @@ const ALLOWED: &[&str] = &[
     "downloads",
     "lib",
     "loudness",
-    "lyrics",
     "player",
-    "radio",
-    "sidecar",
-    "updater",
     "waveform",
-    "youtube",
 ];
 
 /// A reference outside a comment line. Doc and line comments mention Tauri

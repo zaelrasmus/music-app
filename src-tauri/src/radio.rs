@@ -32,7 +32,7 @@
 //! having it all in one place.
 
 use serde::Serialize;
-use tauri::State;
+use sqlx::SqlitePool;
 
 use crate::paths::AppPaths;
 use crate::providers::Provider;
@@ -140,10 +140,9 @@ pub struct Station {
 /// caller rather than worked out here because only it knows what is in the
 /// queue right now, and a station that keeps offering the same six songs is
 /// the way this feature fails in practice.
-#[tauri::command]
 pub async fn station_for(
-    paths: State<'_, AppPaths>,
-    db: State<'_, crate::db::Db>,
+    paths: &AppPaths,
+    pool: &SqlitePool,
     track_id: i64,
     exclude: Vec<i64>,
 ) -> Result<Station, String> {
@@ -151,7 +150,7 @@ pub async fn station_for(
         "SELECT title, source, remote_id, remote_url FROM tracks WHERE id = ?",
     )
     .bind(track_id)
-    .fetch_optional(&db.pool)
+    .fetch_optional(pool)
     .await
     .map_err(|e| e.to_string())?
     .ok_or("That track is no longer in the library.")?;
@@ -161,14 +160,14 @@ pub async fn station_for(
     let seed = seed_for(&source, remote_id, remote_url)
         .ok_or("There is nothing to build a station from: that track is a file on this computer.")?;
 
-    let found = stations_after(&paths, &seed).await?;
+    let found = stations_after(paths, &seed).await?;
     if found.is_empty() {
         return Err("Nothing similar came back.".to_string());
     }
 
     // Saved first, because a queue holds row ids and these are not rows yet.
     // One transaction: forty inserts one at a time is forty fsyncs.
-    let mut tx = db.pool.begin().await.map_err(|e| e.to_string())?;
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     let mut ids = Vec::with_capacity(found.len());
     for track in &found {
         // Belt and braces before a subprocess ever sees these: they came off

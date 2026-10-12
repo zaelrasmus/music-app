@@ -1,8 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use tauri::State;
-
 use crate::paths::AppPaths;
 
 /// Stops Windows opening a console window for a child process.
@@ -350,11 +348,8 @@ pub struct DecoderStatus {
     pub message: Option<String>,
 }
 
-// A `Result` that never fails: Tauri only lets an async command borrow managed
-// state if it returns one. The webview sees the same value either way.
-#[tauri::command]
-pub async fn decoder_status(paths: State<'_, AppPaths>) -> Result<DecoderStatus, String> {
-    Ok(match resolve(&paths, Tool::Ffmpeg) {
+pub fn decoder_status(paths: &AppPaths) -> DecoderStatus {
+    match resolve(paths, Tool::Ffmpeg) {
         Ok(found) => DecoderStatus {
             present: true,
             path: Some(found.path.display().to_string()),
@@ -365,7 +360,7 @@ pub async fn decoder_status(paths: State<'_, AppPaths>) -> Result<DecoderStatus,
             path: None,
             message: Some(NO_DECODER.to_string()),
         },
-    })
+    }
 }
 
 #[cfg(test)]
