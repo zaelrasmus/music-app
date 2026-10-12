@@ -20,9 +20,9 @@ use std::path::{Path, PathBuf};
 use image::codecs::jpeg::JpegEncoder;
 use sha2::{Digest, Sha256};
 use sqlx::Row;
-use tauri::AppHandle;
 
 use crate::events::{AppEvent, Events};
+use crate::paths::AppPaths;
 
 /// The longest edge of a stored cover, in pixels.
 ///
@@ -358,7 +358,7 @@ fn fetch_wanted(cover_key: Option<&str>, thumbnail_url: Option<&str>) -> Option<
 }
 
 pub async fn ensure_for_track(
-    app: AppHandle,
+    paths: AppPaths,
     events: Events,
     pool: sqlx::SqlitePool,
     covers: CoverStore,
@@ -380,7 +380,7 @@ pub async fn ensure_for_track(
         return;
     };
 
-    let Ok(ffmpeg) = crate::sidecar::resolve(&app, crate::sidecar::Tool::Ffmpeg) else {
+    let Ok(ffmpeg) = crate::sidecar::resolve(&paths, crate::sidecar::Tool::Ffmpeg) else {
         return;
     };
 
@@ -413,19 +413,19 @@ pub async fn ensure_for_track(
 /// The row is complete and usable the moment the caller returns; the artwork
 /// arrives later and announces itself.
 pub fn ensure_for_track_detached(
-    app: &AppHandle,
+    paths: &AppPaths,
     events: &Events,
     pool: &sqlx::SqlitePool,
     covers: &CoverStore,
     track_id: i64,
 ) {
-    let app = app.clone();
+    let paths = paths.clone();
     let events = events.clone();
     let pool = pool.clone();
     let covers = covers.clone();
 
     crate::runtime::spawn(async move {
-        ensure_for_track(app, events, pool, covers, track_id).await;
+        ensure_for_track(paths, events, pool, covers, track_id).await;
     });
 }
 

@@ -1045,7 +1045,7 @@ pub async fn list_library_artists(db: State<'_, Db>) -> Result<Vec<LibraryArtist
 /// because the user's intent ("this artist counts") is already satisfied.
 #[tauri::command]
 pub async fn add_playlist_artist_rule(
-    app: tauri::AppHandle,
+    paths: State<'_, crate::paths::AppPaths>,
     db: State<'_, Db>,
     playlist_id: i64,
     label: String,
@@ -1086,7 +1086,7 @@ pub async fn add_playlist_artist_rule(
     // Spawned, not awaited: finding the picture is a provider round trip of
     // several seconds, and naming an artist should take effect immediately.
     // The playlist keeps its generated art until this lands.
-    find_avatar(app, db.pool.clone(), playlist_id, key, label);
+    find_avatar((*paths).clone(), db.pool.clone(), playlist_id, key, label);
 
     load_playlist(&db.pool, playlist_id).await
 }
@@ -1101,7 +1101,7 @@ pub async fn add_playlist_artist_rule(
 /// there is no stored artist anywhere in this app, only tracks, and a track's
 /// thumbnail is its own cover rather than the person who made it.
 fn find_avatar(
-    app: tauri::AppHandle,
+    paths: crate::paths::AppPaths,
     pool: sqlx::SqlitePool,
     playlist_id: i64,
     artist_key: String,
@@ -1130,8 +1130,8 @@ fn find_avatar(
             return;
         };
 
-        let found = crate::collections::search_collections(
-            app,
+        let found = crate::collections::search(
+            &paths,
             provider,
             crate::providers::SearchKind::Artist,
             label.clone(),
@@ -1241,7 +1241,7 @@ const ADD_PLAYLIST_TO_LIBRARY: &str = "UPDATE tracks
 /// membership, so anything it admitted is filed by definition.
 #[tauri::command]
 pub async fn add_playlist_to_library(
-    app: tauri::AppHandle,
+    paths: State<'_, crate::paths::AppPaths>,
     events: State<'_, crate::events::Events>,
     db: State<'_, Db>,
     covers: State<'_, crate::covers::CoverStore>,
@@ -1266,10 +1266,11 @@ pub async fn add_playlist_to_library(
     let pool = db.pool.clone();
     let covers = covers.inner().clone();
     let events = events.inner().clone();
+    let paths = paths.inner().clone();
     crate::runtime::spawn(async move {
         for track_id in filed {
             crate::covers::ensure_for_track(
-                app.clone(),
+                paths.clone(),
                 events.clone(),
                 pool.clone(),
                 covers.clone(),

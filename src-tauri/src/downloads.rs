@@ -16,14 +16,13 @@
 //! user made, and caching is housekeeping they merely allowed.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use sqlx::{Row, SqlitePool};
-use tauri::{AppHandle, Manager, State};
+use sqlx::Row;
+use tauri::State;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
-use crate::covers::CoverStore;
 use crate::db::Db;
 use crate::events::{AppEvent, Events};
 
@@ -75,9 +74,14 @@ pub struct Activity {
 }
 
 /// The queue, its worker's doorbell, and the snapshot everyone reads.
+///
+/// A cheap handle: clones share one queue. The commands reach it through
+/// managed state and the worker holds a clone of its own, so the worker never
+/// has to ask the app where the queue is.
+#[derive(Clone)]
 pub struct Downloads {
-    activity: Mutex<Activity>,
-    next_id: AtomicU64,
+    activity: Arc<Mutex<Activity>>,
+    next_id: Arc<AtomicU64>,
     /// Rings the worker. Carries nothing -- the queue itself is the state, so
     /// a message only ever means "look again".
     wake: UnboundedSender<()>,
@@ -93,8 +97,8 @@ impl Downloads {
 
         (
             Self {
-                activity: Mutex::new(Activity::default()),
-                next_id: AtomicU64::new(1),
+                activity: Arc::new(Mutex::new(Activity::default())),
+                next_id: Arc::new(AtomicU64::new(1)),
                 wake,
                 events,
             },
@@ -258,21 +262,17 @@ fn prune_groups(activity: &mut Activity) {
 /// those together would make all six slower while saturating the connection
 /// the app is also streaming through.
 pub fn spawn_worker(
-    app: AppHandle,
-    events: Events,
-    pool: SqlitePool,
-    covers: CoverStore,
+    downloads: Downloads,
+    downloader: crate::download::Downloader,
     mut doorbell: UnboundedReceiver<()>,
 ) {
     crate::runtime::spawn(async move {
         loop {
             // Drain everything waiting before sleeping again, so a burst of
             // fifty rings the doorbell once and still empties the queue.
-            while let Some(job) = app.state::<Downloads>().take_next() {
-                let outcome =
-                    crate::download::fetch_track(&app, &events, &pool, &covers, job.track_id)
-                        .await;
-                app.state::<Downloads>().finish(job.id, outcome);
+            while let Some(job) = downloads.take_next() {
+                let outcome = crate::download::fetch_track(&downloader, job.track_id).await;
+                downloads.finish(job.id, outcome);
             }
 
             if doorbell.recv().await.is_none() {

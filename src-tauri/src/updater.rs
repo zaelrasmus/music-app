@@ -25,14 +25,15 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager};
+use tauri::State;
 use tokio::sync::mpsc::Sender;
 
 use crate::events::{AppEvent, Events};
+use crate::paths::AppPaths;
 use crate::sidecar::{self, Tool};
 
 /// The yt-dlp release channel to track.
@@ -108,25 +109,33 @@ pub struct Status {
     pub updated: bool,
 }
 
-/// Shared update state, managed by Tauri.
+/// Shared update state.
+///
+/// A cheap handle: clones share one state. The commands reach it through
+/// managed state and the background task holds a clone of its own, so neither
+/// has to ask the app for it.
+#[derive(Clone)]
 pub struct Updater {
     /// One update at a time. A nudge arriving during one is dropped rather
     /// than queued: it would ask the same question and get the same answer.
-    running: AtomicBool,
-    status: Mutex<Status>,
+    running: Arc<AtomicBool>,
+    status: Arc<Mutex<Status>>,
     /// Where every new [`Status`] is announced.
     events: Events,
+    /// Where the staged binary and its check stamp live.
+    paths: AppPaths,
 }
 
 impl Updater {
-    pub fn new(events: Events) -> Self {
+    pub fn new(events: Events, paths: AppPaths) -> Self {
         Self {
-            running: AtomicBool::new(false),
-            status: Mutex::new(Status {
+            running: Arc::new(AtomicBool::new(false)),
+            status: Arc::new(Mutex::new(Status {
                 channel: CHANNEL,
                 ..Status::default()
-            }),
+            })),
             events,
+            paths,
         }
     }
 
@@ -167,7 +176,7 @@ impl Updater {
 /// runtime reachable from every binary built out of this crate, including the
 /// unit-test one -- which then links `user32`, `gdi32`, `comctl32` and
 /// `dwmapi` and dies on launch with `STATUS_ENTRYPOINT_NOT_FOUND`, before a
-/// single test runs. One task owns the handle instead, and everyone else
+/// single test runs. One task owns the [`Updater`] instead, and everyone else
 /// sends it a message.
 ///
 /// Capacity one, and a failed send is dropped: a burst of failing tracks
@@ -178,13 +187,13 @@ static NUDGES: OnceLock<Sender<Trigger>> = OnceLock::new();
 ///
 /// `staged` says whether [`sidecar::seed`] has just written a fresh copy,
 /// which is how this learns the app was installed or upgraded.
-pub fn spawn(app: &AppHandle, staged: bool) {
+pub fn spawn(updater: &Updater, staged: bool) {
     let (nudges, mut incoming) = tokio::sync::mpsc::channel(1);
     if NUDGES.set(nudges).is_err() {
         return;
     }
 
-    let app = app.clone();
+    let updater = updater.clone();
     crate::runtime::spawn(async move {
         tokio::time::sleep(STARTUP_DELAY).await;
 
@@ -193,15 +202,15 @@ pub fn spawn(app: &AppHandle, staged: bool) {
         } else {
             Trigger::Scheduled
         };
-        let _ = check(&app, first).await;
+        let _ = check(&updater, first).await;
 
         while let Some(trigger) = incoming.recv().await {
-            let _ = check(&app, trigger).await;
+            let _ = check(&updater, trigger).await;
         }
     });
 }
 
-/// Asks for a check without needing an `AppHandle` or an async context.
+/// Asks for a check without needing the [`Updater`] or an async context.
 ///
 /// Fire and forget: the caller is in the middle of reporting a failure to the
 /// user and has nothing to do with the answer.
@@ -236,29 +245,29 @@ pub fn looks_stale(stderr: &str) -> bool {
 ///
 /// Returns the status either way, so the manual command can say "already up to
 /// date" without a second round trip.
-pub async fn check(app: &AppHandle, trigger: Trigger) -> Result<Status, String> {
+pub async fn check(updater: &Updater, trigger: Trigger) -> Result<Status, String> {
     if let Some(cooldown) = trigger.cooldown() {
-        if time_since_last_check(app).is_some_and(|age| age < cooldown) {
-            return Ok(app.state::<Updater>().snapshot());
+        if time_since_last_check(&updater.paths).is_some_and(|age| age < cooldown) {
+            return Ok(updater.snapshot());
         }
     }
 
     // `swap` rather than a load and a store: two nudges arriving together
     // must not both see `false`.
-    if app.state::<Updater>().running.swap(true, Ordering::SeqCst) {
-        return Ok(app.state::<Updater>().snapshot());
+    if updater.running.swap(true, Ordering::SeqCst) {
+        return Ok(updater.snapshot());
     }
 
-    app.state::<Updater>().revise(|status| {
+    updater.revise(|status| {
         status.updating = true;
         status.error = None;
     });
 
-    let outcome = run(&app).await;
+    let outcome = run(&updater.paths).await;
 
-    app.state::<Updater>().running.store(false, Ordering::SeqCst);
+    updater.running.store(false, Ordering::SeqCst);
 
-    let status = app.state::<Updater>().revise(|status| {
+    let status = updater.revise(|status| {
         status.updating = false;
         match &outcome {
             Ok(finished) => {
@@ -278,7 +287,7 @@ pub async fn check(app: &AppHandle, trigger: Trigger) -> Result<Status, String> 
         // Recorded only on success. A failed check must not buy itself a day
         // of silence -- that is exactly the day the app is broken.
         Ok(_) => {
-            record_check(&app);
+            record_check(&updater.paths);
             Ok(status)
         }
         Err(e) => Err(e),
@@ -292,8 +301,8 @@ struct Finished {
 }
 
 /// Updates the staged binary, and proves the result still runs.
-async fn run(app: &AppHandle) -> Result<Finished, String> {
-    let path = sidecar::resolve(app, Tool::YtDlp)?.path;
+async fn run(paths: &AppPaths) -> Result<Finished, String> {
+    let path = sidecar::resolve(paths, Tool::YtDlp)?.path;
     let before = version(&path).await.ok();
 
     let output = {
@@ -398,14 +407,11 @@ fn explain(stderr: &str) -> String {
 /// Beside the binary rather than in the settings store: this is bookkeeping
 /// about a file, it means nothing without that file, and it should go when a
 /// user deletes the directory to start again.
-fn stamp_path(app: &AppHandle) -> Option<PathBuf> {
-    Some(
-        app.path()
-            .app_data_dir()
-            .ok()?
-            .join(sidecar::STAGED_DIR)
-            .join("yt-dlp.checked"),
-    )
+fn stamp_path(paths: &AppPaths) -> PathBuf {
+    paths
+        .data_dir()
+        .join(sidecar::STAGED_DIR)
+        .join("yt-dlp.checked")
 }
 
 fn now() -> i64 {
@@ -415,8 +421,8 @@ fn now() -> i64 {
         .unwrap_or_default()
 }
 
-fn time_since_last_check(app: &AppHandle) -> Option<Duration> {
-    let recorded: i64 = std::fs::read_to_string(stamp_path(app)?)
+fn time_since_last_check(paths: &AppPaths) -> Option<Duration> {
+    let recorded: i64 = std::fs::read_to_string(stamp_path(paths))
         .ok()?
         .trim()
         .parse()
@@ -429,11 +435,8 @@ fn time_since_last_check(app: &AppHandle) -> Option<Duration> {
     Some(Duration::from_secs(age as u64))
 }
 
-fn record_check(app: &AppHandle) {
-    let Some(path) = stamp_path(app) else {
-        return;
-    };
-    let _ = std::fs::write(path, now().to_string());
+fn record_check(paths: &AppPaths) {
+    let _ = std::fs::write(stamp_path(paths), now().to_string());
 }
 
 // --- commands ----------------------------------------------------------
@@ -442,23 +445,30 @@ fn record_check(app: &AppHandle) {
 ///
 /// Reads the version off the binary the first time it is asked, so the panel
 /// says something true rather than "unknown" until an update has run.
+///
+/// A `Result` that never fails: Tauri only lets an async command borrow
+/// managed state if it returns one. The webview sees the same value either way.
 #[tauri::command]
-pub async fn yt_dlp_status(app: AppHandle) -> Status {
-    let known = app.state::<Updater>().snapshot();
+pub async fn yt_dlp_status(updater: State<'_, Updater>) -> Result<Status, String> {
+    Ok(status(&updater).await)
+}
+
+async fn status(updater: &Updater) -> Status {
+    let known = updater.snapshot();
     if known.version.is_some() || known.updating {
         return known;
     }
 
-    let Ok(found) = sidecar::resolve(&app, Tool::YtDlp) else {
+    let Ok(found) = sidecar::resolve(&updater.paths, Tool::YtDlp) else {
         return known;
     };
     let Ok(version) = version(&found.path).await else {
         return known;
     };
 
-    let checked_at = time_since_last_check(&app).map(|age| now() - age.as_secs() as i64);
+    let checked_at = time_since_last_check(&updater.paths).map(|age| now() - age.as_secs() as i64);
 
-    app.state::<Updater>().revise(|status| {
+    updater.revise(|status| {
         status.version = Some(version);
         status.checked_at = checked_at;
     })
@@ -466,8 +476,8 @@ pub async fn yt_dlp_status(app: AppHandle) -> Status {
 
 /// The button in Settings.
 #[tauri::command]
-pub async fn update_yt_dlp(app: AppHandle) -> Result<Status, String> {
-    check(&app, Trigger::Manual).await
+pub async fn update_yt_dlp(updater: State<'_, Updater>) -> Result<Status, String> {
+    check(&updater, Trigger::Manual).await
 }
 
 #[cfg(test)]

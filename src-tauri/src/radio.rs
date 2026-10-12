@@ -32,8 +32,9 @@
 //! having it all in one place.
 
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use tauri::State;
 
+use crate::paths::AppPaths;
 use crate::providers::Provider;
 use crate::youtube::SearchResult;
 
@@ -89,11 +90,11 @@ fn youtube_mix_url(video_id: &str) -> String {
 /// The seed itself is dropped. YouTube's mix always opens with it — measured,
 /// entry zero is the video the station was built from — and playing the track
 /// that just finished as the first "recommendation" would read as a bug.
-pub async fn stations_after(app: &AppHandle, seed: &Seed) -> Result<Vec<SearchResult>, String> {
+pub async fn stations_after(paths: &AppPaths, seed: &Seed) -> Result<Vec<SearchResult>, String> {
     let found = match seed.provider {
         Provider::YouTube => {
             let response =
-                crate::youtube::flat_playlist(app, &youtube_mix_url(&seed.remote_id), Some(WANTED))
+                crate::youtube::flat_playlist(paths, &youtube_mix_url(&seed.remote_id), Some(WANTED))
                     .await?;
 
             response
@@ -141,7 +142,7 @@ pub struct Station {
 /// the way this feature fails in practice.
 #[tauri::command]
 pub async fn station_for(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     db: State<'_, crate::db::Db>,
     track_id: i64,
     exclude: Vec<i64>,
@@ -160,7 +161,7 @@ pub async fn station_for(
     let seed = seed_for(&source, remote_id, remote_url)
         .ok_or("There is nothing to build a station from: that track is a file on this computer.")?;
 
-    let found = stations_after(&app, &seed).await?;
+    let found = stations_after(&paths, &seed).await?;
     if found.is_empty() {
         return Err("Nothing similar came back.".to_string());
     }

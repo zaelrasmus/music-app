@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use tauri::{AppHandle, Manager};
+use tauri::State;
+
+use crate::paths::AppPaths;
 
 /// Stops Windows opening a console window for a child process.
 ///
@@ -119,7 +121,7 @@ pub enum Seed {
 /// Only ever staged from a bundled copy, never from PATH: a developer's own
 /// yt-dlp is a fallback for running the app, not something to install into
 /// the user's profile behind their back.
-pub fn seed(app: &AppHandle, tool: Tool) -> Result<Seed, String> {
+pub fn seed(paths: &AppPaths, tool: Tool) -> Result<Seed, String> {
     let file_name = format!("{}{EXE_SUFFIX}", tool.base_name());
 
     let source = bundled_candidates(tool, &file_name)
@@ -127,18 +129,13 @@ pub fn seed(app: &AppHandle, tool: Tool) -> Result<Seed, String> {
         .find(|candidate| is_executable_file(candidate))
         .ok_or_else(|| format!("No bundled {} to stage.", tool.base_name()))?;
 
-    let dir = app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Could not find the app data directory: {e}"))?;
-
-    stage(&source, &dir.join(STAGED_DIR).join(&file_name))
+    stage(&source, &paths.data_dir().join(STAGED_DIR).join(&file_name))
 }
 
 /// Copies `source` to `target`, unless the copy already there came from it.
 ///
 /// Split out from `seed` because everything interesting is here and none of it
-/// needs an `AppHandle`.
+/// needs to know where app data lives.
 ///
 /// The comparison is against the *bundle*, not against version numbers. A
 /// staged copy that has since updated itself past the bundle is therefore
@@ -216,14 +213,12 @@ fn bundle_stamp(source: &Path) -> Result<String, String> {
 ///    ceiling.
 /// 3. **PATH** -- last resort so a developer with these tools installed can run
 ///    the app before any binaries have been staged.
-pub fn resolve(app: &AppHandle, tool: Tool) -> Result<Resolved, String> {
+pub fn resolve(paths: &AppPaths, tool: Tool) -> Result<Resolved, String> {
     let file_name = format!("{}{EXE_SUFFIX}", tool.base_name());
 
-    if let Ok(dir) = app.path().app_data_dir() {
-        let candidate = dir.join(STAGED_DIR).join(&file_name);
-        if is_executable_file(&candidate) {
-            return Ok(Resolved { path: candidate });
-        }
+    let candidate = paths.data_dir().join(STAGED_DIR).join(&file_name);
+    if is_executable_file(&candidate) {
+        return Ok(Resolved { path: candidate });
     }
 
     for candidate in bundled_candidates(tool, &file_name) {
@@ -275,7 +270,7 @@ fn bundled_candidates(tool: Tool, file_name: &str) -> Vec<PathBuf> {
     candidates
 }
 
-/// The staged binary, without an `AppHandle` to resolve it from.
+/// The staged binary, without app paths to resolve it from.
 ///
 /// Tests that exercise a real sidecar have no Tauri app to ask, and the
 /// alternative -- reaching for whatever `ffmpeg` is on PATH -- would quietly
@@ -355,9 +350,11 @@ pub struct DecoderStatus {
     pub message: Option<String>,
 }
 
+// A `Result` that never fails: Tauri only lets an async command borrow managed
+// state if it returns one. The webview sees the same value either way.
 #[tauri::command]
-pub async fn decoder_status(app: AppHandle) -> DecoderStatus {
-    match resolve(&app, Tool::Ffmpeg) {
+pub async fn decoder_status(paths: State<'_, AppPaths>) -> Result<DecoderStatus, String> {
+    Ok(match resolve(&paths, Tool::Ffmpeg) {
         Ok(found) => DecoderStatus {
             present: true,
             path: Some(found.path.display().to_string()),
@@ -368,7 +365,7 @@ pub async fn decoder_status(app: AppHandle) -> DecoderStatus {
             path: None,
             message: Some(NO_DECODER.to_string()),
         },
-    }
+    })
 }
 
 #[cfg(test)]

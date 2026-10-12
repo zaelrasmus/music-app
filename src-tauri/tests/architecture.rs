@@ -93,6 +93,73 @@ fn only_allowed_modules_reference_tauri() {
     );
 }
 
+/// The Tauri a domain module may still name: the command attribute, the
+/// `State` its commands are handed, and the import of `State` itself.
+///
+/// That is the residue of being invoked by the webview, and it moves out with
+/// the commands. Anything else -- an `AppHandle`, `Manager`, a `Runtime` -- is
+/// the domain reaching back into the framework for something it should have
+/// been given, and that is the coupling that keeps it from running under
+/// another shell.
+fn is_command_plumbing(line: &str) -> bool {
+    if line.contains("#[tauri::command") || line.contains("State<") {
+        return true;
+    }
+    let Some(imported) = line
+        .strip_prefix("use tauri::")
+        .and_then(|rest| rest.trim_end().strip_suffix(';'))
+    else {
+        return false;
+    };
+    imported
+        .trim_start_matches('{')
+        .trim_end_matches('}')
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .all(|name| name == "State")
+}
+
+#[test]
+fn domain_modules_touch_tauri_only_through_commands() {
+    let mut offenders = Vec::new();
+    for entry in fs::read_dir(source_dir()).expect("src directory is readable") {
+        let path = entry.expect("directory entry").path();
+        if path.extension().is_none_or(|ext| ext != "rs") {
+            continue;
+        }
+        let module = path.file_stem().unwrap().to_string_lossy().into_owned();
+        // The composition root builds the Tauri app; knowing it is its job.
+        if module == "lib" {
+            continue;
+        }
+        let source = fs::read_to_string(&path).expect("source file is UTF-8");
+        for (index, line) in source.lines().enumerate() {
+            let line = line.trim();
+            if references_tauri(line) && !is_command_plumbing(line) {
+                offenders.push(format!("{module}.rs:{}: {line}", index + 1));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "domain modules may only use #[tauri::command] and State<..>; take the \
+         dependency explicitly instead of through the Tauri app:\n{}",
+        offenders.join("\n")
+    );
+}
+
+#[test]
+fn command_plumbing_is_only_commands_and_state() {
+    assert!(is_command_plumbing("#[tauri::command]"));
+    assert!(is_command_plumbing("use tauri::State;"));
+    assert!(is_command_plumbing("use tauri::{State};"));
+    assert!(is_command_plumbing("db: tauri::State<'_, Db>,"));
+    assert!(!is_command_plumbing("use tauri::{AppHandle, State};"));
+    assert!(!is_command_plumbing("use tauri::Manager;"));
+    assert!(!is_command_plumbing("app: tauri::AppHandle,"));
+}
+
 #[test]
 fn comment_lines_do_not_count_as_coupling() {
     assert!(!references_tauri("//! Talks to tauri::AppHandle elsewhere.\nfn f() {}"));

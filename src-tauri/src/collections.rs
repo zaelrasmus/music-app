@@ -16,8 +16,9 @@
 //! reached by a link therefore works even where searching does not.
 
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::State;
 
+use crate::paths::AppPaths;
 use crate::providers::{Provider, SearchKind};
 use crate::youtube::{self, SearchResult};
 
@@ -65,7 +66,18 @@ const MAX_EXPANDED: u32 = 200;
 /// -- reaching here at all would be a bug, not something to explain to a user.
 #[tauri::command]
 pub async fn search_collections(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
+    provider: Provider,
+    kind: SearchKind,
+    query: String,
+) -> Result<Vec<Collection>, String> {
+    search(&paths, provider, kind, query).await
+}
+
+/// [`search_collections`], for callers that are not the webview -- a
+/// background task holds no managed state to hand the command.
+pub(crate) async fn search(
+    paths: &AppPaths,
     provider: Provider,
     kind: SearchKind,
     query: String,
@@ -83,7 +95,7 @@ pub async fn search_collections(
         return crate::soundcloud::search(kind, &query, MAX_COLLECTIONS).await;
     };
 
-    let response = youtube::flat_playlist(&app, &target, Some(MAX_COLLECTIONS)).await?;
+    let response = youtube::flat_playlist(paths, &target, Some(MAX_COLLECTIONS)).await?;
 
     let found: Vec<Collection> = response
         .entries
@@ -120,7 +132,7 @@ pub async fn search_collections(
 /// providers.
 #[tauri::command]
 pub async fn expand_collection(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     provider: Provider,
     kind: SearchKind,
     url: String,
@@ -134,10 +146,10 @@ pub async fn expand_collection(
     }
 
     if provider == Provider::SoundCloud {
-        return expand_soundcloud(&app, kind, url).await;
+        return expand_soundcloud(&paths, kind, url).await;
     }
 
-    let (collection, tracks) = expand_youtube(&app, kind, &url).await?;
+    let (collection, tracks) = expand_youtube(&paths, kind, &url).await?;
     Ok(Expansion { collection, tracks })
 }
 
@@ -153,11 +165,11 @@ pub async fn expand_collection(
 /// channels have no videos tab at all and fail outright on it, and those are
 /// precisely the music channels this feature is most used on.
 async fn expand_youtube(
-    app: &AppHandle,
+    paths: &AppPaths,
     kind: SearchKind,
     url: &str,
 ) -> Result<(Collection, Vec<SearchResult>), String> {
-    let response = youtube::flat_playlist(app, url, Some(MAX_EXPANDED)).await?;
+    let response = youtube::flat_playlist(paths, url, Some(MAX_EXPANDED)).await?;
 
     // Read before the entries are consumed: the envelope is the page talking
     // about itself, and it is the only place an artist's own name and picture
@@ -181,7 +193,7 @@ async fn expand_youtube(
         return Err(EMPTY.to_string());
     }
 
-    let retry = youtube::flat_playlist(app, &uploads, Some(MAX_EXPANDED))
+    let retry = youtube::flat_playlist(paths, &uploads, Some(MAX_EXPANDED))
         .await
         // The channel has no uploads tab either. Report what the page itself
         // said rather than the retry's complaint about a tab the user never
@@ -248,7 +260,7 @@ fn credit_the_page(kind: SearchKind, collection: &Collection, tracks: &mut [Sear
 /// as bugs before they were understood as one cause -- the flat listing is
 /// simply not what these pages contain.
 async fn expand_soundcloud(
-    app: &AppHandle,
+    paths: &AppPaths,
     kind: SearchKind,
     url: String,
 ) -> Result<Expansion, String> {
@@ -261,7 +273,7 @@ async fn expand_soundcloud(
 
     // An artist's own uploads, not their reposts.
     let uploads = crate::soundcloud::artist_tracks_url(&url);
-    let response = youtube::flat_playlist(app, &uploads, Some(MAX_EXPANDED)).await?;
+    let response = youtube::flat_playlist(paths, &uploads, Some(MAX_EXPANDED)).await?;
 
     let mut tracks: Vec<SearchResult> = response
         .entries

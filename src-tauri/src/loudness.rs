@@ -487,12 +487,12 @@ pub async fn ensure_measured(
 /// button is also how someone retries a track that failed.
 #[tauri::command]
 pub async fn measure_track(
-    app: tauri::AppHandle,
+    paths: tauri::State<'_, crate::paths::AppPaths>,
     db: tauri::State<'_, crate::db::Db>,
     cache: tauri::State<'_, AudioCache>,
     track_id: i64,
 ) -> Result<Option<f32>, String> {
-    let ffmpeg = crate::sidecar::resolve(&app, crate::sidecar::Tool::Ffmpeg)
+    let ffmpeg = crate::sidecar::resolve(&paths, crate::sidecar::Tool::Ffmpeg)
         .map(|found| found.path)
         .map_err(|_| "ffmpeg was not found, so nothing can be measured.".to_string())?;
 

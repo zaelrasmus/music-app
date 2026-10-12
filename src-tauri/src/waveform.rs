@@ -284,7 +284,7 @@ impl Hidden for std::process::Command {
 #[tauri::command]
 pub async fn track_waveform(
     db: State<'_, Db>,
-    app: tauri::AppHandle,
+    paths: State<'_, crate::paths::AppPaths>,
     track_id: i64,
 ) -> Result<Option<Vec<u8>>, String> {
     let row = sqlx::query_as::<_, (Option<Vec<u8>>, Option<i64>, Option<String>)>(
@@ -310,7 +310,7 @@ pub async fn track_waveform(
     let Some(path) = local_path else {
         return Ok(None);
     };
-    let Some(ffmpeg) = crate::sidecar::resolve(&app, crate::sidecar::Tool::Ffmpeg)
+    let Some(ffmpeg) = crate::sidecar::resolve(&paths, crate::sidecar::Tool::Ffmpeg)
         .ok()
         .map(|found| found.path)
     else {

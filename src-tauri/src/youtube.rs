@@ -1,9 +1,10 @@
 use std::process::Command;
 
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::State;
 
 use crate::collections::Collection;
+use crate::paths::AppPaths;
 use crate::providers::{Provider, SearchKind};
 use crate::sidecar::{self, Tool};
 
@@ -241,11 +242,11 @@ impl SearchResponse {
 /// `limit` caps the entries. Left off, a channel with two thousand uploads is
 /// two thousand entries of JSON before anything can be shown.
 pub(crate) async fn flat_playlist(
-    app: &AppHandle,
+    paths: &AppPaths,
     target: &str,
     limit: Option<u32>,
 ) -> Result<SearchResponse, String> {
-    let tool = sidecar::resolve(app, Tool::YtDlp)?;
+    let tool = sidecar::resolve(paths, Tool::YtDlp)?;
     flat_playlist_at(tool.path, target, limit).await
 }
 
@@ -538,7 +539,7 @@ fn pick_thumbnail(thumbnails: &[Thumbnail]) -> Option<String> {
 /// result count for data nothing displays.
 #[tauri::command]
 pub async fn search_provider(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     provider: Provider,
     query: String,
     limit: Option<u32>,
@@ -553,7 +554,7 @@ pub async fn search_provider(
 
     // The query is one argv entry embedded after `<prefix>N:`, and no shell is
     // involved, so it cannot become a flag or a second argument.
-    let response = flat_playlist(&app, &format!("{prefix}{limit}:{query}"), None).await?;
+    let response = flat_playlist(&paths, &format!("{prefix}{limit}:{query}"), None).await?;
 
     Ok(response
         .entries
@@ -750,7 +751,7 @@ fn parse_credits(line: &str) -> Credits {
 /// something almost nobody clicks.
 #[tauri::command]
 pub async fn track_artists(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     db: tauri::State<'_, crate::db::Db>,
     url: String,
 ) -> Result<Vec<Artist>, String> {
@@ -759,7 +760,7 @@ pub async fn track_artists(
         return Err("That is not a YouTube link.".to_string());
     }
 
-    let tool = sidecar::resolve(&app, Tool::YtDlp)?;
+    let tool = sidecar::resolve(&paths, Tool::YtDlp)?;
     let credits = credits_at(tool.path, &url).await?;
 
     let artists = credits.artists();
@@ -1999,7 +2000,7 @@ mod thumbnail_tests {
 /// or the best we can manage".
 #[tauri::command]
 pub async fn search_yt_music(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     query: String,
     limit: Option<u32>,
 ) -> Result<Vec<SearchResult>, String> {
@@ -2007,6 +2008,6 @@ pub async fn search_yt_music(
 
     match crate::ytmusic::search(&query, limit).await {
         Ok(results) => Ok(results),
-        Err(_) => search_provider(app, Provider::YouTube, query, Some(limit)).await,
+        Err(_) => search_provider(paths, Provider::YouTube, query, Some(limit)).await,
     }
 }

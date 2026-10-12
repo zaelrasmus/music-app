@@ -96,7 +96,7 @@ pub(crate) fn is_inside(child: &str, parent: &str) -> bool {
 /// twice.
 #[tauri::command]
 pub async fn add_library_folder(
-    app: tauri::AppHandle,
+    paths: State<'_, crate::paths::AppPaths>,
     path: String,
     db: State<'_, Db>,
     // Where downloads are kept is now a choice, and this guard is only as good
@@ -111,7 +111,7 @@ pub async fn add_library_folder(
     // Downloaded YouTube audio lives in the app's own folder. Scanning it would
     // have the scanner try to claim those files as separate local tracks, so
     // adding it -- or anything containing it -- is refused up front.
-    if let Ok(downloads) = crate::download_dir::resolve(&app, &chosen) {
+    if let Ok(downloads) = crate::download_dir::resolve(&paths, &chosen) {
         if let Some(downloads_key) = downloads.to_str().map(comparison_key) {
             if candidate.key == downloads_key || is_inside(&downloads_key, &candidate.key) {
                 return Err(

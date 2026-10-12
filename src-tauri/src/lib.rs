@@ -19,6 +19,7 @@ mod eq_bench;
 mod media_controls;
 mod netease;
 mod now_playing;
+mod paths;
 mod library;
 mod loudness;
 mod lrclib;
@@ -82,6 +83,13 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
 
+            // Asked once, here, and handed to the core from now on. Startup
+            // already stops when the platform has no answer, so nothing later
+            // has to cope with not knowing -- and no domain module has to ask
+            // Tauri where its own files are.
+            let paths = paths::AppPaths::new(data_dir.clone());
+            app.manage(paths.clone());
+
             // Blocking here, rather than spawning, makes "the database is
             // ready" an invariant the frontend can rely on -- otherwise the
             // window can load and call a command before the pool is managed.
@@ -89,11 +97,14 @@ pub fn run() {
             let pool = db.pool.clone();
             app.manage(db);
             app.manage(scanner::ScanLock::new());
-            app.manage(download::DownloadLock::new());
             // Empty until the frontend restores the setting and tells us. Until
             // then `resolve` answers with the default, which is what a fresh
             // install wants anyway.
-            app.manage(download_dir::DownloadDir::default());
+            //
+            // Kept as a handle: the settings commands change it and the
+            // download worker below reads it, and both must see one choice.
+            let download_dir = download_dir::DownloadDir::default();
+            app.manage(download_dir.clone());
             app.manage(download_dir::CacheDir::default());
 
             // Where the core announces what happened. Built once and shared:
@@ -104,11 +115,11 @@ pub fn run() {
                 std::sync::Arc::new(shell::events::TauriEvents::new(app.handle().clone()));
             app.manage(events.clone());
 
-            // The download queue and the one worker that drains it. Managed
-            // before the worker starts, because the worker reads the queue
-            // back out of managed state rather than keeping its own copy.
+            // The download queue and the one worker that drains it. One
+            // queue: the commands reach it through managed state, the worker
+            // through a clone of the same handle.
             let (queue, doorbell) = downloads::Downloads::new(events.clone());
-            app.manage(queue);
+            app.manage(queue.clone());
 
             // yt-dlp updates itself by rewriting its own executable, which the
             // install directory does not permit. Staging a copy in app data is
@@ -123,7 +134,7 @@ pub fn run() {
             // ffmpeg is not staged. It does not break when YouTube changes, and
             // it is 110 MB of copying to no purpose.
             let staged = matches!(
-                sidecar::seed(app.handle(), sidecar::Tool::YtDlp),
+                sidecar::seed(&paths, sidecar::Tool::YtDlp),
                 Ok(sidecar::Seed::Refreshed)
             );
 
@@ -139,13 +150,13 @@ pub fn run() {
             // reports "ffmpeg not found" per track, with the rest of the app --
             // library, playlists, settings -- still usable. Failing to launch
             // would tell the user less and cost them more.
-            let ffmpeg = sidecar::resolve(app.handle(), sidecar::Tool::Ffmpeg)
+            let ffmpeg = sidecar::resolve(&paths, sidecar::Tool::Ffmpeg)
                 .ok()
                 .map(|found| found.path);
 
             // Resolved once: the coordinator needs it to turn a saved YouTube
             // track into a playable stream.
-            let yt_dlp = sidecar::resolve(app.handle(), sidecar::Tool::YtDlp)
+            let yt_dlp = sidecar::resolve(&paths, sidecar::Tool::YtDlp)
                 .ok()
                 .map(|found| found.path);
 
@@ -166,11 +177,19 @@ pub fn run() {
             // Drains the download queue, one track at a time, for as long as
             // the app runs. Started here because it needs the pool and the
             // cover store, and both are about to be moved elsewhere.
+            //
+            // The lock is the worker's alone: downloads are the only writes
+            // it guards, and they all run through here.
             downloads::spawn_worker(
-                app.handle().clone(),
-                events.clone(),
-                pool.clone(),
-                cover_store.clone(),
+                queue,
+                download::Downloader {
+                    paths: paths.clone(),
+                    lock: download::DownloadLock::new(),
+                    chosen: download_dir,
+                    events: events.clone(),
+                    pool: pool.clone(),
+                    covers: cover_store.clone(),
+                },
                 doorbell,
             );
 
@@ -301,8 +320,9 @@ pub fn run() {
             // itself: that the binary underneath it was written moments ago
             // by an install or an upgrade, which is worth a check of its own
             // rather than a place in the daily rota.
-            app.manage(updater::Updater::new(events));
-            updater::spawn(app.handle(), staged);
+            let updater = updater::Updater::new(events, paths);
+            app.manage(updater.clone());
+            updater::spawn(&updater, staged);
 
             // The window is created hidden so that the first frame the user
             // sees is already themed and laid out -- an undecorated window

@@ -23,7 +23,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use tauri::{AppHandle, Manager, State};
+use tauri::State;
+
+use crate::paths::AppPaths;
 
 /// The folder downloads are written to, when the listener has chosen one.
 ///
@@ -52,12 +54,8 @@ impl DownloadDir {
 /// folder the listener would add to their library, or the scanner would try to
 /// claim these files as local tracks. That hazard is exactly what
 /// [`check_choice`] has to enforce once the location becomes a choice.
-pub fn default_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Could not locate the app data directory: {e}"))?
-        .join("downloads"))
+pub fn default_dir(paths: &AppPaths) -> PathBuf {
+    paths.data_dir().join("downloads")
 }
 
 /// Where downloads go right now, created if it is not there yet.
@@ -68,14 +66,14 @@ pub fn default_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// and a download that lands somewhere valid beats an error that explains a
 /// preference. The row records an absolute path either way, so nothing later
 /// has to guess which folder a given file came from.
-pub fn resolve(app: &AppHandle, chosen: &DownloadDir) -> Result<PathBuf, String> {
+pub fn resolve(paths: &AppPaths, chosen: &DownloadDir) -> Result<PathBuf, String> {
     if let Some(dir) = chosen.get() {
         if usable(&dir) {
             return Ok(dir);
         }
     }
 
-    let dir = default_dir(app)?;
+    let dir = default_dir(paths);
     std::fs::create_dir_all(&dir)
         .map_err(|e| format!("Could not create the downloads folder: {e}"))?;
     Ok(dir)
@@ -266,11 +264,11 @@ fn free_space(path: &Path) -> Option<u64> {
 /// most misleading.
 #[tauri::command]
 pub async fn download_folder(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     chosen: State<'_, DownloadDir>,
 ) -> Result<FolderReport, String> {
-    let in_use = resolve(&app, &chosen)?;
-    let default = default_dir(&app)?;
+    let in_use = resolve(&paths, &chosen)?;
+    let default = default_dir(&paths);
     let is_default = in_use == default;
 
     crate::runtime::spawn_blocking(move || report(in_use, is_default))
@@ -285,7 +283,7 @@ pub async fn download_folder(
 /// that can take minutes and fail halfway.
 #[tauri::command]
 pub async fn set_download_folder(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     db: State<'_, crate::db::Db>,
     chosen: State<'_, DownloadDir>,
     path: Option<String>,
@@ -295,7 +293,7 @@ pub async fn set_download_folder(
         // Through `resolve` so the default folder exists before it is measured:
         // on a fresh install it has never been created, and reporting it as
         // unreadable would read as a fault rather than as an empty folder.
-        let in_use = resolve(&app, &chosen)?;
+        let in_use = resolve(&paths, &chosen)?;
         return crate::runtime::spawn_blocking(move || report(in_use, true))
             .await
             .map_err(|e| e.to_string());
@@ -315,8 +313,8 @@ pub async fn set_download_folder(
 
     chosen.set(Some(checked));
 
-    let in_use = resolve(&app, &chosen)?;
-    let is_default = in_use == default_dir(&app)?;
+    let in_use = resolve(&paths, &chosen)?;
+    let is_default = in_use == default_dir(&paths);
 
     crate::runtime::spawn_blocking(move || report(in_use, is_default))
         .await
@@ -397,11 +395,11 @@ fn copy_then_delete(from: &Path, to: &Path) -> Result<(), String> {
 /// move for it would only hide that.
 #[tauri::command]
 pub async fn move_downloads(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     db: State<'_, crate::db::Db>,
     chosen: State<'_, DownloadDir>,
 ) -> Result<MoveReport, String> {
-    let destination = resolve(&app, &chosen)?;
+    let destination = resolve(&paths, &chosen)?;
 
     let rows: Vec<(i64, String)> = sqlx::query_as(
         "SELECT id, local_path FROM tracks
@@ -738,13 +736,8 @@ impl CacheDir {
 }
 
 /// The cache folder the app would use if nobody had chosen one.
-pub fn default_cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app
-        .path()
-        .app_data_dir()
-        .map_err(|e| format!("Could not locate the app data directory: {e}"))?
-        .join("cache")
-        .join("audio"))
+pub fn default_cache_dir(paths: &AppPaths) -> PathBuf {
+    paths.data_dir().join("cache").join("audio")
 }
 
 /// What a cache move did.
@@ -764,11 +757,11 @@ pub struct CacheMove {
 /// Reports where the cache is kept and what is there.
 #[tauri::command]
 pub async fn cache_folder(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     cache: State<'_, crate::audio_cache::AudioCache>,
 ) -> Result<FolderReport, String> {
     let in_use = cache.dir();
-    let is_default = in_use == default_cache_dir(&app)?;
+    let is_default = in_use == default_cache_dir(&paths);
 
     crate::runtime::spawn_blocking(move || report(in_use, is_default))
         .await
@@ -783,7 +776,7 @@ pub async fn cache_folder(
 /// see `audio_cache::relocate`. There is no useful "change it but leave them".
 #[tauri::command]
 pub async fn set_cache_folder(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     db: State<'_, crate::db::Db>,
     chosen: State<'_, CacheDir>,
     cache: State<'_, crate::audio_cache::AudioCache>,
@@ -792,7 +785,7 @@ pub async fn set_cache_folder(
     let destination = match path {
         None => {
             chosen.set(None);
-            default_cache_dir(&app)?
+            default_cache_dir(&paths)
         }
         Some(path) => {
             let library: Vec<String> = sqlx::query_scalar("SELECT path FROM library_folders")
@@ -811,7 +804,7 @@ pub async fn set_cache_folder(
         }
     };
 
-    let is_default = destination == default_cache_dir(&app)?;
+    let is_default = destination == default_cache_dir(&paths);
     let cache = (*cache).clone();
 
     // Blocking, and off the runtime: this walks and copies a folder that can

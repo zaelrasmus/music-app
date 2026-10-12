@@ -1,9 +1,10 @@
 use serde::Serialize;
 use sqlx::{FromRow, Row};
-use tauri::{AppHandle, State};
+use tauri::State;
 
 use crate::db::Db;
 use crate::events::{AppEvent, Events};
+use crate::paths::AppPaths;
 use crate::scanner::{self, ScanLock, ScanSummary};
 
 /// Deliberately minimal -- the real track view is the next task.
@@ -277,7 +278,7 @@ pub(crate) const SET_IN_LIBRARY: &str = "UPDATE tracks
 /// until then the provider's thumbnail URL is doing the job for free.
 #[tauri::command]
 pub async fn set_in_library(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     events: State<'_, Events>,
     db: State<'_, Db>,
     covers: State<'_, crate::covers::CoverStore>,
@@ -300,7 +301,7 @@ pub async fn set_in_library(
     // not throw its cover away: the row survives, history still shows it, and
     // re-filing it would only have to fetch the same bytes again.
     if in_library {
-        crate::covers::ensure_for_track_detached(&app, &events, &db.pool, &covers, track_id);
+        crate::covers::ensure_for_track_detached(&paths, &events, &db.pool, &covers, track_id);
     }
 
     Ok(())
@@ -459,7 +460,7 @@ fn set_many_statement(
 /// of the problem the scan already had.
 #[tauri::command]
 pub async fn set_many_in_library(
-    app: AppHandle,
+    paths: State<'_, AppPaths>,
     events: State<'_, Events>,
     db: State<'_, Db>,
     covers: State<'_, crate::covers::CoverStore>,
@@ -485,10 +486,11 @@ pub async fn set_many_in_library(
         let pool = db.pool.clone();
         let covers = covers.inner().clone();
         let events = events.inner().clone();
+        let paths = paths.inner().clone();
         crate::runtime::spawn(async move {
             for track_id in changed {
                 crate::covers::ensure_for_track(
-                    app.clone(),
+                    paths.clone(),
                     events.clone(),
                     pool.clone(),
                     covers.clone(),

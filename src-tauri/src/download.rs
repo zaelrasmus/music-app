@@ -4,9 +4,13 @@ use std::process::Command;
 use std::sync::Mutex;
 
 use sqlx::Row;
-use tauri::{AppHandle, Manager, State};
+use tauri::State;
 
+use crate::covers::CoverStore;
 use crate::db::Db;
+use crate::download_dir::DownloadDir;
+use crate::events::Events;
+use crate::paths::AppPaths;
 use crate::providers::Provider;
 use crate::sidecar::{self, Tool};
 
@@ -76,23 +80,40 @@ pub(crate) const FINISH_DOWNLOAD: &str = "UPDATE tracks
          uploaded_at = COALESCE(uploaded_at, ?)
      WHERE id = ?";
 
+/// Everything a download reaches for, gathered once for the worker.
+///
+/// Handed over at startup rather than looked up per job, so downloading needs
+/// no app to ask: the worker owns this and nothing else can reach into it.
+pub struct Downloader {
+    pub paths: AppPaths,
+    pub lock: DownloadLock,
+    /// The listener's chosen folder. Shared with the settings commands, so a
+    /// change there is seen by the very next download.
+    pub chosen: DownloadDir,
+    pub events: Events,
+    pub pool: sqlx::SqlitePool,
+    pub covers: CoverStore,
+}
+
 /// Downloads a saved YouTube track for offline playback.
 ///
 /// The audio is **stream-copied**, never re-encoded: yt-dlp resolves the best
 /// audio-only format and ffmpeg muxes those exact packets into a file. What
 /// lands on disk is bit-identical to what YouTube served.
-pub(crate) async fn fetch_track(
-    app: &AppHandle,
-    events: &crate::events::Events,
-    pool: &sqlx::SqlitePool,
-    covers: &crate::covers::CoverStore,
-    track_id: i64,
-) -> Result<(), String> {
+pub(crate) async fn fetch_track(deps: &Downloader, track_id: i64) -> Result<(), String> {
+    let Downloader {
+        paths,
+        lock,
+        chosen,
+        events,
+        pool,
+        covers,
+    } = deps;
+
     // Still claimed, even though the queue runs one job at a time: the queue
     // is not the only way in -- the player's own background caching writes to
     // this directory too -- and this is the guard that makes two writes to one
     // file impossible rather than merely unlikely.
-    let lock = app.state::<DownloadLock>();
     let _guard = lock.try_claim(track_id)?;
 
     let row = sqlx::query("SELECT source, state, remote_id, remote_url FROM tracks WHERE id = ?")
@@ -122,12 +143,11 @@ pub(crate) async fn fetch_track(
         ));
     }
 
-    let yt_dlp = sidecar::resolve(app, Tool::YtDlp)?.path;
-    let ffmpeg = sidecar::resolve(app, Tool::Ffmpeg)?.path;
+    let yt_dlp = sidecar::resolve(paths, Tool::YtDlp)?.path;
+    let ffmpeg = sidecar::resolve(paths, Tool::Ffmpeg)?.path;
     // Read per download rather than once at startup, because it is a setting:
-    // the answer can change between one download and the next. Taken from
-    // managed state the same way `DownloadLock` above is.
-    let dir = crate::download_dir::resolve(app, &app.state::<crate::download_dir::DownloadDir>())?;
+    // the answer can change between one download and the next.
+    let dir = crate::download_dir::resolve(paths, chosen)?;
 
     // Names are keyed by provider *and* id: SoundCloud ids are plain integers,
     // so an id alone could collide with another provider's in one directory.
@@ -158,7 +178,7 @@ pub(crate) async fn fetch_track(
     // A downloaded track is meant to work with the network off, and a
     // thumbnail URL does not. This is the other half of what filing it in the
     // library just did.
-    crate::covers::ensure_for_track_detached(app, events, pool, covers, track_id);
+    crate::covers::ensure_for_track_detached(paths, events, pool, covers, track_id);
 
     Ok(())
 }

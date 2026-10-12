@@ -40,7 +40,7 @@ Branch: `refactor/hexagonal-core`
 - [x] 1. Baseline checks + architecture ratchet test (allowlist of modules that may reference `tauri`)
 - [x] 2. Replace `tauri::async_runtime` in domain code with tokio
 - [x] 3. Event-sink port replacing `AppHandle` + `Emitter` outside adapters
-- [ ] 4. App-paths injection replacing `AppHandle` + `Manager` path/state lookups
+- [x] 4. App-paths injection replacing `AppHandle` + `Manager` path/state lookups
 - [ ] 5. Move command handlers into `shell/commands/` adapters (by area, several commits)
 - [ ] 6. Cargo workspace: move Tauri-free modules into a `core` crate without a `tauri` dependency
 - [ ] 7. Typed command/event contract with generated TS types
@@ -127,7 +127,33 @@ Branch: `refactor/hexagonal-core`
   Baseline comparison not run (worktree build needs the yt-dlp sidecar too).
   Clippy 18 matching lines (was 20), build links.
 
+- Commit `1796c46`. Native review consent: declined for this candidate.
+
+### Task 4 — app paths + explicit handles
+
+- New `src/paths.rs` (core): `AppPaths { data_dir }`, built once in setup
+  (startup already aborts if the data dir is unavailable).
+- `sidecar`, `download_dir`, `updater`, `covers`, `youtube`, `radio`,
+  `collections` take `&AppPaths`; `Downloads`, `Updater`, `DownloadDir` are
+  `Arc`-backed clonable handles (shared state verified); new
+  `download::Downloader` bundle for the worker, which now owns `DownloadLock`.
+- RED: new `domain_modules_touch_tauri_only_through_commands` listed 16
+  offenders (AppHandle/Manager imports and params); GREEN: 5 architecture
+  tests pass. Domain modules now touch Tauri only via `#[tauri::command]`
+  and `State<..>`. No `ALLOWED` removals possible yet (all have commands).
+- Behaviour deltas: `decoder_status`/`yt_dlp_status` return `Result` (always
+  Ok; same webview value); unreachable "app data directory" errors removed.
+- Per-target `-j 1`: architecture 5, library_query 10, playlists 23,
+  two_tier_queue 9 green. lib 601/1 failed and player_progress 43/1 failed
+  in the full run; both failures classified flaky: gapless passed on rerun;
+  `engine::...the_decode_a_reopen_rebuilds_is_the_same_audio` passed 5/5
+  isolated and in a full `--lib` rerun (602/0) -- it drains ffmpeg faster
+  than it decodes under load and counts silence as a slower tone. Clippy 16
+  matching lines (was 18), build links.
+
 ### Follow-ups (outside this feature)
 
 - Flaky: `player_progress::gapless_measurably_shortens_the_handover`.
+- Flaky: `engine::reopen_audio_tests::the_decode_a_reopen_rebuilds_is_the_same_audio`
+  (should wait for real audio or fail on `starved`, not measure silence).
 - Broken: `bun run check` (TypeScript 7 vs svelte-check).
