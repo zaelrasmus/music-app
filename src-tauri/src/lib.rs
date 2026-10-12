@@ -51,6 +51,11 @@ pub fn run() {
             // Before anything reads a setting, so the first read already sees
             // what the old store held. Never stops startup.
             shell::legacy_settings::import(app.handle(), &db);
+            // Read once, after the import, and shared from here on: the player
+            // saves into it, and the shell reads current values out of it.
+            let preferences =
+                tauri::async_runtime::block_on(music_core::preferences::Preferences::load(pool.clone()));
+            app.manage(preferences.clone());
             app.manage(db);
             app.manage(music_core::scanner::ScanLock::new());
             // Empty until the frontend restores the setting and tells us. Until
@@ -247,23 +252,25 @@ pub fn run() {
 
             match now_playing {
                 Some(now_playing) => {
-                    app.manage(music_core::player::spawn(
+                    app.manage(music_core::player::spawn_with_preferences(
                         now_playing,
                         pool,
                         ffmpeg,
                         yt_dlp,
                         Some(audio_cache),
                         active_output,
+                        preferences,
                     ));
                 }
                 None => {
-                    app.manage(music_core::player::spawn(
+                    app.manage(music_core::player::spawn_with_preferences(
                         shell::events::TauriPlayerEvents::new(app.handle().clone()),
                         pool,
                         ffmpeg,
                         yt_dlp,
                         Some(audio_cache),
                         active_output,
+                        preferences,
                     ));
                 }
             }
@@ -370,6 +377,7 @@ pub fn run() {
             shell::commands::player::reorder_queue,
             shell::commands::player::clear_queue,
             shell::commands::player::request_queue_state,
+            shell::commands::player::request_player_state,
             shell::commands::player::restore_playback,
             shell::commands::player::set_keep_abandoned,
             shell::commands::player::toggle_play_pause,

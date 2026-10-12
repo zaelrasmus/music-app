@@ -132,7 +132,20 @@ Decisions:
     writer task on the core runtime, unchanged values skipped, `flush` for
     deterministic tests); `Settings::apply` became `pub(crate)`. RED: 10
     compile errors (no `Preferences`); GREEN: 5 tests. Settings tests 8 still
-    green; check shows baseline warnings only.
+    green; check shows baseline warnings only. Commit `04787c6`.
+  - 3a-2: the coordinator saves each player setting from its own state right
+    after applying the command (clamped volume/ceiling/LUFS, volume change
+    unmutes, EQ gains read back from the filter, output device saved as
+    chosen even if unplugged). `spawn` keeps its signature (no persistence);
+    `spawn_with_preferences` is what the app uses. New
+    `PlayerCommand::RequestPlayerState` + `request_player_state` command
+    (handlers 113 -> 114, addition only). Setup builds `Preferences` after
+    the legacy import and manages it.
+    RED: `settings_persistence` failed to compile (no `spawn_with_preferences`,
+    no `RequestPlayerState`); GREEN: 4 tests. Full per-target `-j 1`: core
+    lib 615/66, settings_persistence 4, two_tier_queue 9, playlists 23,
+    library_query 10, bindings 1, player_progress 44/2, app lib 3,
+    architecture 4; check baseline warnings only; build links.
   - 3b (Svelte): stores read from the core; domain `readSetting`/
     `writeSetting` and restore pushes removed (`resume` stays until task 4).
 - [ ] 4. Resume position owned by the core

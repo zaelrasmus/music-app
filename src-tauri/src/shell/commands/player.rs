@@ -64,6 +64,11 @@ pub async fn request_queue_state(player: State<'_, PlayerHandle>) -> Result<(), 
 }
 
 #[tauri::command]
+pub async fn request_player_state(player: State<'_, PlayerHandle>) -> Result<(), String> {
+    music_core::player::request_player_state(&player).await
+}
+
+#[tauri::command]
 pub async fn set_keep_abandoned(
     enabled: bool,
     player: State<'_, PlayerHandle>,

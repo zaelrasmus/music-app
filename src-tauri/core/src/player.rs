@@ -10,7 +10,9 @@ use crate::engine::{self, AudioEngine, EngineEvent, SUPERSEDED};
 use crate::audio_cache::AudioCache;
 use crate::playable::{get_playable_source, PlayableSource, PlayableTrack};
 use crate::providers::Provider;
+use crate::preferences::Preferences;
 use crate::queue::PlayerQueue;
+use crate::settings::Setting;
 
 /// Re-exported because it already forms part of this module public surface --
 /// `PlayerCommand::SetRepeat` takes one and `PlayerStatus` returns one -- and
@@ -333,6 +335,9 @@ pub enum PlayerCommand {
     ClearQueue,
     /// Asks for a `player-queue` event, for a panel that just mounted.
     RequestQueueState,
+    /// Asks for a `player-state` event, for a shell that started listening
+    /// after the player had already settled.
+    RequestPlayerState,
     /// Puts a track back in the bar at the position it was left, without
     /// loading it. Sent once at startup.
     Restore {
@@ -407,6 +412,7 @@ impl PlayerCommand {
                 | PlayerCommand::SetVolumeCeiling(_)
                 | PlayerCommand::SetTargetLufs(_)
                 | PlayerCommand::Seek(_)
+                | PlayerCommand::RequestPlayerState
         )
     }
 }
@@ -622,10 +628,15 @@ struct Coordinator<E: PlayerEvents> {
     /// Applied by the load rather than as a seek afterwards, so a stream does
     /// not start ffmpeg once at zero and again at the real position.
     resume_at: Option<Duration>,
+    /// Where the settings the listener changes are saved. `None` keeps them
+    /// for this run only, which is what tests that are not about settings
+    /// want.
+    preferences: Option<Preferences>,
     events: E,
 }
 
-/// Starts the engine thread and the coordinator task.
+/// Starts the engine thread and the coordinator task, without saving any
+/// setting it is given.
 pub fn spawn<E: PlayerEvents>(
     events: E,
     pool: SqlitePool,
@@ -633,6 +644,36 @@ pub fn spawn<E: PlayerEvents>(
     yt_dlp: Option<std::path::PathBuf>,
     audio_cache: Option<AudioCache>,
     active_output: crate::device_watch::ActiveOutput,
+) -> PlayerHandle {
+    start(events, pool, ffmpeg, yt_dlp, audio_cache, active_output, None)
+}
+
+/// Starts the player and has it save every setting it applies.
+///
+/// The coordinator saves its own state after a command rather than the value
+/// the command carried, so what comes back on the next launch is what was
+/// actually heard: the clamped volume, the bounded loudness target, the unmute
+/// a volume change implies.
+pub fn spawn_with_preferences<E: PlayerEvents>(
+    events: E,
+    pool: SqlitePool,
+    ffmpeg: Option<std::path::PathBuf>,
+    yt_dlp: Option<std::path::PathBuf>,
+    audio_cache: Option<AudioCache>,
+    active_output: crate::device_watch::ActiveOutput,
+    preferences: Preferences,
+) -> PlayerHandle {
+    start(events, pool, ffmpeg, yt_dlp, audio_cache, active_output, Some(preferences))
+}
+
+fn start<E: PlayerEvents>(
+    events: E,
+    pool: SqlitePool,
+    ffmpeg: Option<std::path::PathBuf>,
+    yt_dlp: Option<std::path::PathBuf>,
+    audio_cache: Option<AudioCache>,
+    active_output: crate::device_watch::ActiveOutput,
+    preferences: Option<Preferences>,
 ) -> PlayerHandle {
     let (engine_tx, engine_rx) = mpsc::unbounded_channel();
     let engine = engine::spawn(engine_tx, ffmpeg.clone(), active_output);
@@ -692,6 +733,7 @@ pub fn spawn<E: PlayerEvents>(
             stalled: false,
             stalled_since: None,
             resume_at: None,
+            preferences,
             events,
         }
         .run(command_rx, engine_rx, loads_rx, prepares_rx, levels_rx)
@@ -816,6 +858,13 @@ impl<E: PlayerEvents> Coordinator<E> {
         }
     }
 
+    /// Saves a setting the listener just changed, if this player saves any.
+    fn remember(&self, setting: Setting) {
+        if let Some(preferences) = &self.preferences {
+            preferences.set(setting);
+        }
+    }
+
     async fn handle_command(&mut self, command: PlayerCommand) {
         let affects_queue = command.affects_queue();
 
@@ -873,6 +922,9 @@ impl<E: PlayerEvents> Coordinator<E> {
             PlayerCommand::ClearQueue => self.queue.clear_manual(),
 
             PlayerCommand::RequestQueueState => {}
+
+            // The state emission every command ends with is the answer.
+            PlayerCommand::RequestPlayerState => {}
 
             PlayerCommand::Restore {
                 track_id,
@@ -959,14 +1011,18 @@ impl<E: PlayerEvents> Coordinator<E> {
                     self.muted = false;
                 }
                 self.apply_volume();
+                self.remember(Setting::Volume(self.volume));
+                self.remember(Setting::Muted(self.muted));
             }
 
             PlayerCommand::SetMuted(muted) => {
                 self.muted = muted;
                 self.apply_volume();
+                self.remember(Setting::Muted(self.muted));
             }
             PlayerCommand::SetNormalize(on) => {
                 self.normalize = on;
+                self.remember(Setting::NormalizeLoudness(on));
                 // Re-read rather than trusting a stale figure: switching this on
                 // mid-track is the whole point, and the reading may have landed
                 // since the track started.
@@ -982,6 +1038,11 @@ impl<E: PlayerEvents> Coordinator<E> {
                 // -- the same path a device being unplugged takes, and the
                 // place the prepared decode is already dropped for being built
                 // at the old device's rate.
+                //
+                // Saved before it is tried: a device that is unplugged right
+                // now is still the one the listener picked, and should be used
+                // again once it is back.
+                self.remember(Setting::OutputDevice(id.clone()));
                 if let Err(e) = self.engine.set_output_device(id) {
                     self.events.error(e);
                 }
@@ -989,7 +1050,10 @@ impl<E: PlayerEvents> Coordinator<E> {
 
             // Straight through to the shared atomics the audio thread reads.
             // No decode restart and no gap: the change lands on the next frame.
-            PlayerCommand::SetTrimSilence(on) => self.trim_silence = on,
+            PlayerCommand::SetTrimSilence(on) => {
+                self.trim_silence = on;
+                self.remember(Setting::TrimSilence(on));
+            }
 
             PlayerCommand::SetSleepTimer(sleep) => {
                 match sleep {
@@ -1022,24 +1086,37 @@ impl<E: PlayerEvents> Coordinator<E> {
 
             PlayerCommand::SetGapless(on) => {
                 self.gapless = on;
+                self.remember(Setting::Gapless(on));
                 // Nothing is un-queued. Whatever is already appended plays as
                 // it was going to; the setting decides the *next* handover.
             }
 
             PlayerCommand::SetEqualizerEnabled(on) => {
                 self.engine.equaliser().set_enabled(on);
+                self.remember(Setting::EqualizerEnabled(on));
             }
             PlayerCommand::SetEqualizerBands(bands) => {
-                self.engine.equaliser().set_gains(&bands);
+                let equaliser = self.engine.equaliser();
+                equaliser.set_gains(&bands);
+                // Read back, so the saved curve is the one the filter took.
+                let applied = equaliser.gains().iter().map(|&gain| gain as f64).collect();
+                self.remember(Setting::EqualizerGains(Some(applied)));
             }
 
             // Both change the preview, so both re-emit the queue.
-            PlayerCommand::SetRepeat(mode) => self.queue.set_repeat(mode),
-            PlayerCommand::SetShuffle(on) => self.queue.set_shuffle(on),
+            PlayerCommand::SetRepeat(mode) => {
+                self.remember(Setting::Repeat(mode));
+                self.queue.set_repeat(mode);
+            }
+            PlayerCommand::SetShuffle(on) => {
+                self.queue.set_shuffle(on);
+                self.remember(Setting::Shuffle(on));
+            }
 
             PlayerCommand::SetLoopQueue(on) => self.queue.set_loop_manual(on),
             PlayerCommand::SetVolumeCeiling(db) => {
                 self.ceiling_db = db.clamp(MIN_CEILING_DB, 0.0);
+                self.remember(Setting::VolumeCeilingDb(self.ceiling_db as f64));
                 // Heard immediately: a ceiling that only took effect on the
                 // next track would look like it had done nothing.
                 self.apply_volume();
@@ -1050,6 +1127,7 @@ impl<E: PlayerEvents> Coordinator<E> {
                     crate::loudness::MIN_TARGET_LUFS,
                     crate::loudness::MAX_TARGET_LUFS,
                 );
+                self.remember(Setting::TargetLufs(self.target_lufs as f64));
                 // The gain is derived from the target, so the track playing
                 // right now has to be re-derived -- and heard, because moving
                 // this and hearing nothing is how a setting gets called broken.
@@ -1060,7 +1138,10 @@ impl<E: PlayerEvents> Coordinator<E> {
                 self.apply_track_gain();
             }
 
-            PlayerCommand::SetKeepAbandoned(enabled) => self.keep_abandoned = enabled,
+            PlayerCommand::SetKeepAbandoned(enabled) => {
+                self.keep_abandoned = enabled;
+                self.remember(Setting::KeepAbandoned(enabled));
+            }
 
             PlayerCommand::Seek(seconds) => {
                 if self.state != PlaybackState::Stopped {
@@ -2900,6 +2981,15 @@ pub async fn clear_queue(player: &PlayerHandle) -> Result<(), String> {
 /// and having two ways to learn the same thing is how they drift apart.
 pub async fn request_queue_state(player: &PlayerHandle) -> Result<(), String> {
     player.send(PlayerCommand::RequestQueueState)
+}
+
+/// Asks the coordinator to re-emit `player-state`.
+///
+/// The same shape as [`request_queue_state`], for the same reason: a shell
+/// that starts listening after the player has settled gets the current state
+/// without having to push a setting to provoke one.
+pub async fn request_player_state(player: &PlayerHandle) -> Result<(), String> {
+    player.send(PlayerCommand::RequestPlayerState)
 }
 
 /// Whether to keep a complete copy of tracks abandoned part-way through.
