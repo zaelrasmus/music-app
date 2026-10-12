@@ -1,0 +1,96 @@
+//! Which modules are allowed to know about Tauri.
+//!
+//! The core is being made UI-agnostic so a Kotlin or native desktop shell can
+//! drive it the way the webview does today. Until the Tauri-free modules move
+//! into their own crate -- where the compiler enforces the boundary -- this
+//! test is the boundary.
+//!
+//! It is a ratchet in both directions. A module outside the list that starts
+//! referencing Tauri fails, because that is new coupling. A module on the list
+//! that no longer references Tauri also fails, because the list must shrink as
+//! the decoupling lands; otherwise the allowance quietly outlives its reason.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+
+/// Modules that still reference Tauri. Shrinks; never grows.
+///
+/// `lib` is the composition root and stays here for good: it builds the Tauri
+/// app and wires the adapters. Every other entry is a debt being paid down.
+const ALLOWED: &[&str] = &[
+    "audio_cache",
+    "collections",
+    "covers",
+    "download",
+    "download_dir",
+    "downloads",
+    "infer",
+    "lib",
+    "library",
+    "loudness",
+    "lyrics",
+    "now_playing",
+    "player",
+    "playlists",
+    "providers",
+    "radio",
+    "scanner",
+    "search",
+    "sidecar",
+    "soundcloud",
+    "stream_urls",
+    "tags",
+    "tracks",
+    "updater",
+    "waveform",
+    "youtube",
+];
+
+/// A reference outside a comment line. Doc and line comments mention Tauri
+/// legitimately, and counting them would make the list impossible to empty.
+fn references_tauri(source: &str) -> bool {
+    source
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| !line.starts_with("//"))
+        .any(|line| {
+            line.contains("tauri::") || line.contains("tauri_plugin") || line.starts_with("use tauri")
+        })
+}
+
+fn coupled_modules() -> BTreeSet<String> {
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    fs::read_dir(&src)
+        .expect("src directory is readable")
+        .map(|entry| entry.expect("directory entry").path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+        .filter(|path| references_tauri(&fs::read_to_string(path).expect("source file is UTF-8")))
+        .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn only_allowed_modules_reference_tauri() {
+    let allowed: BTreeSet<String> = ALLOWED.iter().map(|m| m.to_string()).collect();
+    let coupled = coupled_modules();
+
+    let new_coupling: Vec<_> = coupled.difference(&allowed).collect();
+    let stale_allowance: Vec<_> = allowed.difference(&coupled).collect();
+
+    assert!(
+        new_coupling.is_empty(),
+        "these modules reference Tauri but are not in ALLOWED: {new_coupling:?}"
+    );
+    assert!(
+        stale_allowance.is_empty(),
+        "these modules no longer reference Tauri; remove them from ALLOWED: {stale_allowance:?}"
+    );
+}
+
+#[test]
+fn comment_lines_do_not_count_as_coupling() {
+    assert!(!references_tauri("//! Talks to tauri::AppHandle elsewhere.\nfn f() {}"));
+    assert!(references_tauri("use tauri::State;"));
+    assert!(references_tauri("    let _ = tauri::async_runtime::spawn(async {});"));
+}

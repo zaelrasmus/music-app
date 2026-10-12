@@ -1,0 +1,89 @@
+# Feature: hexagonal-core
+
+Goal: make the Rust core independent of Tauri so every UI (Svelte/Tauri desktop
+today, Kotlin on Android, a native desktop GUI later) is a replaceable adapter.
+
+Branch: `refactor/hexagonal-core`
+
+## Decisions
+
+- ffmpeg stays the only decoder (spawned process). A `Decoder` port may wrap it;
+  no second decoder.
+- Android UI is Kotlin. A Tauri-mobile UI bake-off may happen in Phase 4.
+- Strategy: decouple modules from Tauri **in place** (ratcheted by a guard
+  test), then move the Tauri-free modules into a separate crate. Moving first
+  would fight the module cycles (`engine -> stream_urls -> tracks -> covers`,
+  `youtube -> tracks`) and the compiler at the same time.
+- Platform ports (`Decoder`, `StreamResolver`, `AudioOutput`, `NowPlaying`,
+  `LibrarySource`) are introduced when a second adapter exists to validate their
+  shape (Phase 0 spike / Phase 4), not speculatively in Phase 1.
+- SQLite/sqlx stays concrete inside the core; no repository traits.
+
+## Coupling inventory (baseline)
+
+- `State<T>` extraction in command handlers (~100 commands).
+- `tauri::async_runtime::{spawn, spawn_blocking}` in domain code (~45 sites).
+- `AppHandle` + `Emitter` for events: covers, downloads, tracks, updater, player.
+- `AppHandle` + `Manager` for paths/state: sidecar, download, download_dir,
+  updater, collections, youtube, radio, library, loudness, waveform, playlists.
+
+## Phase 0 — Android spike (BLOCKED: no Android SDK/NDK/adb/Rust targets on this machine)
+
+- [ ] Kotlin MediaSessionService + SimpleBasePlayer driving a minimal Rust core via UniFFI
+- [ ] ffmpeg as `libffmpeg.so` executed from `nativeLibraryDir`
+- [ ] Locked-screen playback, audio focus, becoming-noisy
+- [ ] youtubedl-android resolve + measured latency/RAM
+- [ ] yt-dlp JS runtime requirement (Android and desktop)
+
+## Phase 1 — Tauri-free core (desktop, no behaviour change)
+
+- [x] 1. Baseline checks + architecture ratchet test (allowlist of modules that may reference `tauri`)
+- [ ] 2. Replace `tauri::async_runtime` in domain code with tokio
+- [ ] 3. Event-sink port replacing `AppHandle` + `Emitter` outside adapters
+- [ ] 4. App-paths injection replacing `AppHandle` + `Manager` path/state lookups
+- [ ] 5. Move command handlers into `commands/` adapters (by area, several commits)
+- [ ] 6. Cargo workspace: move Tauri-free modules into a `core` crate without a `tauri` dependency
+- [ ] 7. Typed command/event contract with generated TS types
+
+## Phase 2 — Dumb Svelte adapter
+
+- [ ] Settings owned by the core (out of `plugin-store`)
+- [ ] Radio autoplay state machine into the core
+- [ ] Resume-position persistence into the core
+- [ ] One typed API module replacing scattered `invoke` calls
+
+## Phase 3 — yt-dlp latency
+
+- [ ] Prefetch next-track resolution
+- [ ] Cache resolved URLs until expiry
+- [ ] Single-flight yt-dlp, one process at a time
+- [ ] Explicit "resolving" UI state
+
+## Phase 4 — Android adapter
+
+- [ ] `ffi` crate with UniFFI
+- [ ] SAF `LibrarySource`, youtubedl-android `StreamResolver`, MediaSession `NowPlaying`
+- [ ] arm64 ABI split + in-app yt-dlp self-update
+
+## Evidence
+
+(commit ids and check results recorded per task)
+
+### Environment notes
+
+- Build with `-j 2` on this machine: 15 GB RAM / ~19.5 GB commit limit; `-j 12`
+  and `-j 4` exhaust the paging file (os error 1455) and leave corrupted
+  artifacts in `target/`. A full `cargo clean` was needed once.
+- `bun run check` is broken before this feature: svelte-check needs
+  TypeScript 6 + 7 with `--tsgo` while only `typescript ~7.0.2` is installed.
+  Out of scope for Phase 1 (no frontend changes); fix separately.
+
+### Task 1 — baseline + ratchet
+
+- Baseline (`cargo test -j 2 --no-fail-fast`): lib 598 passed / 66 ignored;
+  library_query 10; player_progress 44 passed / 2 ignored (network);
+  playlists 23; two_tier_queue 9. 0 failures. `cargo check` and clippy: 0
+  errors (2 and 17 warnings, pre-existing).
+- `tests/architecture.rs`: RED with an empty allowlist (26 coupled modules
+  listed), GREEN with the allowlist, stale-entry direction proven by a
+  temporary `engine` entry (rejected), then reverted.
