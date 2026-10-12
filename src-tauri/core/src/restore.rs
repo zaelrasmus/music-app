@@ -8,7 +8,10 @@
 //! those paths save what they apply, restoring an unchanged value writes
 //! nothing back.
 
+use std::sync::Arc;
+
 use sqlx::SqlitePool;
+use tokio::sync::watch;
 
 use crate::audio_cache::{self, AudioCache};
 use crate::download_dir::{self, CacheDir, DownloadDir};
@@ -65,6 +68,36 @@ pub fn equalizer_curve(settings: &Settings) -> Option<Vec<f32>> {
         .map(|gains| gains.iter().map(|&gain| gain as f32).collect())
 }
 
+/// Whether [`storage`] has finished putting the saved folders back.
+///
+/// The folder restore runs in the background -- a saved folder on a network
+/// share can take seconds to answer, and the window should not wait for it --
+/// so anything that asks which folder is in use, or changes it, waits on this
+/// first. Asked too early, "which download folder?" gets the default and
+/// reads as if the saved one were gone; changed too early, the restore
+/// finishing afterwards would undo the listener's choice.
+#[derive(Clone)]
+pub struct StorageRestored(Arc<watch::Sender<bool>>);
+
+impl Default for StorageRestored {
+    fn default() -> Self {
+        Self(Arc::new(watch::channel(false).0))
+    }
+}
+
+impl StorageRestored {
+    /// Returns once the restore has finished, at once if it already has.
+    pub async fn wait(&self) {
+        let mut done = self.0.subscribe();
+        // Only fails if the sender is gone, which the `Arc` here rules out.
+        let _ = done.wait_for(|finished| *finished).await;
+    }
+
+    fn mark(&self) {
+        self.0.send_replace(true);
+    }
+}
+
 /// Puts back the cache limit and the chosen download and cache folders.
 ///
 /// Never fails. A saved folder that cannot be used -- an unplugged drive is
@@ -78,6 +111,7 @@ pub async fn storage(
     downloads: &DownloadDir,
     cache_dir: &CacheDir,
     cache: &AudioCache,
+    restored: &StorageRestored,
 ) {
     let settings = preferences.get();
 
@@ -113,4 +147,7 @@ pub async fn storage(
             eprintln!("the streaming cache is using its default folder: {e}");
         }
     }
+
+    // Whatever happened above is the answer now, including a fallback.
+    restored.mark();
 }

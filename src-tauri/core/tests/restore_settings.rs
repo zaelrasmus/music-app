@@ -213,7 +213,8 @@ async fn storage_is_restored_and_a_missing_folder_falls_back_without_forgetting_
     let cache_dir = CacheDir::default();
     let cache = AudioCache::new(dir.join("data").join("cache").join("audio"));
 
-    restore::storage(&paths, &pool, &preferences, &downloads, &cache_dir, &cache).await;
+    let restored = restore::StorageRestored::default();
+    restore::storage(&paths, &pool, &preferences, &downloads, &cache_dir, &cache, &restored).await;
     preferences.flush().await;
 
     assert_eq!(downloads.get(), None, "a folder that is not there falls back to the default");
@@ -227,4 +228,38 @@ async fn storage_is_restored_and_a_missing_folder_falls_back_without_forgetting_
         "kept, so it is used again once the drive is back"
     );
     assert_eq!(saved.cache_folder.as_deref(), Some(cached_in.as_str()));
+}
+
+#[tokio::test]
+async fn folder_questions_wait_until_the_saved_folders_are_back() {
+    let (dir, pool) = base("gate").await;
+    let paths = AppPaths::new(dir.join("data"));
+    let preferences = Preferences::load(pool.clone()).await;
+    let restored = restore::StorageRestored::default();
+
+    // Not yet: a question answered now would get the default folder and
+    // report it as if the saved one were gone.
+    let early = tokio::time::timeout(Duration::from_millis(50), restored.wait()).await;
+    assert!(early.is_err(), "waited for nothing");
+
+    // Marked even though the saved folder cannot be used: the answer is final.
+    settings::save(&pool, Setting::DownloadFolder(Some("Z:/not-there".into()))).await.unwrap();
+    restore::storage(
+        &paths,
+        &pool,
+        &preferences,
+        &DownloadDir::default(),
+        &CacheDir::default(),
+        &AudioCache::new(dir.join("data").join("cache").join("audio")),
+        &restored,
+    )
+    .await;
+
+    tokio::time::timeout(Duration::from_secs(1), restored.wait())
+        .await
+        .expect("answered once the restore finished");
+    // And for every later question, not just the first.
+    tokio::time::timeout(Duration::from_secs(1), restored.clone().wait())
+        .await
+        .expect("still answered");
 }

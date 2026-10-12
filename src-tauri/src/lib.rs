@@ -289,6 +289,8 @@ pub fn run() {
             // Spawned: a saved folder on a network share can take seconds to
             // answer, and the window should not wait for it. Downloads are
             // started by the listener, long after this has finished.
+            let restored = music_core::restore::StorageRestored::default();
+            app.manage(restored.clone());
             {
                 let (paths, pool, preferences) = (paths.clone(), pool.clone(), preferences.clone());
                 let (download_dir, cache_dir, audio_cache) =
@@ -301,6 +303,7 @@ pub fn run() {
                         &download_dir,
                         &cache_dir,
                         &audio_cache,
+                        &restored,
                     )
                     .await;
                 });

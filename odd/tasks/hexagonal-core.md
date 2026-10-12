@@ -169,6 +169,14 @@ Decisions:
     Known gap for 3b: the startup toast for a folder that could not be
     restored now has to come from the UI comparing `settings()` with the
     folder in use.
+  - 3b-1 (core prep): `Preferences` writer drains everything queued and
+    keeps only the latest save per key, never across a flush (`816c5fc`;
+    replaces the frontend's 400 ms EQ debounce). `restore::StorageRestored`
+    is marked when `storage()` finishes (even on fallback); the five folder
+    commands wait on it, so an early "which folder?" cannot answer with the
+    default and a change cannot be undone by a late restore. RED: 2 missing
+    items; GREEN: restore_settings 7, settings_persistence 4, preferences 6,
+    app lib 3, architecture 4; build links.
   - 3b (Svelte): stores read from the core; domain `readSetting`/
     `writeSetting` and restore pushes removed (`resume` stays until task 4).
 - [ ] 4. Resume position owned by the core
