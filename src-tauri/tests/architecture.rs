@@ -20,13 +20,12 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-/// Modules that still reference Tauri. Shrinks; never grows.
+/// Modules that still reference Tauri. Never grows.
 ///
-/// `lib` is the composition root and stays here for good: it builds the Tauri
-/// app and wires the adapters. Every other entry is a debt being paid down.
+/// Only `lib`, the composition root, and it stays here for good: it builds the
+/// Tauri app and wires the adapters. Anything added beside it is new coupling.
 const ALLOWED: &[&str] = &[
     "lib",
-    "player",
 ];
 
 /// A reference outside a comment line. Doc and line comments mention Tauri

@@ -15,6 +15,7 @@ pub mod infer;
 pub mod library;
 pub mod loudness;
 pub mod lyrics;
+pub mod player;
 pub mod playlists;
 pub mod providers;
 pub mod radio;

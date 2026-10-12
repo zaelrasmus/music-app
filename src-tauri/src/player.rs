@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use serde::Serialize;
 use sqlx::{QueryBuilder, Row, SqlitePool};
-use tauri::State;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::engine::{self, AudioEngine, EngineEvent, SUPERSEDED};
@@ -2850,12 +2849,11 @@ fn entry_for(details: &HashMap<i64, TrackDetail>, entry_id: Option<u64>, track_i
 // `player-error` events rather than command results, because the interesting
 // ones (a track that will not resolve) happen after the command returns.
 
-#[tauri::command]
 pub async fn play_queue(
+    player: &PlayerHandle,
     track_ids: Vec<i64>,
     start_index: usize,
     context_name: Option<String>,
-    player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
     player.send(PlayerCommand::PlayQueue {
         track_ids,
@@ -2864,45 +2862,35 @@ pub async fn play_queue(
     })
 }
 
-#[tauri::command]
-pub async fn play_next(track_id: i64, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn play_next(player: &PlayerHandle, track_id: i64) -> Result<(), String> {
     player.send(PlayerCommand::PlayNext(track_id))
 }
 
-#[tauri::command]
-pub async fn add_to_queue(track_id: i64, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn add_to_queue(player: &PlayerHandle, track_id: i64) -> Result<(), String> {
     player.send(PlayerCommand::AddToQueue(track_id))
 }
 
-#[tauri::command]
-pub async fn remove_from_queue(entry_id: u64, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn remove_from_queue(player: &PlayerHandle, entry_id: u64) -> Result<(), String> {
     player.send(PlayerCommand::RemoveFromQueue(entry_id))
 }
 
-#[tauri::command]
-pub async fn play_queued_entry(
-    entry_id: u64,
-    player: State<'_, PlayerHandle>,
-) -> Result<(), String> {
+pub async fn play_queued_entry(player: &PlayerHandle, entry_id: u64) -> Result<(), String> {
     player.send(PlayerCommand::PlayManualEntry(entry_id))
 }
 
-#[tauri::command]
-pub async fn play_upcoming(offset: usize, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn play_upcoming(player: &PlayerHandle, offset: usize) -> Result<(), String> {
     player.send(PlayerCommand::PlayUpcoming(offset))
 }
 
-#[tauri::command]
 pub async fn reorder_queue(
+    player: &PlayerHandle,
     entry_id: u64,
     to_index: usize,
-    player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
     player.send(PlayerCommand::ReorderQueue { entry_id, to_index })
 }
 
-#[tauri::command]
-pub async fn clear_queue(player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn clear_queue(player: &PlayerHandle) -> Result<(), String> {
     player.send(PlayerCommand::ClearQueue)
 }
 
@@ -2910,8 +2898,7 @@ pub async fn clear_queue(player: State<'_, PlayerHandle>) -> Result<(), String> 
 ///
 /// Deliberately not a return value: the panel already listens for the event,
 /// and having two ways to learn the same thing is how they drift apart.
-#[tauri::command]
-pub async fn request_queue_state(player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn request_queue_state(player: &PlayerHandle) -> Result<(), String> {
     player.send(PlayerCommand::RequestQueueState)
 }
 
@@ -2920,11 +2907,7 @@ pub async fn request_queue_state(player: State<'_, PlayerHandle>) -> Result<(), 
 /// A data-usage decision, so it belongs to the user rather than to us. The
 /// free path -- the copy written while a track plays to its end -- is
 /// unaffected either way.
-#[tauri::command]
-pub async fn set_keep_abandoned(
-    enabled: bool,
-    player: State<'_, PlayerHandle>,
-) -> Result<(), String> {
+pub async fn set_keep_abandoned(player: &PlayerHandle, enabled: bool) -> Result<(), String> {
     player.send(PlayerCommand::SetKeepAbandoned(enabled))
 }
 
@@ -2932,11 +2915,10 @@ pub async fn set_keep_abandoned(
 ///
 /// Deliberately does not start playing: reopening an app should not make
 /// noise, and nothing is fetched until the user asks for it.
-#[tauri::command]
 pub async fn restore_playback(
+    player: &PlayerHandle,
     track_id: i64,
     position_secs: f64,
-    player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
     player.send(PlayerCommand::Restore {
         track_id,
@@ -2944,38 +2926,31 @@ pub async fn restore_playback(
     })
 }
 
-#[tauri::command]
-pub async fn toggle_play_pause(player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn toggle_play_pause(player: &PlayerHandle) -> Result<(), String> {
     player.send(PlayerCommand::TogglePlayPause)
 }
 
-#[tauri::command]
-pub async fn next_track(player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn next_track(player: &PlayerHandle) -> Result<(), String> {
     player.send(PlayerCommand::Next)
 }
 
-#[tauri::command]
-pub async fn previous_track(player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn previous_track(player: &PlayerHandle) -> Result<(), String> {
     player.send(PlayerCommand::Previous)
 }
 
-#[tauri::command]
-pub async fn stop(player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn stop(player: &PlayerHandle) -> Result<(), String> {
     player.send(PlayerCommand::Stop)
 }
 
-#[tauri::command]
-pub async fn set_volume(volume: f32, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn set_volume(player: &PlayerHandle, volume: f32) -> Result<(), String> {
     player.send(PlayerCommand::SetVolume(volume))
 }
 
-#[tauri::command]
-pub async fn set_muted(muted: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn set_muted(player: &PlayerHandle, muted: bool) -> Result<(), String> {
     player.send(PlayerCommand::SetMuted(muted))
 }
 
-#[tauri::command]
-pub async fn set_repeat(mode: RepeatMode, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn set_repeat(player: &PlayerHandle, mode: RepeatMode) -> Result<(), String> {
     player.send(PlayerCommand::SetRepeat(mode))
 }
 
@@ -2985,8 +2960,7 @@ pub async fn set_repeat(mode: RepeatMode, player: State<'_, PlayerHandle>) -> Re
 /// playlist or library view -- while this acts on the handful of tracks the
 /// user picked out by hand. "Play these four forever" and "play this album
 /// again" are different requests that share a word.
-#[tauri::command]
-pub async fn set_loop_queue(on: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn set_loop_queue(player: &PlayerHandle, on: bool) -> Result<(), String> {
     player.send(PlayerCommand::SetLoopQueue(on))
 }
 
@@ -2999,11 +2973,7 @@ pub async fn set_loop_queue(on: bool, player: State<'_, PlayerHandle>) -> Result
 /// this app plays what it is given. So a track can arrive far louder than the
 /// one before it, and the honest answer is to let the listener decide what the
 /// loudest possible moment is allowed to be.
-#[tauri::command]
-pub async fn set_volume_ceiling(
-    db: f32,
-    player: State<'_, PlayerHandle>,
-) -> Result<(), String> {
+pub async fn set_volume_ceiling(player: &PlayerHandle, db: f32) -> Result<(), String> {
     player.send(PlayerCommand::SetVolumeCeiling(db))
 }
 
@@ -3011,8 +2981,7 @@ pub async fn set_volume_ceiling(
 ///
 /// Takes effect on the track already playing, not just the next one -- the only
 /// way to judge whether it helps is to hear the same passage both ways.
-#[tauri::command]
-pub async fn set_normalize(on: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn set_normalize(player: &PlayerHandle, on: bool) -> Result<(), String> {
     player.send(PlayerCommand::SetNormalize(on))
 }
 
@@ -3043,8 +3012,9 @@ pub struct OutputStatus {
 /// Enumerates on every call rather than caching: it is measured at 8.3 ms, it
 /// only runs when the settings page is open, and a cached list is exactly the
 /// thing that would still show headphones five seconds after they came out.
-#[tauri::command]
-pub async fn output_status(active: State<'_, crate::device_watch::ActiveOutput>) -> Result<OutputStatus, String> {
+pub async fn output_status(
+    active: &crate::device_watch::ActiveOutput,
+) -> Result<OutputStatus, String> {
     let playing = active.get();
 
     Ok(OutputStatus {
@@ -3059,11 +3029,7 @@ pub async fn output_status(active: State<'_, crate::device_watch::ActiveOutput>)
 /// `None` is "follow the system", which is the default and is not the same as
 /// naming the device that happens to be the default today -- one tracks the
 /// system's choice from then on and the other pins this endpoint.
-#[tauri::command]
-pub async fn set_output_device(
-    id: Option<String>,
-    player: State<'_, PlayerHandle>,
-) -> Result<(), String> {
+pub async fn set_output_device(player: &PlayerHandle, id: Option<String>) -> Result<(), String> {
     player.send(PlayerCommand::SetOutputDevice(id))
 }
 
@@ -3072,36 +3038,28 @@ pub async fn set_output_device(
 /// Takes effect from the next handover: a track already queued behind the one
 /// playing stays queued, because pulling it back out would mean tearing down
 /// the running player to do it -- a gap, to switch off gaps.
-#[tauri::command]
-pub async fn set_gapless(on: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn set_gapless(player: &PlayerHandle, on: bool) -> Result<(), String> {
     player.send(PlayerCommand::SetGapless(on))
 }
 
 /// Turns trailing-silence trimming on or off.
-#[tauri::command]
-pub async fn set_trim_silence(on: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn set_trim_silence(player: &PlayerHandle, on: bool) -> Result<(), String> {
     player.send(PlayerCommand::SetTrimSilence(on))
 }
 
-#[tauri::command]
-pub async fn set_shuffle(shuffle: bool, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn set_shuffle(player: &PlayerHandle, shuffle: bool) -> Result<(), String> {
     player.send(PlayerCommand::SetShuffle(shuffle))
 }
 
 /// Sets or cancels the sleep timer.
-#[tauri::command]
-pub async fn set_sleep_timer(
-    sleep: Option<Sleep>,
-    player: State<'_, PlayerHandle>,
-) -> Result<(), String> {
+pub async fn set_sleep_timer(player: &PlayerHandle, sleep: Option<Sleep>) -> Result<(), String> {
     player.send(PlayerCommand::SetSleepTimer(sleep))
 }
 
 /// Sets or clears the A-B loop, in seconds from the start of the track.
-#[tauri::command]
 pub async fn set_loop_points(
+    player: &PlayerHandle,
     points: Option<(f64, f64)>,
-    player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
     // Ordered here so the coordinator never has to wonder: a user who marked B
     // before A meant a section, not a mistake.
@@ -3109,8 +3067,7 @@ pub async fn set_loop_points(
     player.send(PlayerCommand::SetLoopPoints(points))
 }
 
-#[tauri::command]
-pub async fn seek(position_secs: f64, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn seek(player: &PlayerHandle, position_secs: f64) -> Result<(), String> {
     player.send(PlayerCommand::Seek(position_secs))
 }
 
@@ -3350,11 +3307,7 @@ mod volume_curve_report {
 /// Separate from the bands so the panel can offer a bypass: comparing "with"
 /// against "without" is the only way to judge an equaliser, and it must not
 /// cost the curve someone just spent a minute setting.
-#[tauri::command]
-pub async fn set_equalizer_enabled(
-    on: bool,
-    player: State<'_, PlayerHandle>,
-) -> Result<(), String> {
+pub async fn set_equalizer_enabled(player: &PlayerHandle, on: bool) -> Result<(), String> {
     player.send(PlayerCommand::SetEqualizerEnabled(on))
 }
 
@@ -3364,11 +3317,7 @@ pub async fn set_equalizer_enabled(
 /// arrives from the frontend as JSON, and a slider that silently did nothing
 /// because one number was out of range would be a worse bug than a curve that
 /// stops where the control does.
-#[tauri::command]
-pub async fn set_equalizer_bands(
-    bands: Vec<f32>,
-    player: State<'_, PlayerHandle>,
-) -> Result<(), String> {
+pub async fn set_equalizer_bands(player: &PlayerHandle, bands: Vec<f32>) -> Result<(), String> {
     player.send(PlayerCommand::SetEqualizerBands(bands))
 }
 
@@ -3377,7 +3326,6 @@ pub async fn set_equalizer_bands(
 /// Hardcoding ten frequencies in the frontend would let the labels drift away
 /// from the filters they name -- and a label that lies about which frequency a
 /// slider moves is worse than no label.
-#[tauri::command]
 pub async fn equalizer_bands() -> Vec<f32> {
     crate::equalizer::CENTRES.to_vec()
 }
@@ -3507,8 +3455,7 @@ mod level_tests {
 ///
 /// Clamped rather than rejected: it arrives from the frontend as JSON, and a
 /// slider that silently did nothing would be a worse bug than one that stops.
-#[tauri::command]
-pub async fn set_target_lufs(lufs: f32, player: State<'_, PlayerHandle>) -> Result<(), String> {
+pub async fn set_target_lufs(player: &PlayerHandle, lufs: f32) -> Result<(), String> {
     player.send(PlayerCommand::SetTargetLufs(lufs))
 }
 

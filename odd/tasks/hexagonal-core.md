@@ -45,7 +45,7 @@ Branch: `refactor/hexagonal-core`
 - [x] 2. Replace `tauri::async_runtime` in domain code with tokio
 - [x] 3. Event-sink port replacing `AppHandle` + `Emitter` outside adapters
 - [x] 4. App-paths injection replacing `AppHandle` + `Manager` path/state lookups
-- [ ] 5. Move command handlers into `shell/commands/` adapters (by area, several commits)
+- [x] 5. Move command handlers into `shell/commands/` adapters (by area, several commits)
 - [ ] 6. Cargo workspace: move Tauri-free modules into a `core` crate without a `tauri` dependency
 - [ ] 7. Typed command/event contract with generated TS types
 
@@ -179,6 +179,13 @@ Branch: `refactor/hexagonal-core`
   them). RED: ratchet listed the 7 modules; GREEN after removing them
   (9 -> 2: `lib`, `player`). Handler idents identical (113). check: baseline
   warnings only; architecture 6, lib 602/66, two_tier_queue 9, playlists 23.
+  Commit `1e0f48f`.
+- 5e (player): 33 commands moved; domain keeps plain async fns with the
+  handle first. RED: ratchet listed `player`; GREEN with `ALLOWED = [lib]`.
+  Handler idents identical (113). Full per-target `-j 1`: lib 601/1/66 (the
+  known flaky reopen-audio test; passed on rerun), architecture 6,
+  library_query 10, playlists 23, two_tier_queue 9, player_progress 44/2.
+  Clippy warnings unchanged in kind; build links.
 
 ### Follow-ups (outside this feature)
 
