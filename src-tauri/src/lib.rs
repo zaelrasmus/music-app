@@ -36,6 +36,21 @@ pub fn run() {
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
 
+            // A development build gets a data folder of its own, filled once
+            // from the real one. Sharing it let a dev run apply migrations the
+            // installed app does not know, and it then refused to start.
+            #[cfg(debug_assertions)]
+            let data_dir = {
+                let dev = shell::dev_data::dev_dir(&data_dir);
+                match tauri::async_runtime::block_on(shell::dev_data::seed(&data_dir, &dev)) {
+                    Ok(seeded) => eprintln!("dev data in {}: {seeded:?}", dev.display()),
+                    Err(e) => eprintln!("could not copy the real library into dev: {e}"),
+                }
+                // The configured asset scope names the real covers folder.
+                app.asset_protocol_scope().allow_directory(dev.join("covers"), true)?;
+                dev
+            };
+
             // Asked once, here, and handed to the core from now on. Startup
             // already stops when the platform has no answer, so nothing later
             // has to cope with not knowing -- and no domain module has to ask

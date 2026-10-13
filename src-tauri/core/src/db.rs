@@ -42,9 +42,110 @@ pub async fn init(app_data_dir: &Path) -> Result<Db, Box<dyn std::error::Error>>
     Ok(Db { pool })
 }
 
+/// Writes a consistent copy of the library at `source` to a new file at
+/// `target`, without changing the source.
+///
+/// `VACUUM INTO` over a read-only connection rather than copying files: the
+/// library runs in WAL mode, so while another process has it open the newest
+/// rows live in `library.db-wal`, and a copy of the bare file -- or of the
+/// three files at slightly different moments -- can be stale or corrupt.
+/// Fails rather than overwrite when `target` already exists.
+///
+/// Writes nothing next to the source when nothing has it open: even a
+/// read-only connection to a WAL database creates its `-wal` and `-shm`
+/// files, so a source with no `-wal` -- every change already in the main
+/// file -- is opened as immutable instead, which reads it without them.
+pub async fn snapshot_into(source: &Path, target: &Path) -> Result<(), String> {
+    if target.exists() {
+        return Err(format!("{} already exists", target.display()));
+    }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+
+    let mut wal = source.as_os_str().to_owned();
+    wal.push("-wal");
+    let in_use = Path::new(&wal).exists();
+
+    let options = SqliteConnectOptions::new()
+        .filename(source)
+        .read_only(true)
+        .immutable(!in_use)
+        .busy_timeout(Duration::from_secs(5));
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+        .map_err(|e| format!("could not open {}: {e}", source.display()))?;
+
+    let target = target.to_str().ok_or("the target path is not valid UTF-8")?;
+    sqlx::query("VACUUM INTO ?")
+        .bind(target)
+        .execute(&pool)
+        .await
+        .map_err(|e| format!("could not copy the library: {e}"))?;
+    pool.close().await;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fresh_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("music-app-db-snapshot-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// The case that matters: the installed app is open, so the newest rows
+    /// are still in its write-ahead log and not yet in `library.db` itself. A
+    /// copy of the bare file would miss them; the snapshot must not.
+    #[tokio::test]
+    async fn a_snapshot_of_a_library_in_use_holds_everything_written_to_it() {
+        let source = fresh_dir("source");
+        let live = init(&source).await.unwrap();
+        sqlx::query("INSERT INTO tracks (source, title, local_path, state) VALUES ('local', 'Kept', 'Z:/kept.flac', 'present')")
+            .execute(&live.pool)
+            .await
+            .unwrap();
+
+        let target = fresh_dir("target").join("library.db");
+        snapshot_into(&source.join("library.db"), &target).await.unwrap();
+
+        let copy = SqlitePoolOptions::new()
+            .connect_with(SqliteConnectOptions::new().filename(&target))
+            .await
+            .unwrap();
+        let titles: Vec<String> = sqlx::query_scalar("SELECT title FROM tracks")
+            .fetch_all(&copy)
+            .await
+            .unwrap();
+        assert_eq!(titles, vec!["Kept"]);
+
+        // The original is still open, writable and unchanged by being read.
+        sqlx::query("INSERT INTO tracks (source, title, local_path, state) VALUES ('local', 'After', 'Z:/after.flac', 'present')")
+            .execute(&live.pool)
+            .await
+            .unwrap();
+        let in_source: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tracks")
+            .fetch_one(&live.pool)
+            .await
+            .unwrap();
+        assert_eq!(in_source, 2);
+    }
+
+    #[tokio::test]
+    async fn a_snapshot_never_overwrites_an_existing_library() {
+        let source = fresh_dir("no-overwrite-source");
+        init(&source).await.unwrap();
+        let target_dir = fresh_dir("no-overwrite-target");
+        std::fs::write(target_dir.join("library.db"), b"already here").unwrap();
+
+        assert!(snapshot_into(&source.join("library.db"), &target_dir.join("library.db")).await.is_err());
+        assert_eq!(std::fs::read(target_dir.join("library.db")).unwrap(), b"already here");
+    }
 
     /// The migrations against a *real* library, not an empty one.
     ///

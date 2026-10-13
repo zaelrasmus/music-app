@@ -331,6 +331,42 @@ was read):
 
 ## Phase 3 closed
 
+## Dev/production data isolation (before the release build)
+
+User report: after dev runs, the installed app would not open.
+- Diagnosis (evidence): one identifier (`com.kiza2.music-app`) -> one
+  `library.db` for dev and the installed app. Dev applied migration 27
+  (`settings`, 2026-10-12); the installed
+  `D:\Apps\music-apptest\music-app\music-app.exe` (built 2026-09-10) knows
+  1-26, and sqlx refuses with
+  `VersionMissing(27)` (sqlx-core migrator.rs:375) -> `db::init` fails in
+  setup -> exit before any window. Data intact. Installing the new build
+  unblocks it; deleting migration rows would not (the table remains).
+- User decision: dev gets its own folder seeded from a copy of the real
+  library.
+- Fix: debug builds use `<app data>\dev\`, seeded once by
+  `shell::dev_data::seed` (never replaces an existing dev library) with
+  `db::snapshot_into` (`VACUUM INTO` over a read-only connection; immutable
+  when no `-wal` exists so nothing is written beside the real database) and
+  a one-way copy of covers; asset scope widened to dev covers at runtime.
+  Module gated to debug builds; release behaviour unchanged.
+- Tests: core snapshot of a library in use (row only in WAL is copied;
+  mutation to a plain file copy fails), never overwrites; app: seeds library
+  + covers, nothing dev does reaches the real folder (caught the -wal/-shm
+  side files first; fixed with immutable), existing dev library kept, empty
+  when there is no real library.
+- Also fixed: an unused `mut` warning from `7ddd681`.
+- Full suite `-j 1`: core lib 636/66, all integration targets, player_progress
+  44/2, app lib 7, architecture 4, frontend_boundary 5; clippy 0 errors;
+  debug and release `cargo check` clean; build links.
+- Real dev launch: `FromProduction { covers: 520 }`; dev copy 3316 tracks,
+  7 playlists, 18 settings, migration 27 = real library. Real folder:
+  `library.db` and `-wal` unchanged; only `library.db-shm`'s timestamp moved
+  (a `-wal` existed from the last shared dev session, so the read-only
+  "in use" path ran -- SQLite's own index, same size).
+- Not separated (documented): music folders and downloaded files are the
+  same files in both; the webview's presentation `settings.json` is shared.
+
 ## Phase 4 — Android adapter
 
 - [ ] `ffi` crate with UniFFI

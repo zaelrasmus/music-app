@@ -205,7 +205,7 @@ fn command_arguments() -> std::collections::BTreeMap<String, BTreeSet<String>> {
             let params = &signature[open + 1..signature.rfind(')').unwrap()];
             // Split on commas outside generics: `State<'_, Db>` has one inside.
             let (mut depth, mut start, mut names) = (0, 0, BTreeSet::new());
-            let mut push = |param: &str, names: &mut BTreeSet<String>| {
+            let push = |param: &str, names: &mut BTreeSet<String>| {
                 let param = param.trim();
                 if param.is_empty() || param.contains("State<") || param.contains("AppHandle") {
                     return;
