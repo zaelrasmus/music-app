@@ -364,6 +364,16 @@ User report: after dev runs, the installed app would not open.
   `library.db` and `-wal` unchanged; only `library.db-shm`'s timestamp moved
   (a `-wal` existed from the last shared dev session, so the read-only
   "in use" path ran -- SQLite's own index, same size).
+
+## Release build
+
+- `CARGO_BUILD_JOBS=2 bun run tauri build`: exit 0, 0 warnings, ~20 min.
+  `bundle/nsis/music-app_0.1.0_x64-setup.exe` (58 MB) and
+  `bundle/msi/music-app_0.1.0_x64_en-US.msi` (71 MB).
+- The dev-folder code is compiled out of release: its log strings occur 0
+  times in `release/music-app.exe` and once each in the debug binary.
+- Installing it is the user's step; it also unblocks the installed app
+  (new build knows migration 27).
 - Not separated (documented): music folders and downloaded files are the
   same files in both; the webview's presentation `settings.json` is shared.
 
