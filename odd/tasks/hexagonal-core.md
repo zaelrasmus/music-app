@@ -114,8 +114,27 @@ Tasks (each answers one question, verified by an observable result):
       - `spike/android/build-rust.sh`: build .so, generate bindings into
         the app's `src/main/kotlin`, copy .so to `jniLibs/x86_64`. First
         cold bindgen build 2m29s.
-- [ ] 0.3 Gradle app builds with JDK 25 and loads the .so on the emulator
+- [x] 0.3 Gradle app builds with JDK 25 and loads the .so on the emulator
       (a Rust call returns into Kotlin).
+      - `spike/android/app/`: single module, AGP 9.3.3 built-in Kotlin (no
+        Kotlin plugin applied), Gradle 9.7.0 wrapper, JDK 25.0.3 (Studio
+        JBR) accepted, compile/target SDK 37, min 26, x86_64 only, JNA
+        5.19.1 aar the only dependency. `assembleDebug` 41s cold; APK
+        178 MB (Rust debuginfo not stripped).
+      - Pitfall: `local.properties` must use `sdk.dir=D:/Android/Sdk`;
+        single backslashes are property escapes (`D:AndroidSdk`, AGP
+        "Invalid file path").
+      - Emulator: `adb install` + `am start`; logcat `I MusicSpike:
+        music-core 0.1.0`, JNA `libjnidispatch.so` loaded from the APK, no
+        crash.
+      - Found for 0.4: cpal 0.17.3's AAudio host calls
+        `ndk_context::android_context()` from `devices()` and
+        `AudioManager::get_frames_per_buffer()` (buffer-size range), which
+        panics when uninitialised; JNA's dlopen initialises nothing. Plan:
+        `System.loadLibrary("music_ffi")` + an `external fun` taking the
+        app `Context`, whose Rust side calls
+        `ndk_context::initialize_android_context` and
+        rustls-platform-verifier's `init_with_env`.
 - [ ] 0.4 Rust core plays a local file on the emulator: cpal output +
       ffmpeg from youtubedl-android's `libffmpeg.so`.
 - [ ] 0.5 Media3 MediaSessionService + SimpleBasePlayer: playback continues
@@ -166,8 +185,12 @@ unless marked otherwise.
   `aarch64-linux-android`, `x86_64-linux-android`.
 - Emulator: AVD `Medium_Phone_API_37.0` (x86_64, Android 17, WHPX works).
   Start with `D:\Android\Sdk\emulator\emulator.exe -avd
-  Medium_Phone_API_37.0 -no-snapshot-save -no-boot-anim` (the shell needs
-  `ANDROID_USER_HOME` set), then `adb wait-for-device` and poll
+  Medium_Phone_API_37.0 -no-snapshot-save -no-boot-anim`. Emulator
+  37.2.12 ignores `ANDROID_USER_HOME` for AVDs: set
+  `ANDROID_AVD_HOME=D:\Android\user\avd` (verified 2026-10-23). From Git
+  Bash, launch it detached through PowerShell `Start-Process` (`cmd /c
+  start /min` gets its `/min` path-mangled and silently starts nothing),
+  and always put a `timeout` on `adb wait-for-device`. Then `adb wait-for-device` and poll
   `adb shell getprop sys.boot_completed` until 1 (~2 min first boot).
   `adb` = `D:\Android\Sdk\platform-tools\adb.exe`.
 
