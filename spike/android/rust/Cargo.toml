@@ -18,3 +18,7 @@ music-core = { path = "../../../src-tauri/core" }
 sqlx = { version = "0.9.0", default-features = false, features = ["sqlite"] }
 # Exact: the bindgen package (../uniffi-bindgen) must read this version's metadata.
 uniffi = "=0.32.2"
+# Same major.minor cpal's AAudio backend already resolves (see Cargo.lock):
+# one JNI entry point hands cpal a JavaVM + Context through ndk-context.
+jni = "0.21"
+ndk-context = "0.1"

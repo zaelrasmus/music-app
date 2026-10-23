@@ -10,6 +10,8 @@ use std::sync::Arc;
 
 use music_core::player::{self, PlayerCommand, PlayerEvents, PlayerHandle};
 
+mod native_init;
+
 uniffi::setup_scaffolding!();
 
 /// Every core error is a string already; one variant carries it across.

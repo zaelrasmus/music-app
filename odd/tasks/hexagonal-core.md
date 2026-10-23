@@ -135,8 +135,47 @@ Tasks (each answers one question, verified by an observable result):
         app `Context`, whose Rust side calls
         `ndk_context::initialize_android_context` and
         rustls-platform-verifier's `init_with_env`.
-- [ ] 0.4 Rust core plays a local file on the emulator: cpal output +
-      ffmpeg from youtubedl-android's `libffmpeg.so`.
+- [x] 0.4 Rust core plays a local file on the emulator: cpal output +
+      ffmpeg from youtubedl-android's `libffmpeg.so`. **Yes, no core
+      change.**
+      - ndk-context: `NativeInit.kt` (`System.loadLibrary("music_ffi")` +
+        `external fun init(context)`) -> `spike/android/rust/src/
+        native_init.rs` (`jni` 0.21, same version cpal resolves), which
+        calls `ndk_context::initialize_android_context` once (`Once`; the
+        crate asserts on double init) with a deliberately leaked global
+        ref to the application Context.
+      - ffmpeg: youtubedl-android `ffmpeg:0.18.1` alone cannot be exec'd:
+        its `usr/lib` lacks `libexpat.so.1`, `libssl.so.3`,
+        `libcrypto.so.3`, `libandroid-posix-semaphore.so`,
+        `libc++_shared.so`. All five ship in the python package
+        (`library:0.18.1`, inside `libpython.zip.so`). Working setup =
+        upstream's own: both artifacts, `YoutubeDL.getInstance().init()`
+        + `FFmpeg.getInstance().init()`, then
+        `Os.setenv("LD_LIBRARY_PATH", "<packages>/python/usr/lib:
+        <packages>/ffmpeg/usr/lib")` before any Core call; ffmpeg path =
+        `nativeLibraryDir/libffmpeg.so`, which needs
+        `packaging.jniLibs.useLegacyPackaging = true`. The core's
+        `Command::new` inherits the env, so no core env API is needed.
+        The package dirs are upstream-private conventions (fragile across
+        youtubedl-android versions).
+      - Evidence (logcat, clean reinstall): AAudio
+        `openStream() returns 0 = AAUDIO_OK` (Legacy path, burst 2048,
+        perf NO) and `requestStart returned 0`; `scanned=1 tracks=1`;
+        `play()` -> `state=playing` in 218 ms (12 s AAC tone, cold);
+        60 progress ticks 0.0 -> 11.935, `ended`, `state=stopped`; no
+        FATAL / CANNOT LINK / panic.
+      - Debug APK 142 MB x86_64 (`libffmpeg.zip.so` 38.6 MB,
+        `libpython.zip.so` 14.3 MB, unstripped `libmusic_ffi.so`).
+        Licensing: ffmpeg artifact POM says GPL-3.0; check `library` too
+        before Phase 4.
+      - Core follow-up (not fixed in the spike): when ffmpeg fails to
+        start for a *local* file (`CANNOT LINK EXECUTABLE`), the player
+        reports "That stream is no longer available. Try playing it again
+        to fetch a fresh link." -- stream wording for a decoder-launch
+        failure.
+      - rustls-platform-verifier init still not wired: it uses `jni`
+        0.22.4, cpal uses 0.21.1; due in 0.6 if HTTPS from the core is
+        exercised.
 - [ ] 0.5 Media3 MediaSessionService + SimpleBasePlayer: playback continues
       with the screen off; notification controls drive the core.
 - [ ] 0.6 yt-dlp through youtubedl-android: resolve one track, measure

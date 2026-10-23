@@ -19,9 +19,24 @@ android {
             abiFilters += listOf("x86_64")
         }
     }
+
+    packaging {
+        jniLibs {
+            // youtubedl-android's ffmpeg ships as lib*.so files that are
+            // really an executable and a zipped lib dir (see FFmpeg.kt); both
+            // need a real extracted file under applicationInfo.nativeLibraryDir,
+            // not the compressed-in-APK mmap AGP defaults to.
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
     // UniFFI's Kotlin bindings load the library through JNA.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // ffmpeg does not ship a complete dependency closure to exec standalone
+    // (missing libcrypto/libssl/libexpat/libandroid-posix-semaphore); the
+    // python package supplies them, same as upstream's own YoutubeDL.execute().
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
 }
