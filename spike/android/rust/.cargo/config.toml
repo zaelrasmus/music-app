@@ -1,0 +1,13 @@
+# Spike only: absolute paths to this machine's NDK (see odd/tasks/hexagonal-core.md, Phase 0).
+# API 26 is the floor for AAudio, which cpal's Android backend uses.
+[target.x86_64-linux-android]
+linker = "D:/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/x86_64-linux-android26-clang.cmd"
+
+[target.aarch64-linux-android]
+linker = "D:/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android26-clang.cmd"
+
+[env]
+CC_x86_64_linux_android = "D:/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/x86_64-linux-android26-clang.cmd"
+AR_x86_64_linux_android = "D:/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar.exe"
+CC_aarch64_linux_android = "D:/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android26-clang.cmd"
+AR_aarch64_linux_android = "D:/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar.exe"

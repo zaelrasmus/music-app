@@ -53,6 +53,19 @@ Known risks before starting:
 Tasks (each answers one question, verified by an observable result):
 - [ ] 0.1 Does music-core cross-compile for x86_64-linux-android? Catalogue
       blockers; smallest fix for each.
+      - First build (`spike/android/rust`, `cargo build -j 2 --target
+        x86_64-linux-android`, 1m26s): one error, `failed to run custom
+        build command for openssl-sys v0.9.117` ("Could not find directory
+        of OpenSSL installation"). Cause: `reqwest` in
+        `src-tauri/core/Cargo.toml` uses `native-tls`. Everything compiled
+        before cargo stopped built for Android (libsqlite3-sys included).
+        More blockers may appear after this one.
+      - Next: `rustls` on Android only, `native-tls` kept on desktop, by
+        moving `reqwest` into target-specific dependency tables
+        (`cfg(not(target_os = "android"))` / `cfg(target_os = "android")`).
+        Adding rustls alongside is NOT enough: features unify and
+        native-tls would still pull OpenSSL. Core dependency change
+        (high-risk item 5): verify desktop unchanged, then rebuild.
 - [ ] 0.2 UniFFI FFI crate (init, add local track, play/pause, event
       callback) + generated Kotlin bindings.
 - [ ] 0.3 Gradle app builds with JDK 25 and loads the .so on the emulator
@@ -64,6 +77,73 @@ Tasks (each answers one question, verified by an observable result):
 - [ ] 0.6 yt-dlp through youtubedl-android: resolve one track, measure
       latency and peak RAM, play it.
 - [ ] 0.7 Findings and the decisions they imply for Phase 4.
+
+## Resume here (handoff written 2026-10-23, end of a long session)
+
+Read this section first, then `## Phase 0`. Everything below is verified
+unless marked otherwise.
+
+### Where things are
+- Branches (nothing pushed; push/PR/merge are the user's decisions):
+  `refactor/hexagonal-core` (Phase 1) <- `refactor/hexagonal-ui-adapter`
+  (Phases 2, 3, dev-data isolation, release build; tip `bab6fd4`) <-
+  `spike/android-playback` (Phase 0, current).
+- Workspace: `src-tauri/` = Cargo workspace, app crate `music-app`
+  (`src/lib.rs` composition root, `src/shell/` Tauri adapters) + Tauri-free
+  `music-core` (`src-tauri/core`). Frontend calls go only through
+  `src/lib/api/` (guarded by `src-tauri/tests/frontend_boundary.rs`).
+- Debug builds keep their data in `%APPDATA%\com.kiza2.music-app\dev\`
+  (seeded once from the real library); release uses the real folder.
+- Spike: `spike/android/rust/` = its own Cargo workspace (crate `music-ffi`,
+  cdylib, path dep on `src-tauri/core`, lock seeded from
+  `src-tauri/Cargo.lock`, `.cargo/config.toml` with absolute NDK
+  linker/CC/AR paths, API 26). `spike/android/app/` (Gradle) does not exist
+  yet.
+
+### Machine facts (needed for every command)
+- Build/test ONE target at a time with `-j 1`/`-j 2` (15 GB RAM; higher
+  parallelism exhausts the paging file and corrupts `target/`). Full Rust
+  suite ~9 min; `player_progress` alone ~5 min. Release build ~20 min with
+  `CARGO_BUILD_JOBS=2 bun run tauri build`.
+- Frontend checks: `bun run check` (svelte-check `--tsgo`, baseline 0 errors
+  / 4 warnings), `bun run build`. Svelte files: `npx -y @sveltejs/mcp
+  svelte-autofixer <file>`. No frontend test runner.
+- Known flaky (ffmpeg timing under load, pass on rerun):
+  `gapless_measurably_shortens_the_handover`, `engine::reopen_audio_tests::*`.
+- C: has ~3.3 GB free. Keep anything large on D:.
+- Android user env vars (set and verified): `ANDROID_HOME=D:\Android\Sdk`,
+  `GRADLE_USER_HOME=D:\Android\gradle`, `ANDROID_USER_HOME=D:\Android\user`,
+  `JAVA_HOME=D:\Android\Studio\jbr` (JDK 25.0.3; if Gradle rejects it, use
+  `C:\Program Files\Eclipse Adoptium\jdk-21.0.4.7-hotspot`),
+  `NDK_HOME=D:\Android\Sdk\ndk\30.0.16248370`. SDK: platform android-37,
+  build-tools 36.0.0, platform-tools, cmdline-tools. Rust targets installed:
+  `aarch64-linux-android`, `x86_64-linux-android`.
+- Emulator: AVD `Medium_Phone_API_37.0` (x86_64, Android 17, WHPX works).
+  Start with `D:\Android\Sdk\emulator\emulator.exe -avd
+  Medium_Phone_API_37.0 -no-snapshot-save -no-boot-anim` (the shell needs
+  `ANDROID_USER_HOME` set), then `adb wait-for-device` and poll
+  `adb shell getprop sys.boot_completed` until 1 (~2 min first boot).
+  `adb` = `D:\Android\Sdk\platform-tools\adb.exe`.
+
+### User decisions and preferences in force
+- Android UI is Kotlin (a Tauri-mobile bake-off may come later). Emulator
+  instead of a USB phone for the spike; one real-phone check is still owed.
+- No RDD/native review for this work. Commit per task on the feature branch
+  (Conventional Commits); never push.
+- Reply in English, concise; verify claims before agreeing.
+- Pending user action: install
+  `src-tauri/target/release/bundle/nsis/music-app_0.1.0_x64-setup.exe`
+  (replaces the Sept-10 build at `D:\Apps\music-apptest\music-app\`, which
+  cannot open the migrated database).
+
+### Next actions, in order
+1. Phase 0.1: the `reqwest` TLS split described under 0.1; verify desktop
+   unchanged (core lib tests + `cargo build`), rebuild the spike for
+   `x86_64-linux-android`, fix the next blocker the same way. Expect cpal to
+   need `ndk-context` initialised (0.4).
+2. Phase 0.2 onward as listed. Gradle wrapper: download Gradle 9.7.0 to D:
+   and run `gradle wrapper`; AGP 9.3.3 has built-in Kotlin support.
+3. Then the real-phone check and Phase 4.
 
 ## Phase 1 — Tauri-free core (desktop, no behaviour change)
 
