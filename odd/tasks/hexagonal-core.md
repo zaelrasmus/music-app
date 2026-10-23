@@ -245,10 +245,18 @@ unless marked otherwise.
   cannot open the migrated database).
 
 ### Next actions, in order
-1. Phase 0.1: done (see its notes). Expect cpal to need `ndk-context`
-   initialised (0.4) and rustls-platform-verifier to need JNI init (0.3).
-2. Phase 0.2 onward as listed. Gradle wrapper: download Gradle 9.7.0 to D:
-   and run `gradle wrapper`; AGP 9.3.3 has built-in Kotlin support.
+1. Phases 0.1-0.4: done and committed (tip `eeebf25`, see their notes).
+   Loop: `bash spike/android/build-rust.sh`, then in `spike/android/app`
+   `JAVA_HOME='D:\Android\Studio\jbr' ./gradlew assembleDebug`, `adb
+   install -r app/build/outputs/apk/debug/app-debug.apk`, `adb logcat -c`,
+   `adb shell am start -n com.kiza2.musicspike/.MainActivity`, `adb logcat
+   -d -s MusicSpike:*`. The test tone sits in the app's `files/music`; a
+   reinstall keeps it, an uninstall needs it pushed again
+   (`/tmp/spike-audio/test-tone.m4a`, may be gone after a reboot).
+2. Next: 0.5 (Media3 MediaSessionService + SimpleBasePlayer driving the
+   core; screen off; notification controls), then 0.6 (yt-dlp via the
+   already-initialised youtubedl-android `library`; wire
+   rustls-platform-verifier JNI init if core HTTPS runs), then 0.7.
 3. Then the real-phone check and Phase 4.
 
 ## Phase 1 — Tauri-free core (desktop, no behaviour change)
