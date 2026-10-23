@@ -31,15 +31,39 @@ Branch: `refactor/hexagonal-core`
 - `AppHandle` + `Manager` for paths/state: sidecar, download, download_dir,
   updater, collections, youtube, radio, library, loudness, waveform, playlists.
 
-## Phase 0 — Android spike (BLOCKED: no Android SDK/NDK/adb/Rust targets on this machine)
+## Phase 0 — Android spike
 
-Deferred by the user together with Phase 4 (both Android); Phase 3 first.
+Branch `spike/android-playback` (from `refactor/hexagonal-ui-adapter`).
+Throwaway code under `spike/android/` (Rust FFI crate in its own Cargo
+workspace + a Gradle app); `src-tauri/` changes only where a blocker is
+real and the fix belongs in the core anyway, each committed and reported.
+Target: emulator `Medium_Phone_API_37.0` (x86_64, Android 17, WHPX). One
+real-phone check is still owed before Phase 4 (lock screen, Bluetooth,
+battery-saving kills behave differently on hardware).
 
-- [ ] Kotlin MediaSessionService + SimpleBasePlayer driving a minimal Rust core via UniFFI
-- [ ] ffmpeg as `libffmpeg.so` executed from `nativeLibraryDir`
-- [ ] Locked-screen playback, audio focus, becoming-noisy
-- [ ] youtubedl-android resolve + measured latency/RAM
-- [ ] yt-dlp JS runtime requirement (Android and desktop)
+Versions (pinned 2026-10-23 from the registries): AGP 9.3.3, Gradle 9.7.0,
+Kotlin 2.4.21, UniFFI 0.32.2, JNA 5.19.1, media3 1.11.1,
+youtubedl-android 0.18.1, NDK 30.0.16248370, JDK 25 (Studio JBR).
+
+Known risks before starting:
+- `reqwest` uses `native-tls` -> OpenSSL on Android.
+- cpal 0.17's Android backend needs `ndk-context` initialised; a library
+  loaded through JNA does not get that for free.
+
+Tasks (each answers one question, verified by an observable result):
+- [ ] 0.1 Does music-core cross-compile for x86_64-linux-android? Catalogue
+      blockers; smallest fix for each.
+- [ ] 0.2 UniFFI FFI crate (init, add local track, play/pause, event
+      callback) + generated Kotlin bindings.
+- [ ] 0.3 Gradle app builds with JDK 25 and loads the .so on the emulator
+      (a Rust call returns into Kotlin).
+- [ ] 0.4 Rust core plays a local file on the emulator: cpal output +
+      ffmpeg from youtubedl-android's `libffmpeg.so`.
+- [ ] 0.5 Media3 MediaSessionService + SimpleBasePlayer: playback continues
+      with the screen off; notification controls drive the core.
+- [ ] 0.6 yt-dlp through youtubedl-android: resolve one track, measure
+      latency and peak RAM, play it.
+- [ ] 0.7 Findings and the decisions they imply for Phase 4.
 
 ## Phase 1 — Tauri-free core (desktop, no behaviour change)
 
