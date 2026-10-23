@@ -317,6 +317,10 @@ const DEFAULT_TRIPLE: &str = "aarch64-apple-darwin";
 const DEFAULT_TRIPLE: &str = "x86_64-apple-darwin";
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const DEFAULT_TRIPLE: &str = "x86_64-unknown-linux-gnu";
+#[cfg(all(target_os = "android", target_arch = "x86_64"))]
+const DEFAULT_TRIPLE: &str = "x86_64-linux-android";
+#[cfg(all(target_os = "android", target_arch = "aarch64"))]
+const DEFAULT_TRIPLE: &str = "aarch64-linux-android";
 
 fn is_executable_file(path: &Path) -> bool {
     path.is_file()
