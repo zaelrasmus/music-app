@@ -80,10 +80,9 @@ sha2 = "0.10"
 #
 # default-features = false drops the charset, cookie and gzip machinery that
 # one JSON GET has no use for.
-reqwest = { version = "0.13", default-features = false, features = [
-    "json",
-    "native-tls",
-] }
+#
+# Declared per target below, never here: Cargo unifies features, so a
+# `native-tls` entry anywhere would pull OpenSSL into the Android build too.
 url = "2.5.8"
 # TypeScript types for everything that crosses the UI boundary, generated from
 # the Rust definitions (`contract.rs`). It lives in the core rather than the
@@ -93,6 +92,22 @@ ts-rs = "12.0.1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+# reqwest, desktop: native-tls (schannel on Windows), see the note above.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+reqwest = { version = "0.13", default-features = false, features = [
+    "json",
+    "native-tls",
+] }
+
+# reqwest, Android: rustls. Android ships no OpenSSL for native-tls to link
+# against. reqwest 0.13's `rustls` verifies through rustls-platform-verifier,
+# which on Android needs a JVM handle and its Kotlin component at runtime.
+[target.'cfg(target_os = "android")'.dependencies]
+reqwest = { version = "0.13", default-features = false, features = [
+    "json",
+    "rustls",
+] }
 
 # Windows media transport controls: the flyout that appears on a media-key
 # press, plus the lock-screen and volume-panel now-playing panel. Registering
