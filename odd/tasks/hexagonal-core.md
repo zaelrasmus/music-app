@@ -51,8 +51,8 @@ Known risks before starting:
   loaded through JNA does not get that for free.
 
 Tasks (each answers one question, verified by an observable result):
-- [ ] 0.1 Does music-core cross-compile for x86_64-linux-android? Catalogue
-      blockers; smallest fix for each.
+- [x] 0.1 Does music-core cross-compile for x86_64-linux-android? Catalogue
+      blockers; smallest fix for each. **Yes, with two core fixes.**
       - First build (`spike/android/rust`, `cargo build -j 2 --target
         x86_64-linux-android`, 1m26s): one error, `failed to run custom
         build command for openssl-sys v0.9.117` ("Could not find directory
@@ -66,6 +66,31 @@ Tasks (each answers one question, verified by an observable result):
         Adding rustls alongside is NOT enough: features unify and
         native-tls would still pull OpenSSL. Core dependency change
         (high-risk item 5): verify desktop unchanged, then rebuild.
+      - Blocker 1 fixed as planned. reqwest 0.13's `rustls` feature means
+        aws-lc-rs + rustls-platform-verifier; aws-lc-sys built for Android
+        with neither cmake nor NASM installed. Desktop proof: `cargo tree -p
+        music-core -e normal,build -f '{p} {f}' --target
+        x86_64-pc-windows-msvc` identical before/after (616 lines);
+        `Cargo.lock` only gains Android-only crates, no existing version
+        changed; `cargo build` ok; `cargo test -p music-core --lib`: 636
+        passed, 0 failed, 66 ignored.
+      - Blocker 2: `sidecar.rs` `DEFAULT_TRIPLE` had no Android arm (E0425).
+        Fixed with cfg-gated `x86_64-linux-android` /
+        `aarch64-linux-android` constants; desktop `cargo check -p
+        music-core` ok.
+      - Then: build succeeds (28.5s incremental), `libmusic_ffi.so` 3.9 MB.
+        One warning only: unused `Receiver` import in `media_controls.rs`
+        on Android (left as is).
+      - Caveat: the .so NEEDs only `libc.so` and `libdl.so`. The crate
+        exports nothing yet, so the linker drops all core code; this proves
+        compilation, not linking. Linking of reachable code (AAudio via
+        cpal, liblog, sqlite) is proven in 0.2.
+      - Runtime debt for 0.2/0.3: rustls-platform-verifier on Android needs
+        `rustls_platform_verifier::android::init_hosted` (JNIEnv + Context)
+        and its Kotlin component on the app classpath; until then every
+        reqwest call (SoundCloud, lrclib, NetEase, ytmusic) fails. Sidecar
+        resolution will also fail at runtime on Android (no staged
+        binaries); addressed in 0.4/0.6.
 - [ ] 0.2 UniFFI FFI crate (init, add local track, play/pause, event
       callback) + generated Kotlin bindings.
 - [ ] 0.3 Gradle app builds with JDK 25 and loads the .so on the emulator
@@ -137,10 +162,8 @@ unless marked otherwise.
   cannot open the migrated database).
 
 ### Next actions, in order
-1. Phase 0.1: the `reqwest` TLS split described under 0.1; verify desktop
-   unchanged (core lib tests + `cargo build`), rebuild the spike for
-   `x86_64-linux-android`, fix the next blocker the same way. Expect cpal to
-   need `ndk-context` initialised (0.4).
+1. Phase 0.1: done (see its notes). Expect cpal to need `ndk-context`
+   initialised (0.4) and rustls-platform-verifier to need JNI init (0.3).
 2. Phase 0.2 onward as listed. Gradle wrapper: download Gradle 9.7.0 to D:
    and run `gradle wrapper`; AGP 9.3.3 has built-in Kotlin support.
 3. Then the real-phone check and Phase 4.
