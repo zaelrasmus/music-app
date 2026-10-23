@@ -91,8 +91,29 @@ Tasks (each answers one question, verified by an observable result):
         reqwest call (SoundCloud, lrclib, NetEase, ytmusic) fails. Sidecar
         resolution will also fail at runtime on Android (no staged
         binaries); addressed in 0.4/0.6.
-- [ ] 0.2 UniFFI FFI crate (init, add local track, play/pause, event
+- [x] 0.2 UniFFI FFI crate (init, add local track, play/pause, event
       callback) + generated Kotlin bindings.
+      - `spike/android/rust/src/lib.rs`: `Core` object (constructor opens
+        the db under a given data dir, loads preferences, starts the player
+        with ffmpeg path optional, yt-dlp/audio cache off), `add_folder`,
+        `scan`, `tracks`, `play`/`toggle`/`pause`/`resume`/`next`/
+        `previous`/`stop`/`seek`; `Listener` foreign trait (state,
+        progress, error, ended) adapts the core's `PlayerEvents` port
+        unchanged; `core_version()` for the first round trip. Sync calls
+        that `block_on` the core runtime (callers are JVM threads, never
+        runtime threads). No core change was needed.
+      - Linking now proven: `libmusic_ffi.so` NEEDs `libaaudio.so`,
+        `liblog.so`, `libm.so`, `libdl.so`, `libc.so` only (all system
+        libraries; no `libc++_shared.so`). Debug .so is 177 MB (debuginfo).
+      - Bindings: `spike/android/uniffi-bindgen/` is a host-only package
+        (own workspace, `uniffi = "=0.32.2"` with `cli`) so the Android
+        build never compiles the CLI; library mode reads the Android .so
+        from Windows. Output `uniffi/music_ffi/music_ffi.kt` (90 KB)
+        imports only JNA and the JDK (no coroutines: nothing is async).
+        ktlint absent: unformatted, harmless.
+      - `spike/android/build-rust.sh`: build .so, generate bindings into
+        the app's `src/main/kotlin`, copy .so to `jniLibs/x86_64`. First
+        cold bindgen build 2m29s.
 - [ ] 0.3 Gradle app builds with JDK 25 and loads the .so on the emulator
       (a Rust call returns into Kotlin).
 - [ ] 0.4 Rust core plays a local file on the emulator: cpal output +

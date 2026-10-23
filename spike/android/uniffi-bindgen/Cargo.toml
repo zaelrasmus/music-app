@@ -1,0 +1,13 @@
+# Throwaway: host-only Kotlin binding generator for the spike's music-ffi.
+# Its own workspace so the Android build never compiles the CLI.
+[workspace]
+
+[package]
+name = "uniffi-bindgen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Must equal music-ffi's uniffi version.
+uniffi = { version = "=0.32.2", features = ["cli"] }

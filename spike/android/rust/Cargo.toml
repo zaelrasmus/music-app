@@ -14,3 +14,7 @@ name = "music_ffi"
 
 [dependencies]
 music-core = { path = "../../../src-tauri/core" }
+# Same version as the core; only the pool type is named here.
+sqlx = { version = "0.9.0", default-features = false, features = ["sqlite"] }
+# Exact: the bindgen package (../uniffi-bindgen) must read this version's metadata.
+uniffi = "=0.32.2"
