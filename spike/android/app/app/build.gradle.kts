@@ -39,4 +39,8 @@ dependencies {
     // python package supplies them, same as upstream's own YoutubeDL.execute().
     implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    // 0.5: MediaSessionService + SimpleBasePlayer for background playback and
+    // notification controls. media3-common brings guava (Futures).
+    implementation("androidx.media3:media3-session:1.11.1")
+    implementation("androidx.media3:media3-common:1.11.1")
 }

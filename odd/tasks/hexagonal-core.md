@@ -176,8 +176,44 @@ Tasks (each answers one question, verified by an observable result):
       - rustls-platform-verifier init still not wired: it uses `jni`
         0.22.4, cpal uses 0.21.1; due in 0.6 if HTTPS from the core is
         exercised.
-- [ ] 0.5 Media3 MediaSessionService + SimpleBasePlayer: playback continues
-      with the screen off; notification controls drive the core.
+- [x] 0.5 Media3 MediaSessionService + SimpleBasePlayer: playback continues
+      with the screen off; notification controls drive the core. **Yes,
+      no core change.**
+      - `PlaybackService` (MediaSessionService, owns the Core; init on a
+        background thread) + `CorePlayer` (SimpleBasePlayer on the main
+        Looper; core Listener callbacks posted there, then
+        `invalidateState()`); MainActivity only `startService`s it.
+        media3-session/common 1.11.1 (guava comes with media3-common).
+        Manifest: FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK,
+        POST_NOTIFICATIONS, `foregroundServiceType="mediaPlayback"`.
+      - Pitfall: inside a MediaSessionService subclass a bare `Listener`
+        resolves to the inherited `MediaSessionService.Listener`; import
+        the core's as `uniffi.music_ffi.Listener as CoreListener`.
+      - Evidence (two 30 s tones): `dumpsys media_session` ->
+        `state=PLAYING(3)`, media button session = this app; foreground
+        media notification (`flags=...FOREGROUND_SERVICE category=transport`,
+        title "Tone 440"). Screen asleep (`mWakefulness=Asleep`): progress
+        6.175 -> 16.46 s over 10.26 s wall, 52 ticks, process alive.
+        Asleep, via `cmd media_session dispatch`: pause ->
+        `handleSetPlayWhenReady(false)` -> core `state=paused`; play ->
+        `state=playing`; next -> `handleSeek(command=9)` -> trackId 2 -> 3.
+        Screen on: `input keyevent KEYCODE_MEDIA_PAUSE/PLAY/NEXT` and taps
+        on the notification's pause/play/next buttons give the same
+        transitions. No crash-buffer entries.
+      - Emulator quirk, not an app issue: `input keyevent` media keys
+        while asleep never reached MediaSessionService (0 "Sending
+        KeyEvent" lines); `cmd media_session dispatch` did. Recheck with a
+        Bluetooth headset on the real phone.
+      - Gap for Phase 4: once the queue has ended (core `stopped`),
+        play/pause/next from the notification reach `handleSetPlayWhenReady`
+        / `handleSeek` but the core stays `stopped` (Resume on a stopped
+        player is a no-op, and next past the end has nowhere to go). The
+        adapter must map play-after-end to a replay (`play(ids, 0)` or the
+        current item), as ExoPlayer users expect.
+      - Not tested: audio focus (another app playing, a call), becoming
+        noisy (headphones unplugged), Doze over minutes, battery-saver
+        kills -- real-phone check. No wake lock was needed on the emulator
+        for 10 s asleep; AAudio's own stream kept the process running.
 - [ ] 0.6 yt-dlp through youtubedl-android: resolve one track, measure
       latency and peak RAM, play it.
 - [ ] 0.7 Findings and the decisions they imply for Phase 4.
@@ -245,16 +281,18 @@ unless marked otherwise.
   cannot open the migrated database).
 
 ### Next actions, in order
-1. Phases 0.1-0.4: done and committed (tip `eeebf25`, see their notes).
+1. Phases 0.1-0.5: done and committed (see their notes).
    Loop: `bash spike/android/build-rust.sh`, then in `spike/android/app`
    `JAVA_HOME='D:\Android\Studio\jbr' ./gradlew assembleDebug`, `adb
    install -r app/build/outputs/apk/debug/app-debug.apk`, `adb logcat -c`,
    `adb shell am start -n com.kiza2.musicspike/.MainActivity`, `adb logcat
-   -d -s MusicSpike:*`. The test tone sits in the app's `files/music`; a
-   reinstall keeps it, an uninstall needs it pushed again
-   (`/tmp/spike-audio/test-tone.m4a`, may be gone after a reboot).
-2. Next: 0.5 (Media3 MediaSessionService + SimpleBasePlayer driving the
-   core; screen off; notification controls), then 0.6 (yt-dlp via the
+   -d -s MusicSpike:*`. Two 30 s tones sit in the app's `files/music`
+   (sources in `D:\Android\scratch\spike-audio\`); a reinstall keeps
+   them. Since a reboot, `/tmp` does not exist in Git Bash: use
+   `D:\Android\scratch\`, and run Gradle with `TMP`/`TEMP` pointed there
+   (a stale Kotlin daemon temp dir otherwise fails `compileDebugKotlin`).
+   adb paths starting with `/sdcard` need `MSYS_NO_PATHCONV=1`.
+2. Next: 0.6 (yt-dlp via the
    already-initialised youtubedl-android `library`; wire
    rustls-platform-verifier JNI init if core HTTPS runs), then 0.7.
 3. Then the real-phone check and Phase 4.
