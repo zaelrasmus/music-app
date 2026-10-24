@@ -1,7 +1,6 @@
 package com.kiza2.musicapp
 
 import android.util.Log
-import uniffi.music_ffi.Core
 import uniffi.music_ffi.Direction
 import uniffi.music_ffi.FfiException
 import uniffi.music_ffi.LoopPoints
@@ -11,6 +10,7 @@ import uniffi.music_ffi.PlaylistSort
 import uniffi.music_ffi.Provider
 import uniffi.music_ffi.RepeatMode
 import uniffi.music_ffi.SearchKind
+import uniffi.music_ffi.SearchResult
 import uniffi.music_ffi.Sleep
 import uniffi.music_ffi.Sort
 import uniffi.music_ffi.Track
@@ -22,10 +22,10 @@ import uniffi.music_ffi.Track
  * for calls that answer directly. Blocks: runs on the init thread.
  */
 internal class StartupDemo(
-    private val core: Core,
     private val player: PlayerRepository,
     private val library: LibraryRepository,
     private val playlists: PlaylistRepository,
+    private val discover: DiscoverRepository,
     private val events: CoreEvents,
 ) {
     fun run(tracks: List<Track>) {
@@ -36,7 +36,11 @@ internal class StartupDemo(
         } else {
             Log.w(TAG, "demo: player exercise skipped, it needs two local tracks")
         }
-        val longId = playLongTrack()
+        val saved = exerciseDiscover()
+        // Before the long play: the restore check needs it to be the last
+        // track of the session.
+        if (saved != null) exerciseRadio()
+        val longId = saved?.let(::playLongTrack)
         // After the YouTube play, so yt-dlp has been through its update check.
         exerciseCollections()
         if (longId != null) {
@@ -262,13 +266,115 @@ internal class StartupDemo(
     }
 
     /**
+     * T9: provider search and saving, as a search screen would: list the
+     * providers, search each, save the chosen result (twice: the core returns
+     * the same row) and a batch. Chooses [LONG_VIDEO_ID] from the results,
+     * since the restore check needs a long track with a known duration, and
+     * returns its id. These run yt-dlp over the network, so a failure is
+     * logged as a warning and the YouTube steps after it are skipped.
+     * Saved rows stay, as the core keeps every saved track.
+     */
+    private fun exerciseDiscover(): Long? {
+        show("listProviders()") {
+            discover.listProviders().map { "${it.id}:${it.name} kinds=${it.kinds}" }
+        }
+        try {
+            val found = discover.searchProvider(Provider.YOU_TUBE, YOUTUBE_QUERY, 5u)
+            Log.i(TAG, "demo: searchProvider(YOU_TUBE, \"$YOUTUBE_QUERY\", 5) -> ${found.map(::describe)}")
+            show("searchProvider(SOUND_CLOUD, \"$SOUNDCLOUD_QUERY\", 3)") {
+                discover.searchProvider(Provider.SOUND_CLOUD, SOUNDCLOUD_QUERY, 3u).map(::describe)
+            }
+            show("searchYtMusic(\"$YOUTUBE_QUERY\", 3)") {
+                discover.searchYtMusic(YOUTUBE_QUERY, 3u).map(::describe)
+            }
+            val chosen = found.firstOrNull { it.remoteId == LONG_VIDEO_ID }
+            if (chosen == null) {
+                Log.w(TAG, "demo: $LONG_VIDEO_ID not among the results, YouTube steps skipped")
+                return null
+            }
+            val id = show("saveRemoteTrack(${describe(chosen)})") { discover.saveRemoteTrack(chosen) }
+            show("saveRemoteTrack(same result) again") { discover.saveRemoteTrack(chosen) }
+            val others = found.filter { it.remoteId != LONG_VIDEO_ID }.take(2)
+            show("saveRemoteTracks(${others.map { it.remoteId }})") { discover.saveRemoteTracks(others) }
+            show("trackArtists(${chosen.remoteUrl})") { discover.trackArtists(chosen.remoteUrl) }
+            return id
+        } catch (e: FfiException) {
+            Log.w(TAG, "demo: discover step failed: ${e.message}")
+            return null
+        }
+    }
+
+    /**
+     * T9: autoplay, seeded by a music track found through the YouTube Music
+     * search (a film such as [LONG_VIDEO_ID] has no YouTube mix, so no
+     * station). A station built directly ([DiscoverRepository.stationFor]),
+     * then the radio inside the core: enabled, the seed played as a one-track
+     * queue (so it fetches a station ahead) and sought to its last seconds, so
+     * the queue ends by itself and the station starts as its own context.
+     * Disabled again at the end, whatever happened.
+     */
+    private fun exerciseRadio() {
+        val seed: SearchResult
+        val id: Long
+        try {
+            seed = discover.searchYtMusic(RADIO_QUERY, 3u).firstOrNull { it.durationSecs != null } ?: run {
+                Log.w(TAG, "demo: no result for \"$RADIO_QUERY\", radio steps skipped")
+                return
+            }
+            id = show("saveRemoteTrack(${describe(seed)})") { discover.saveRemoteTrack(seed) }
+            show("stationFor($id, [])") {
+                discover.stationFor(id, emptyList()).let { "seededBy=\"${it.seededBy}\" trackIds=${it.trackIds}" }
+            }
+        } catch (e: FfiException) {
+            Log.w(TAG, "demo: radio seed or station failed: ${e.message}")
+            return
+        }
+        val tail = (seed.durationSecs ?: 0.0) - RADIO_TAIL_SECS
+        show("radioStatus()") { discover.radioStatus() }
+        // Autoplay never runs under repeat or a looping queue: those never end.
+        step("setRepeat(OFF)") { player.setRepeat(RepeatMode.OFF) }
+        if (events.lastStatus?.loopQueue == true) step("setLoopQueue(false)") { player.setLoopQueue(false) }
+        try {
+            step("setAutoplayRadio(true)") { discover.setAutoplayRadio(true) }
+            step("playQueue([$id], 0) (radio seed)") { player.playQueue(listOf(id), 0u) }
+            if (!waitUntilPlaying(id)) {
+                Log.w(TAG, "demo: radio seed $id did not start within ${PLAY_TIMEOUT_MS / 1000} s, radio steps skipped")
+                return
+            }
+            step("seek($tail)") { player.seek(tail) }
+            val started = waitFor(RADIO_TIMEOUT_MS) {
+                val queue = events.lastQueue
+                val status = events.lastStatus
+                queue?.contextName?.startsWith(RADIO_CONTEXT) == true &&
+                    status?.state == PlaybackState.PLAYING && status.trackId == queue.current?.trackId
+            }
+            val queue = events.lastQueue
+            if (started && queue != null) {
+                Log.i(
+                    TAG,
+                    "demo: radio PLAYING track ${queue.current?.trackId} \"${queue.current?.title}\", " +
+                        "context=${queue.contextName}, queued=${queue.upNext.map { it.trackId }} " +
+                        "+${queue.contextRemaining} more",
+                )
+                show("radioStatus()") { discover.radioStatus() }
+                Thread.sleep(SHARED_PLAY_MS)
+            } else {
+                Log.w(TAG, "demo: no radio station started within ${RADIO_TIMEOUT_MS / 1000} s")
+            }
+        } finally {
+            step("setAutoplayRadio(false)") { discover.setAutoplayRadio(false) }
+            show("radioStatus()") { discover.radioStatus() }
+            step("stop()") { player.stop() }
+        }
+    }
+
+    /**
      * A YouTube play (0.6) that also sets up the restore check: the core keeps
      * a resume position only for a long track left at least 2 min in with
      * 5 min to go (`resume_position` in music_core::player), so this seeks a
      * 14:48 film to 200 s and waits for the position to be saved.
      */
-    private fun playLongTrack(): Long? {
-        val id = core.addYoutubeTrack(LONG_VIDEO_ID, LONG_VIDEO_SECS)
+    private fun playLongTrack(id: Long): Long? {
         // Real-phone check: loop it, so a long screen-off test ends only if
         // the system stops the app, not because the queue ran out.
         step("setRepeat(ONE)") { player.setRepeat(RepeatMode.ONE) }
@@ -283,11 +389,16 @@ internal class StartupDemo(
         return id
     }
 
-    private fun waitUntilPlaying(trackId: Long): Boolean {
-        val deadline = System.currentTimeMillis() + PLAY_TIMEOUT_MS
-        while (System.currentTimeMillis() < deadline) {
+    private fun waitUntilPlaying(trackId: Long): Boolean =
+        waitFor(PLAY_TIMEOUT_MS) {
             val status = events.lastStatus
-            if (status?.trackId == trackId && status.state == PlaybackState.PLAYING) return true
+            status?.trackId == trackId && status.state == PlaybackState.PLAYING
+        }
+
+    private fun waitFor(timeoutMs: Long, done: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (done()) return true
             Thread.sleep(250)
         }
         return false
@@ -308,6 +419,9 @@ internal class StartupDemo(
 
     private fun describe(track: Track) =
         "${track.id}:${track.source} \"${track.title}\" by ${track.artist} (${track.album}, ${track.durationSecs} s)"
+
+    private fun describe(result: SearchResult) =
+        "${result.provider}:${result.remoteId} \"${result.title}\" by ${result.channel} (${result.durationSecs} s)"
 
     private fun describe(playlist: Playlist) =
         "${playlist.id}:\"${playlist.name}\" tracks=${playlist.trackCount} source=${playlist.source} " +
@@ -338,8 +452,18 @@ internal class StartupDemo(
         const val IMPORT_URL = "https://www.youtube.com/playlist?list=PLt8demo"
         const val COLLECTION_QUERY = "Blender open movie"
 
-        // "Sintel", Blender Foundation open movie (CC BY 3.0), 14:48.
+        // "Sintel", Blender Foundation open movie (CC BY 3.0), 14:48; found
+        // by searching, as a search screen would.
         const val LONG_VIDEO_ID = "eRsGyueVLvQ"
         const val LONG_VIDEO_SECS = 888.0
+        const val YOUTUBE_QUERY = "Sintel Blender open movie"
+        const val SOUNDCLOUD_QUERY = "Blender Foundation"
+
+        // Autoplay: the seed is sought to its last seconds so the queue ends
+        // by itself; the station then plays as a context named "Radio · ...".
+        const val RADIO_QUERY = "Rick Astley Never Gonna Give You Up"
+        const val RADIO_TAIL_SECS = 8.0
+        const val RADIO_TIMEOUT_MS = 120_000L
+        const val RADIO_CONTEXT = "Radio"
     }
 }

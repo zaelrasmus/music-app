@@ -110,7 +110,7 @@ class PlaybackService : MediaSessionService() {
             }
 
             if (tracks.isEmpty()) Log.w(TAG, "no tracks found under ${musicDir.absolutePath}")
-            StartupDemo(newCore, player, library, PlaylistRepository(newCore), listener).run(tracks)
+            StartupDemo(player, library, PlaylistRepository(newCore), DiscoverRepository(newCore), listener).run(tracks)
         } catch (e: Throwable) {
             Log.e(TAG, "core init failed", e)
         }

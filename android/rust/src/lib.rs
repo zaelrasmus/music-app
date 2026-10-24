@@ -1,12 +1,12 @@
 //! The Android app's bridge to music-core, exported to Kotlin through UniFFI.
 //!
 //! A thin adapter: every function forwards to the same domain functions the
-//! Tauri shell calls, with no domain logic of its own. For now it carries the
-//! surface the Phase 0 spike proved (init, a YouTube track), every core event
-//! (`events`), the player group (`player`), the library group (`library`:
-//! folders, tracks, tags, search) and the playlists group (`playlists`:
-//! playlists and provider collections); odd/tasks/android-app.md T9-T11 widen
-//! it group by group.
+//! Tauri shell calls, with no domain logic of its own. For now it carries
+//! native init, every core event (`events`), the player group (`player`), the
+//! library group (`library`: folders, tracks, tags, search), the playlists
+//! group (`playlists`: playlists and provider collections) and the discover
+//! group (`discover`: provider search, saving results, radio);
+//! odd/tasks/android-app.md T10-T11 widen it group by group.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use music_core::player::{PlayerCommand, PlayerHandle};
 
+mod discover;
 mod events;
 mod library;
 mod native_init;
@@ -66,6 +67,8 @@ pub struct Core {
     /// Where the core announces everything outside the player.
     events: music_core::events::Events,
     player: PlayerHandle,
+    /// Autoplay, wrapped around the player's events.
+    radio: music_core::autoplay::Radio,
 }
 
 #[uniffi::export]
@@ -91,15 +94,31 @@ impl Core {
         let pool = db.pool.clone();
         let preferences = rt.block_on(music_core::preferences::Preferences::load(pool.clone()));
         let settings = preferences.get();
+        // The same tools the player is given, for everything else that runs
+        // them (collections, search, stations, downloads, covers): nothing on
+        // Android is where `sidecar::resolve` would search (T8a).
+        let paths = music_core::paths::AppPaths::new(data_dir.clone())
+            .with_tool_paths(ffmpeg.clone(), yt_dlp.clone());
         let events: music_core::events::Events = Arc::new(events::Sink(listener.clone()));
         // The download panel's snapshot, revised by the player's caching
         // notices. Its worker (and the doorbell dropped here) come with the
         // downloads bridge, T10; nothing can enqueue before then.
         let (downloads, _doorbell) = music_core::downloads::Downloads::new(events.clone());
+        // As the desktop's composition root: autoplay sits in front of what
+        // the player reports to, takes its stations from the providers and
+        // announces its status through `events`.
+        let radio = music_core::autoplay::Radio::new(
+            Arc::new(music_core::autoplay::Providers {
+                paths: paths.clone(),
+                pool: pool.clone(),
+            }),
+            preferences.clone(),
+            Some(events.clone()),
+        );
         // Inside the runtime: the coordinator spawns its task from here.
         let player = rt.block_on(async {
             music_core::player::spawn_with_preferences(
-                events::Bridge { listener: listener.clone(), downloads },
+                radio.wrap(events::Bridge { listener: listener.clone(), downloads }),
                 pool.clone(),
                 ffmpeg.clone(),
                 yt_dlp.clone(),
@@ -108,6 +127,7 @@ impl Core {
                 preferences,
             )
         });
+        radio.attach(player.clone());
         // As the desktop's composition root does, right after the spawn and
         // before Kotlin holds the handle, so nothing it sends can be
         // overtaken. Only fails if the coordinator is already gone; the
@@ -119,52 +139,14 @@ impl Core {
         let covers = music_core::covers::CoverStore::new(data_dir.join("covers"));
         Ok(Arc::new(Self {
             pool,
-            // The same tools the player was given, for everything else that
-            // runs them (collections, search, downloads, covers): nothing on
-            // Android is where `sidecar::resolve` would search (T8a).
-            paths: music_core::paths::AppPaths::new(data_dir).with_tool_paths(ffmpeg, yt_dlp),
+            paths,
             download_dir: music_core::download_dir::DownloadDir::default(),
             scan_lock: music_core::scanner::ScanLock::new(),
             covers,
             events,
             player,
+            radio,
         }))
-    }
-
-    /// Saves a YouTube video id as a playable track and returns its id.
-    ///
-    /// 0.6: the smallest way to get a YouTube track into the database without
-    /// a real search, using the same `save_remote_track` a search result
-    /// would go through. Metadata beyond the id/URL is left for the resolve
-    /// that `play` triggers to fill in (see `stream_urls::remember_credits`
-    /// etc. -- unreachable from here, `stream_urls` is a private module).
-    /// `duration_secs` stands in for the one a search result carries; nothing
-    /// else fills it in, and resuming mid-track needs it (T6). Replaced by the
-    /// real search in T9.
-    pub fn add_youtube_track(
-        &self,
-        video_id: String,
-        duration_secs: Option<f64>,
-    ) -> Result<i64, FfiError> {
-        let url = format!("https://www.youtube.com/watch?v={video_id}");
-        let result = music_core::youtube::SearchResult {
-            provider: music_core::providers::Provider::YouTube,
-            remote_id: video_id,
-            remote_url: url,
-            title: "YouTube track".to_string(),
-            channel: None,
-            duration_secs,
-            view_count: None,
-            thumbnail_url: None,
-            channel_url: None,
-            uploaded_at: None,
-            is_live: false,
-            artists: Vec::new(),
-            collaboration: false,
-        };
-        music_core::runtime::handle()
-            .block_on(music_core::youtube::save_remote_track(&self.pool, result))
-            .map_err(failed)
     }
 
     /// What lrclib and NetEase offer for a track; `query` replaces its tags.
