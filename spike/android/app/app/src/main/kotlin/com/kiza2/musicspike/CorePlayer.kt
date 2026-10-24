@@ -1,5 +1,6 @@
 package com.kiza2.musicspike
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -20,8 +21,10 @@ import uniffi.music_ffi.TrackInfo
  * are posted there first.
  */
 @UnstableApi
-class CorePlayer(looper: Looper) : SimpleBasePlayer(looper) {
+class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
     private val mainHandler = Handler(looper)
+    private val audioFocus =
+        CoreAudioFocus(context, mainHandler, pause = { core?.pause() }, resume = { core?.resume() })
 
     // Set once the background init thread finishes; the session/player must
     // exist before that, so command handlers below guard against null.
@@ -49,6 +52,7 @@ class CorePlayer(looper: Looper) : SimpleBasePlayer(looper) {
             coreState = state
             currentTrackId = trackId
             if (state != "stopped") ended = false
+            audioFocus.onCoreState(state)
             invalidateState()
         }
     }

@@ -1,0 +1,124 @@
+package com.kiza2.musicspike
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Handler
+import android.util.Log
+
+/**
+ * Audio focus for the core's player. Media3 only manages focus for its own
+ * ExoPlayer; a custom player has to ask Android itself, or it plays on top of
+ * every other app (found on the real-phone check).
+ *
+ * Driven by the core's state, so every way playback starts -- the app, the
+ * notification, a headset button -- asks for focus the same way. Runs on the
+ * player's Looper: [onCoreState] is called from there and focus changes are
+ * delivered on [handler].
+ */
+class CoreAudioFocus(
+    context: Context,
+    handler: Handler,
+    private val pause: () -> Unit,
+    private val resume: () -> Unit,
+) {
+    private val audioManager = context.getSystemService(AudioManager::class.java)
+
+    // No setWillPauseWhenDucked: a "duck" is then done by Android itself,
+    // which lowers this app's volume without the core changing its own
+    // (saved) volume setting.
+    private val request =
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener(::onFocusChange, handler)
+            .build()
+
+    private var lastState = "idle"
+    private var held = false
+    private var resumeOnGain = false
+
+    fun onCoreState(state: String) {
+        val wasPlaying = lastState == "playing"
+        lastState = state
+        when {
+            state == "playing" && !wasPlaying -> acquire()
+            state == "stopped" -> release()
+        }
+    }
+
+    fun release() {
+        if (held) audioManager.abandonAudioFocusRequest(request)
+        held = false
+        resumeOnGain = false
+    }
+
+    private fun acquire() {
+        // Starting to play again cancels any pending "resume when focus
+        // returns": the user has already decided.
+        resumeOnGain = false
+        val result = audioManager.requestAudioFocus(request)
+        Log.i(TAG, "audio focus request -> ${describeResult(result)}")
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            held = true
+        } else {
+            // Refused, e.g. during a call: do not play over it.
+            pause()
+        }
+    }
+
+    private fun onFocusChange(change: Int) {
+        Log.i(TAG, "audio focus change -> ${describeChange(change)} (state=$lastState)")
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                // Another app took over for good. Give focus up; pressing play
+                // asks for it again.
+                held = false
+                resumeOnGain = false
+                if (lastState == "playing") pause()
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (lastState == "playing") {
+                    resumeOnGain = true
+                    pause()
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                // Android ducks this app itself (see the request above).
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                held = true
+                if (resumeOnGain) {
+                    resumeOnGain = false
+                    resume()
+                }
+            }
+        }
+    }
+
+    private fun describeResult(result: Int) =
+        when (result) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> "granted"
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED -> "failed"
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> "delayed"
+            else -> "unknown($result)"
+        }
+
+    private fun describeChange(change: Int) =
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> "gain"
+            AudioManager.AUDIOFOCUS_LOSS -> "loss"
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> "loss transient"
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> "loss transient, can duck"
+            else -> "unknown($change)"
+        }
+
+    private companion object {
+        const val TAG = "MusicSpike"
+    }
+}

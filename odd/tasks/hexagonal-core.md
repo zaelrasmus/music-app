@@ -303,9 +303,17 @@ Tasks (each answers one question, verified by an observable result):
         - Bluetooth headset buttons (user): `com.android.bluetooth` sent
           MEDIA_PAUSE / MEDIA_PLAY -> `handleSetPlayWhenReady` -> core
           paused / playing. Pass.
-        - Another app playing (user): both play at once -- no audio focus
-          in the spike, as expected. Phase 4 must request focus and
-          handle loss/duck.
+        - Another app playing (user): both played at once -- the spike
+          asked for no audio focus (Media3 manages focus only for
+          ExoPlayer). Fixed in the spike: `CoreAudioFocus.kt`, driven by the
+          core's state (request on entering `playing`, abandon on
+          `stopped`; loss -> pause; transient loss -> pause and resume on
+          gain; duck left to Android so the saved volume is untouched;
+          a refused request -> pause). Phone: `audio focus request ->
+          granted` at 10:00:49.47; opening a video in the YouTube app ->
+          `audio focus change -> loss` at 10:00:54.81 -> core `paused`,
+          no progress after 10:00:54.76. Transient loss (a call) not yet
+          tested.
         - On battery, screen locked: run 1 played ~4 min until the
           one-track queue ended (resume saved 630.56 of 635 s; user saw
           it "paused"); process alive, not killed. Run 2 (repeat one):

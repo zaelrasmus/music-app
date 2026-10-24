@@ -30,7 +30,7 @@ class PlaybackService : MediaSessionService() {
 
         // The session needs a player now; the core arrives later, from the
         // init thread, through setCore.
-        corePlayer = CorePlayer(Looper.getMainLooper())
+        corePlayer = CorePlayer(this, Looper.getMainLooper())
         mediaSession = MediaSession.Builder(this, corePlayer).build()
         addSession(mediaSession)
 
