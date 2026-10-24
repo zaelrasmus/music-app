@@ -54,8 +54,15 @@ impl DownloadDir {
 /// folder the listener would add to their library, or the scanner would try to
 /// claim these files as local tracks. That hazard is exactly what
 /// [`check_choice`] has to enforce once the location becomes a choice.
+///
+/// A host can name its own (`AppPaths::with_default_download_dir`) when app
+/// data is somewhere the listener cannot see; every caller of this function
+/// then agrees on it, so a reset and the panel's "default" mean the same thing.
 pub fn default_dir(paths: &AppPaths) -> PathBuf {
-    paths.data_dir().join("downloads")
+    match paths.default_download_dir() {
+        Some(dir) => dir.to_path_buf(),
+        None => paths.data_dir().join("downloads"),
+    }
 }
 
 /// Where downloads go right now, created if it is not there yet.
@@ -592,6 +599,42 @@ mod tests {
 
         chosen.set(None);
         assert_eq!(chosen.get(), None);
+    }
+
+    /// A host whose app data is invisible to the listener (Android: files/,
+    /// which no file manager shows) names its own default, and every caller of
+    /// `default_dir` -- the resolver, the panel's "is default", a reset --
+    /// agrees on it.
+    #[test]
+    fn a_host_supplied_default_is_the_default() {
+        let data = dir("host-default-data");
+        let supplied = dir("host-default-music").join("Music");
+        let paths = AppPaths::new(data).with_default_download_dir(supplied.clone());
+
+        assert_eq!(default_dir(&paths), supplied);
+    }
+
+    /// Nothing chosen: downloads land in the host's default, created on
+    /// demand like the built-in one.
+    #[test]
+    fn with_nothing_chosen_downloads_go_to_the_host_default() {
+        let data = dir("host-default-resolve-data");
+        let supplied = dir("host-default-resolve").join("Music");
+        let paths = AppPaths::new(data).with_default_download_dir(supplied.clone());
+
+        let resolved = resolve(&paths, &DownloadDir::default()).unwrap();
+
+        assert_eq!(resolved, supplied);
+        assert!(supplied.is_dir(), "created on demand");
+    }
+
+    /// The desktop supplies none and keeps its folder inside app data.
+    #[test]
+    fn without_a_host_default_the_app_data_folder_is_used() {
+        let data = dir("no-host-default");
+        let paths = AppPaths::new(data.clone());
+
+        assert_eq!(default_dir(&paths), data.join("downloads"));
     }
 
     /// What the panel shows. Sizes are read, not assumed, and a folder that

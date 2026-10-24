@@ -15,6 +15,7 @@ pub struct AppPaths {
     data_dir: PathBuf,
     ffmpeg: Option<PathBuf>,
     yt_dlp: Option<PathBuf>,
+    default_download_dir: Option<PathBuf>,
 }
 
 impl AppPaths {
@@ -23,7 +24,25 @@ impl AppPaths {
             data_dir,
             ffmpeg: None,
             yt_dlp: None,
+            default_download_dir: None,
         }
+    }
+
+    /// Where downloads go when nobody has chosen a folder.
+    ///
+    /// The desktop supplies none: its default sits inside app data, which a
+    /// file manager can reach. Android's app data (`files/`) is invisible to
+    /// every other app, so it names a folder the listener can find instead.
+    /// It must not be inside a library folder, for the same reason the
+    /// built-in default is not (see `download_dir::default_dir`).
+    pub fn with_default_download_dir(mut self, dir: PathBuf) -> Self {
+        self.default_download_dir = Some(dir);
+        self
+    }
+
+    /// The host's default download folder, if it named one.
+    pub fn default_download_dir(&self) -> Option<&Path> {
+        self.default_download_dir.as_deref()
     }
 
     /// Tools the host already knows the location of.
