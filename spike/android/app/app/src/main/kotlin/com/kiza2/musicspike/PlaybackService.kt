@@ -52,17 +52,37 @@ class PlaybackService : MediaSessionService() {
             FFmpeg.init(applicationContext)
             val ffmpegLib = File(applicationInfo.nativeLibraryDir, "libffmpeg.so")
             val packagesDir = File(File(noBackupFilesDir, "youtubedl-android"), "packages")
-            val pythonLibDir = File(File(packagesDir, "python"), "usr/lib")
+            val pythonDir = File(packagesDir, "python")
+            val pythonLibDir = File(pythonDir, "usr/lib")
             val ffmpegLibDir = File(File(packagesDir, "ffmpeg"), "usr/lib")
             val ldLibraryPath = "${pythonLibDir.absolutePath}:${ffmpegLibDir.absolutePath}"
             Os.setenv("LD_LIBRARY_PATH", ldLibraryPath, true)
-            Log.i(TAG, "ffmpeg: ${ffmpegLib.absolutePath}, LD_LIBRARY_PATH: $ldLibraryPath")
+
+            // 0.6: the rest of what YoutubeDL.execute() sets for its own
+            // ProcessBuilder (see YoutubeDL.kt, decompiled under
+            // D:/Android/scratch/ytdlp-aar/), set here instead so
+            // music-core's own `Command::new(yt_dlp)` -- which inherits this
+            // process's env, not a ProcessBuilder's -- gets the same
+            // environment yt-dlp needs.
+            val pythonUsr = File(pythonDir, "usr")
+            Os.setenv("PYTHONHOME", pythonUsr.absolutePath, true)
+            Os.setenv("SSL_CERT_FILE", File(pythonUsr, "etc/tls/cert.pem").absolutePath, true)
+            Os.setenv("HOME", pythonUsr.absolutePath, true)
+            Os.setenv("TMPDIR", cacheDir.absolutePath, true)
+            val ytdlpScript = File(File(File(noBackupFilesDir, "youtubedl-android"), "yt-dlp"), "yt-dlp")
+            Os.setenv("YTDLP_SCRIPT", ytdlpScript.absolutePath, true)
+            val ytdlpShim = File(applicationInfo.nativeLibraryDir, "libytdlpshim.so")
+            Log.i(
+                TAG,
+                "ffmpeg: ${ffmpegLib.absolutePath}, yt-dlp shim: ${ytdlpShim.absolutePath}, " +
+                    "LD_LIBRARY_PATH: $ldLibraryPath",
+            )
 
             val musicDir = File(filesDir, "music").apply { mkdirs() }
             Log.i(TAG, "music dir: ${musicDir.absolutePath}")
 
             val listener = CorePlayerListener(corePlayer)
-            val newCore = Core(filesDir.absolutePath, ffmpegLib.absolutePath, listener)
+            val newCore = Core(filesDir.absolutePath, ffmpegLib.absolutePath, ytdlpShim.absolutePath, listener)
             core = newCore
             corePlayer.setCore(newCore)
 
@@ -77,6 +97,28 @@ class PlaybackService : MediaSessionService() {
             } else {
                 Log.w(TAG, "no tracks found under ${musicDir.absolutePath}")
             }
+
+            // 0.6: yt-dlp's long-standing fixture (BaW_jenozKc) now resolves
+            // to "This video is unavailable" -- confirmed live against this
+            // emulator's own yt-dlp/python before picking a replacement.
+            // aqz-KE-bpKQ ("Big Buck Bunny 60fps 4K - Official Blender
+            // Foundation Short Film", Creative Commons Attribution, 635 s) is
+            // stable, freely licensed, and long enough that the 12 s warm
+            // delay below lands well inside it. Resolved and played through
+            // the unchanged core path (play -> resolve_track ->
+            // get_playable_source -> StreamUrlCache -> youtube::resolve_stream_url
+            // -> Command::new(ytdlpShim)).
+            val youtubeTrackId = newCore.addYoutubeTrack("aqz-KE-bpKQ")
+            Log.i(TAG, "youtube cold play: track id=$youtubeTrackId, calling play()")
+            newCore.play(listOf(youtubeTrackId), 0u)
+
+            // 0.6 warm measurement: the same track, resolved a second time in
+            // the same process. StreamUrlCache keeps a resolved URL in memory
+            // for its stated lifetime, so this should return without a second
+            // yt-dlp/python process -- no second "ytdlp-shim: running" log line.
+            Thread.sleep(12_000)
+            Log.i(TAG, "youtube warm play: track id=$youtubeTrackId, calling play() again")
+            newCore.play(listOf(youtubeTrackId), 0u)
         } catch (e: Throwable) {
             Log.e(TAG, "core init failed", e)
         }

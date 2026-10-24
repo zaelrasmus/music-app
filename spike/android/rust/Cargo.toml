@@ -1,6 +1,9 @@
 # Throwaway: the Android spike's bridge to music-core. Its own workspace so
 # the app's workspace and lock file stay untouched.
 [workspace]
+# ytdlp-shim (0.6): a separate member so it never links music-core/sqlx/uniffi,
+# which it has no use for.
+members = ["ytdlp-shim"]
 
 [package]
 name = "music-ffi"

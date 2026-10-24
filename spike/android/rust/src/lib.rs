@@ -92,6 +92,7 @@ impl Core {
     pub fn new(
         data_dir: String,
         ffmpeg: Option<String>,
+        yt_dlp: Option<String>,
         listener: Arc<dyn Listener>,
     ) -> Result<Arc<Self>, FfiError> {
         let rt = music_core::runtime::handle();
@@ -107,7 +108,7 @@ impl Core {
                 Bridge(listener),
                 pool.clone(),
                 ffmpeg.map(PathBuf::from),
-                None,
+                yt_dlp.map(PathBuf::from),
                 None,
                 music_core::device_watch::ActiveOutput::default(),
                 preferences,
@@ -120,6 +121,35 @@ impl Core {
             scan_lock: music_core::scanner::ScanLock::new(),
             player,
         }))
+    }
+
+    /// Saves a YouTube video id as a playable track and returns its id.
+    ///
+    /// 0.6: the smallest way to get a YouTube track into the database without
+    /// a real search, using the same `save_remote_track` a search result
+    /// would go through. Metadata beyond the id/URL is left for the resolve
+    /// that `play` triggers to fill in (see `stream_urls::remember_credits`
+    /// etc. -- unreachable from here, `stream_urls` is a private module).
+    pub fn add_youtube_track(&self, video_id: String) -> Result<i64, FfiError> {
+        let url = format!("https://www.youtube.com/watch?v={video_id}");
+        let result = music_core::youtube::SearchResult {
+            provider: music_core::providers::Provider::YouTube,
+            remote_id: video_id,
+            remote_url: url,
+            title: "yt-dlp spike track".to_string(),
+            channel: None,
+            duration_secs: None,
+            view_count: None,
+            thumbnail_url: None,
+            channel_url: None,
+            uploaded_at: None,
+            is_live: false,
+            artists: Vec::new(),
+            collaboration: false,
+        };
+        music_core::runtime::handle()
+            .block_on(music_core::youtube::save_remote_track(&self.pool, result))
+            .map_err(failed)
     }
 
     /// Registers a folder. Already-registered is not an error for the spike.

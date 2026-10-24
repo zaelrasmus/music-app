@@ -1,0 +1,20 @@
+# Throwaway (0.6): the executable handed to music-core as its "yt-dlp".
+#
+# youtubedl-android ships no yt-dlp executable -- see YoutubeDL.kt, decompiled
+# under D:/Android/scratch/ytdlp-aar/. yt-dlp is a python zipapp
+# (noBackupFilesDir/youtubedl-android/yt-dlp/yt-dlp) run by its bundled
+# interpreter (nativeLibraryDir/libpython.so). This crate is that pairing,
+# packaged as a disguised .so so AGP extracts it into nativeLibraryDir
+# (the only app-owned location Android lets be executable) next to
+# libpython.so and libffmpeg.so, exactly like youtubedl-android's own
+# binaries. No core change: music-core's Command::new(yt_dlp).args(...) runs
+# this unchanged.
+[package]
+name = "ytdlp-shim"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "ytdlp_shim"
+path = "src/main.rs"
