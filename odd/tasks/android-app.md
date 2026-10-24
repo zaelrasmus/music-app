@@ -1,0 +1,306 @@
+# Feature: android-app
+
+Phase 4 of `odd/tasks/hexagonal-core.md`: the real Android app on top of
+music-core, built from what the Phase 0 spike (`spike/android/`) proved.
+Branch: `feature/android-app`, created from `spike/android-playback` (tip
+`82f74d4`, the plan commit on top of `7a12b92`). Nothing pushed; push, PR and
+merge are the user's decisions.
+
+## Specs
+
+- S1 The hexagonal goal this phase delivers on (hexagonal-core.md, header):
+  "make the Rust core independent of Tauri so every UI (Svelte/Tauri desktop
+  today, Kotlin on Android, a native desktop GUI later) is a replaceable
+  adapter."
+- S2 Recorded user decision (hexagonal-core.md, Decisions): "Android UI is
+  Kotlin. A Tauri-mobile UI bake-off may happen in Phase 4."
+- S3 Phase 4 as planned before the spike (hexagonal-core.md, Phase 4):
+  "`ffi` crate with UniFFI", "SAF `LibrarySource`, youtubedl-android
+  `StreamResolver`, MediaSession `NowPlaying`", "arm64 ABI split + in-app
+  yt-dlp self-update".
+- S4 User, after the real-phone check: "the another App playing should be
+  fixed i think" (done in the spike, `7a12b92`; must carry over).
+- S5 Recorded rule from Phase 1 (hexagonal-core.md, Decisions): "domain logic
+  stays in the domain module as plain fns with explicit dependencies; only
+  thin ... adapters ... move" -- the Kotlin bridge follows it too: no domain
+  logic in `ffi` or Kotlin.
+
+## Decisions (accepted 2026-10-24, L3: every recommendation below)
+
+- D1 Scope of v1. The desktop app has 117 Tauri commands in 22 groups. A
+  first Android release could be: library + search + YouTube/SoundCloud
+  play + queue + playlists + downloads, with lyrics, equaliser, radio,
+  tags, waveform and loudness later. Recommended: that split.
+- D2 UI toolkit: Jetpack Compose (recommended: current Android default, works
+  with AGP 9 built-in Kotlin) or classic Views.
+- D3 Tauri-mobile bake-off (S2): drop it (recommended: the Kotlin path is
+  proven end to end on a phone) or keep it as a time-boxed comparison.
+- D4 Distribution. Google Play rejects apps that play YouTube outside YouTube
+  (so do NewPipe, Seal). Options: GitHub releases with an in-app update
+  check (recommended), F-Droid, or sideload only.
+- D5 Licensing: youtubedl-android's ffmpeg and library are GPL-3.0
+  (`--enable-gpl`, x264/x265/rubberband); desktop ffmpeg is LGPL-3.0; repo
+  is MIT. Recommended: accept GPL components as separate programs, ship a
+  credits screen with licence texts and source links; a decode-only LGPL
+  ffmpeg build is a later option (smaller APK, matches desktop).
+- D6 Local library access (shapes T7). SAF gives `content://` URIs, but the
+  core's scanner, tag reader and ffmpeg all take file paths. Recommended:
+  `READ_MEDIA_AUDIO` + MediaStore, which lets the app read audio files by
+  path on Android 13+, so no core change; add a `LibrarySource` port only if
+  folders outside media storage are needed.
+- D7 Where the code lives: top-level `android/` (`android/rust` own Cargo
+  workspace path-depending on `src-tauri/core`, `android/app` Gradle),
+  mirroring the spike (recommended), or a member of the `src-tauri`
+  workspace (one lock file, but every desktop build then resolves Android
+  deps).
+
+## Facts carried over from Phase 0 (verified; details in hexagonal-core.md 0.1-0.7)
+
+- Native init is one JNI call before any UniFFI call; ndk-context is set
+  there (`spike/android/rust/src/native_init.rs`).
+- ffmpeg + yt-dlp come from youtubedl-android 0.18.1 (`ffmpeg` + `library`);
+  LD_LIBRARY_PATH = python `usr/lib` + ffmpeg `usr/lib`; yt-dlp runs through
+  `ytdlp-shim`; `updateYoutubeDL(STABLE)` at start (bundled yt-dlp is stale:
+  HTTP 403 without it). Package dirs are upstream-private conventions.
+- Media3 `MediaSessionService` + `SimpleBasePlayer` (`CorePlayer`) works:
+  screen off, notification, Bluetooth buttons. `CoreAudioFocus` handles
+  focus.
+- Real phone (HONOR X6a, Android 14): first YouTube play 15-20 s (python is
+  CPU-bound); ~10 min locked on battery without being killed.
+- Build: `build-rust.sh arm64 release` (strip debuginfo; 10 MB .so), 64 MB
+  APK. Machine limits: cargo `-j 2`, one long build at a time, Gradle with
+  `TMP`/`TEMP` on D: and `-Pkotlin.compiler.execution.strategy=in-process`.
+
+## Tasks
+
+Route: inline unless marked; "worker" only for independent units of several
+files (orchestrator Writer rule). Commit per task on the feature branch.
+Every task that touches `src-tauri/core` re-runs `cargo test -p music-core
+--lib -j 2` and `cargo build -j 2` in `src-tauri` (desktop must not change).
+
+Foundation
+- [x] T1 (S1, S5, D7) Create `android/` from the spike: bridge crate,
+      shim, bindgen, Gradle app, build script. Keep the spike until T1
+      builds and plays on the emulator, then delete `spike/android`.
+      Done: package/applicationId `com.kiza2.musicapp`, log tag `MusicApp`,
+      `-PappAbi`; `build-rust.sh` derives linker/CC/AR from `NDK_HOME` or
+      `ANDROID_NDK_HOME` (no machine paths in the repo). Emulator
+      2026-10-24: scanned=2, yt-dlp updated to 2026.10.21, YouTube resolved
+      in 7.0 s and played to 53 s, warm replay without a second yt-dlp run,
+      no errors. The local tones are queued but replaced by the YouTube
+      play 2 ms later (startup demo, unchanged from the spike; goes with
+      T6/T16). Commit: `feat(android): move the spike to android/`.
+- [x] T2 (S3) One native init: ndk-context + rustls-platform-verifier
+      (settle jni 0.21 vs 0.22; add its Kotlin/AAR part). Proof: a core
+      HTTPS call (lrclib lyrics fetch) succeeds on the phone.
+      Done: jni 0.22 in the bridge (the verifier's `Env`); ndk-context takes
+      raw pointers, cpal keeps its own 0.21. Init failure throws a
+      RuntimeException into Kotlin. Found: verifier 0.7.0 answered
+      `InvalidCertificate(Revoked)` for lrclib's valid CRL-only cert
+      (upstream rustls-platform-verifier #221); fixed by 0.7.1 +
+      `org.rustls:rustls-platform-verifier` 0.2.0 from upstream's GitHub
+      Maven repo (version read from Cargo.lock; its manifest allows the
+      cleartext CRL fetch). Proof: `Core.searchLyrics` -> `{lrclib=20,
+      netease=5}` on the emulator and on the phone (arm64 release, 17 s
+      while yt-dlp resolved in parallel). Commit:
+      `feat(android): wire rustls-platform-verifier into native init`.
+- [x] T3 (S1) Event bridge: the core's `Events` port (`AppEvent`: covers,
+      downloads, scan progress/finished, yt-dlp status, radio) and the full
+      `PlayerEvents` (queue, caching) to one Kotlin event stream.
+      Done (worker, no core change): `android/rust/src/events.rs`, one
+      foreign `Listener` (onState/onProgress/onError/onQueue/onEnded/
+      onAppEvent) with typed records/enums copied field by field; caching
+      goes through `downloads::caching_*` -> `DownloadActivity`, as on
+      desktop. `scan()` now calls `tracks::rescan_library` (the desktop
+      rescan command's function; also extracts covers into
+      `<filesDir>/covers`). Emulator: ScanProgress x4, ScanFinished, queue,
+      LOADING/PLAYING states, 192 progress lines, playback and focus
+      unchanged. Mapped but not yet observable: CoverReady, DownloadActivity/
+      caching (no download worker, no audio cache until T10), RadioStatus
+      (radio unwired, T9), YtDlpStatus (Android updates yt-dlp via
+      youtubedl-android, not the core Updater: decide in T4/T19), ended
+      (demo loops). Note: player records copy by field access, so a new
+      core field does not break the build (AppEvent payloads do). Commit:
+      `feat(android): bridge every core event to one Kotlin listener`.
+- [x] T4 (S3) Runtime setup as one checked step: youtubedl-android init,
+      background `updateYoutubeDL`, env, shim path; fail loudly at start if
+      the package layout changed. Pin the version.
+      Done (worker): `RuntimeSetup.kt` = init -> layout check -> env (set
+      once, before core/update threads) -> background update; a missing
+      path throws `RuntimeLayoutException` naming every missing path and
+      the version. Version: `youtubedlAndroidVersion` in gradle.properties
+      -> both dependencies + `BuildConfig.YOUTUBEDL_ANDROID_VERSION`.
+      Emulator: play + resolve start before the update ends; renaming
+      cert.pem via run-as gave the loud failure, restored, green again.
+      Open: (a) a resolve overlapping a real yt-dlp swap can fail once
+      (updater deletes and re-extracts the dir; Kotlin cannot hold the
+      core's spawn) -- only after a yt-dlp release; a lock would need the
+      shim/core. (b) Fresh install: the bundled yt-dlp is stale (403), and
+      the update no longer blocks, so the first YouTube play may fail until
+      it lands -- address with T15. (c) Core `YtDlpStatus` stays unwired:
+      youtubedl-android's updater is the Android path (T19 shows it).
+      Commit: `feat(android): one checked runtime setup step`.
+- [x] T5 Core follow-up: an ffmpeg launch failure on a local file says
+      "That stream is no longer available..." -- give local files their own
+      message (core change, desktop tests).
+      Done: the cause was not local-vs-stream but `explain_ffmpeg`'s 404
+      branch matching "not found" in the Android linker's `CANNOT LINK
+      EXECUTABLE ... library "..." not found`. A launch-failure check now
+      runs first: "ffmpeg could not start, so nothing can play. Reinstalling
+      the app should fix it." (not transient, not undecodable, so no yt-dlp
+      nudge and no other-encoding retry). RED -> GREEN
+      `ffmpeg_that_cannot_start_is_not_blamed_on_the_track`; music-core lib
+      637 passed / 66 ignored; desktop `cargo build` ok. Follow-up (not
+      changed, would alter retry routing): the same broad "not found" also
+      shadows the undecodable branch's "decoder not found". Commit:
+      `fix(core): name an ffmpeg that cannot start`.
+
+Bridge by feature (thin adapters over the same domain fns the Tauri shell
+calls; one Kotlin repository per group; scope per D1)
+- [x] T6 player (34 commands): queue, seek, volume, repeat/shuffle, sleep
+      timer, restore on start.
+      Done (worker, no core change): `android/rust/src/player.rs`, 32 Core
+      methods over the same `music_core::player` fns as the desktop
+      commands (+ pause/resume for the media session); `output_status` /
+      `set_output_device` do not apply (Android routes audio itself).
+      Restore on start = `music_core::restore::player` in `Core::new`, as
+      desktop: current track + position (core rule: tracks >= 7 min), not
+      the whole queue (desktop does not either). Kotlin `PlayerRepository`
+      (pure forwarding; CorePlayer calls it on one single-thread executor).
+      `set_repeat_one` -> `set_repeat`. Equaliser's 3 commands bridged too
+      (startup already restores the curve). Demo moved to `StartupDemo.kt`;
+      fixture now Sintel eRsGyueVLvQ (888 s) because a remote track saved
+      without a duration never gets one, so it can never resume (core gap,
+      recorded). Emulator: every exercised command followed by its
+      state/queue event; seek(200) -> force-stop -> relaunch restored
+      trackId=4 at 256.1 s. Commit: `feat(android): bridge the player
+      commands`.
+- [x] T7 (D6) library + tracks + tags + search (24; the plan said 25, the
+      four command files register 24): scan, list, edit.
+      Done (worker, no core change): `android/rust/src/library.rs`, 24 Core
+      methods over the same music_core fns; spike-era `add_folder`/`scan`/
+      `tracks`/`TrackInfo` replaced by the desktop-shaped commands (this
+      also dropped the spike's "already" error swallowing in the ffi).
+      Kotlin `LibraryRepository` (forwarding) + `SharedMusic` (permission
+      per API level, `DIRECTORY_MUSIC` path); MainActivity requests
+      `READ_MEDIA_AUDIO` (`READ_EXTERNAL_STORAGE` maxSdk 32); a late grant
+      reaches the service as an action that re-checks the grant (the service
+      is exported). **D6 premise holds on API 37**: scanner, lofty tags and
+      ffmpeg all read /storage/emulated/0/Music by path. Emulator: system
+      dialog -> granted -> folder added -> ScanProgress -> list shows tags ->
+      search finds by title -> tag edit visible in list, reverted -> user tag
+      round trip -> shared track PLAYING. Not exercised (bridged only):
+      remove_library_folder, set_in_library, set_many_in_library,
+      set_many_artists. Not tested: API 26-32 and Android 10 paths.
+      Commit: `feat(android): bridge the library, tags and search`.
+- [x] T8a (S5) Core: tools resolved through `AppPaths` (`sidecar::resolve`:
+      staged bin/, beside the exe, PATH) are never found on Android, so
+      collections, search, downloads, covers, loudness and waveform all fail
+      with "Could not find yt-dlp". `AppPaths::with_tool_paths` lets the
+      host supply them; `resolve` checks a supplied path first and names it
+      when it is gone. Desktop supplies none (unchanged). See L4.
+      Done: RED (no `with_tool_paths`) -> GREEN 3 new sidecar tests
+      (supplied wins over staged; supplied-but-gone names the path; nothing
+      supplied keeps the staged copy); music-core lib 640 passed / 66
+      ignored; desktop `cargo build` ok. Android `Core::new` passes its
+      ffmpeg/yt-dlp to `AppPaths`. Commit: `feat(core): let the host
+      supply tool paths`.
+- [x] T8 playlists + collections (17).
+      Done (worker + T8a): `android/rust/src/playlists.rs`, 17 Core methods
+      (14 playlists + 3 collections; count right), forwarding
+      `PlaylistRepository`. Emulator: create, add (idempotent), reorder,
+      remove, search, rename, play as context (PLAYING, context named),
+      mark played, artist rule add/remove, add to library, import, delete;
+      rerun leaves no residue. Collections after T8a: search "Blender open
+      movie" -> 12 playlists, expand -> 17 tracks, 0 errors.
+      `build-rust.sh` now passes D:/ paths to Windows tools (it broke under
+      `MSYS_NO_PATHCONV=1`). Commit: `feat(android): bridge playlists and
+      collections`.
+- [x] T9 youtube + providers + search + radio (9): search, save, play.
+      Done (worker; first run errored mid-task, resumed on its tree; no core
+      change): `android/rust/src/discover.rs`, 9 Core methods = 7 commands
+      in youtube.rs (5) / providers.rs (1) / radio.rs (1) + the 2 radio
+      commands the desktop registers from settings.rs (rest of settings is
+      T11; search.rs was T7). Radio wired in `Core::new` as desktop:
+      `Radio::new` -> `spawn_with_preferences(radio.wrap(..))` ->
+      `radio.attach` -> restore. Demo-only `add_youtube_track` removed: the
+      demo searches, saves, plays. Forwarding `DiscoverRepository`.
+      Emulator (3 runs, 0 errors): YouTube + SoundCloud + YT Music search;
+      save idempotent; track artists; play -> PLAYING; radio on -> busy ->
+      seeded -> queue end -> station queued and PLAYING -> off; T6 restore
+      still at 255.8 s. Notes: a film (Sintel) cannot seed a station
+      (yt-dlp finds no mix), so the demo seeds with a music result. Possible
+      core follow-up: after a station starts, one more queue event makes
+      the radio fetch a second mix (~4 s, same code on desktop). Commit:
+      `feat(android): bridge search, saving and radio`.
+- [ ] T10 downloads + download_dir + audio_cache (15): Android storage
+      locations.
+- [ ] T11 lyrics, covers, settings, updater, loudness, waveform, infer
+      (remaining groups, per D1).
+
+Playback adapter (from the phone check)
+- [ ] T12 (S4) Port `CoreAudioFocus`; add "becoming noisy" (headphones
+      unplugged -> pause); play/next after the queue ended -> replay.
+- [ ] T13 Full session metadata: title, artist, artwork from the cover
+      store, duration, seek bar in the notification.
+- [ ] T14 Phone matrix: a call (transient focus), wired unplug, 15+ min
+      power saving, process death + restore.
+- [ ] T15 First-play latency (15-20 s on the phone): check whether yt-dlp's
+      cache dir persists (HOME points into the python package), prefetch the
+      next queued track, measure before/after.
+
+UI (D2)
+- [ ] T16 App shell + now-playing bar + full player screen.
+- [ ] T17 Library and search screens.
+- [ ] T18 Playlists, queue, downloads screens.
+- [ ] T19 Settings (incl. yt-dlp status) and credits/licences (D5).
+
+Release (D4, D5)
+- [ ] T20 Release build type: signing key (user-owned), R8, versioning,
+      arm64-v8a only.
+- [ ] T21 Update channel per D4 (e.g. GitHub releases + in-app check).
+- [ ] T22 Final phone pass of T14 on the release APK.
+
+## Resume here
+
+D1-D7 decided (L3). T1-T9 (+T8a) done and committed on
+`feature/android-app`. Next: T10 (downloads; now possible because AppPaths carries tool
+paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
+per group, parent spot-checks diff + src-tauri untouched + evidence, then
+commits with the Done note.
+Emulator and phone commands are in hexagonal-core.md "Resume here"
+(emulator needs `ANDROID_AVD_HOME`; the phone is `adb -s ALWSCP4119401870`,
+needs USB debugging allowed and the screen unlocked to launch the app).
+Always pass `-s`: with the phone plugged in, a bare `adb` answers for the
+wrong device. From Git Bash, set `MSYS_NO_PATHCONV=1` before `adb
+push/pull/shell` with device paths (`/data/local/tmp` gets rewritten).
+
+Build loop (from `android/`): `bash build-rust.sh [x86_64|arm64]
+[debug|release]`, then in `android/app` with `TMP`/`TEMP` on D:
+`./gradlew assembleDebug -Pkotlin.compiler.execution.strategy=in-process`
+(`-PappAbi=arm64-v8a` for the phone). x86_64 debug Rust ~20 s incremental,
+arm64 release ~2.5 min, Gradle ~40 s. The app's startup demo (in
+`PlaybackService`) scans `files/music` (two test tones copied from the
+emulator's `/data/local/tmp`), runs the T2 lyrics check, then plays a
+YouTube track on repeat.
+
+## Log
+
+- L1 (2026-10-24) User: "yeah write the plan, to be ready for start it in
+  another session"
+- L2 Context of L1: the user asked "but we are done with the app in phone
+  and its technically ready for ship it? ... Only is missing the UI
+  presentation right?"; answer: no -- the spike proved the core runs on
+  Android, but the bridge covers 15 functions of 117 commands, core HTTPS
+  is unwired on Android, the playback adapter has known gaps, and release
+  engineering is not started.
+- L3 (2026-10-24) User, asked whether to accept D1-D7 as recommended:
+  "Accept all recommendations". Session start: "Read the Resume here
+  section of odd/tasks/android-app.md and start Phase 4."
+- L4 (2026-10-24) Decision (orchestrator, technical): T8's worker found
+  collections fail on Android ("Could not find yt-dlp": only the player
+  receives the shim path). Options were B core change (host-supplied tool
+  paths in AppPaths), A Kotlin symlinks into the core's private `bin/`
+  convention, C defer. Chose B: S5 asks for explicit dependencies, A
+  couples Kotlin to a private constant, C only moves the failure to
+  T9-T11. Done as T8a, its own commit, test-first.
