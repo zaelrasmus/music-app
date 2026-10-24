@@ -1,13 +1,10 @@
 package com.kiza2.musicapp
 
 import android.os.Looper
-import android.system.Os
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import com.yausername.ffmpeg.FFmpeg
-import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import uniffi.music_ffi.AppEvent
 import uniffi.music_ffi.Core
@@ -52,63 +49,15 @@ class PlaybackService : MediaSessionService() {
 
     private fun initCoreAndLoadTracks() {
         try {
-            YoutubeDL.getInstance().init(applicationContext)
-
-            // 0.6 follow-up: youtubedl-android's own updater, run on this
-            // same init thread before anything plays. getYoutubeDLDir()
-            // (decompiled: noBackupFilesDir/youtubedl-android/yt-dlp) is a
-            // directory the updater deletes and re-extracts wholesale --
-            // same directory YTDLP_SCRIPT already points into below, so no
-            // path change is needed if the update succeeds.
-            val versionBeforeUpdate = YoutubeDL.getInstance().version(applicationContext)
-            val updateStart = System.currentTimeMillis()
-            val updateResult = try {
-                YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE).toString()
-            } catch (e: Throwable) {
-                "failed: ${e.message}"
-            }
-            val updateMs = System.currentTimeMillis() - updateStart
-            val versionAfterUpdate = YoutubeDL.getInstance().version(applicationContext)
-            Log.i(
-                TAG,
-                "yt-dlp update: result=$updateResult durationMs=$updateMs " +
-                    "versionBefore=$versionBeforeUpdate versionAfter=$versionAfterUpdate",
-            )
-
-            FFmpeg.init(applicationContext)
-            val ffmpegLib = File(applicationInfo.nativeLibraryDir, "libffmpeg.so")
-            val packagesDir = File(File(noBackupFilesDir, "youtubedl-android"), "packages")
-            val pythonDir = File(packagesDir, "python")
-            val pythonLibDir = File(pythonDir, "usr/lib")
-            val ffmpegLibDir = File(File(packagesDir, "ffmpeg"), "usr/lib")
-            val ldLibraryPath = "${pythonLibDir.absolutePath}:${ffmpegLibDir.absolutePath}"
-            Os.setenv("LD_LIBRARY_PATH", ldLibraryPath, true)
-
-            // 0.6: the rest of what YoutubeDL.execute() sets for its own
-            // ProcessBuilder (see YoutubeDL.kt, decompiled under
-            // D:/Android/scratch/ytdlp-aar/), set here instead so
-            // music-core's own `Command::new(yt_dlp)` -- which inherits this
-            // process's env, not a ProcessBuilder's -- gets the same
-            // environment yt-dlp needs.
-            val pythonUsr = File(pythonDir, "usr")
-            Os.setenv("PYTHONHOME", pythonUsr.absolutePath, true)
-            Os.setenv("SSL_CERT_FILE", File(pythonUsr, "etc/tls/cert.pem").absolutePath, true)
-            Os.setenv("HOME", pythonUsr.absolutePath, true)
-            Os.setenv("TMPDIR", cacheDir.absolutePath, true)
-            val ytdlpScript = File(File(File(noBackupFilesDir, "youtubedl-android"), "yt-dlp"), "yt-dlp")
-            Os.setenv("YTDLP_SCRIPT", ytdlpScript.absolutePath, true)
-            val ytdlpShim = File(applicationInfo.nativeLibraryDir, "libytdlpshim.so")
-            Log.i(
-                TAG,
-                "ffmpeg: ${ffmpegLib.absolutePath}, yt-dlp shim: ${ytdlpShim.absolutePath}, " +
-                    "LD_LIBRARY_PATH: $ldLibraryPath",
-            )
+            // T4: init, layout check, env and the background yt-dlp update;
+            // throws before the core exists if youtubedl-android's layout moved.
+            val runtime = RuntimeSetup.setUp(applicationContext)
 
             val musicDir = File(filesDir, "music").apply { mkdirs() }
             Log.i(TAG, "music dir: ${musicDir.absolutePath}")
 
             val listener = CorePlayerListener(corePlayer)
-            val newCore = Core(filesDir.absolutePath, ffmpegLib.absolutePath, ytdlpShim.absolutePath, listener)
+            val newCore = Core(filesDir.absolutePath, runtime.ffmpeg.absolutePath, runtime.ytdlpShim.absolutePath, listener)
             core = newCore
             corePlayer.setCore(newCore)
 

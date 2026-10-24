@@ -3,6 +3,9 @@ plugins {
     id("com.android.application")
 }
 
+// Set in gradle.properties; also the version RuntimeSetup's layout check names.
+val youtubedlAndroidVersion = providers.gradleProperty("youtubedlAndroidVersion").get()
+
 android {
     namespace = "com.kiza2.musicapp"
     compileSdk = 37
@@ -14,11 +17,16 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1"
+        buildConfigField("String", "YOUTUBEDL_ANDROID_VERSION", "\"$youtubedlAndroidVersion\"")
         ndk {
             // One ABI per APK: the emulator by default, a phone with
             // `-PappAbi=arm64-v8a` (after `build-rust.sh arm64 release`).
             abiFilters += listOf(project.findProperty("appAbi")?.toString() ?: "x86_64")
         }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     packaging {
@@ -53,8 +61,8 @@ dependencies {
     // ffmpeg does not ship a complete dependency closure to exec standalone
     // (missing libcrypto/libssl/libexpat/libandroid-posix-semaphore); the
     // python package supplies them, same as upstream's own YoutubeDL.execute().
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:$youtubedlAndroidVersion")
+    implementation("io.github.junkfood02.youtubedl-android:library:$youtubedlAndroidVersion")
     // 0.5: MediaSessionService + SimpleBasePlayer for background playback and
     // notification controls. media3-common brings guava (Futures).
     implementation("androidx.media3:media3-session:1.11.1")

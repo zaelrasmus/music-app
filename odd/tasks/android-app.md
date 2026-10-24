@@ -122,9 +122,24 @@ Foundation
       (demo loops). Note: player records copy by field access, so a new
       core field does not break the build (AppEvent payloads do). Commit:
       `feat(android): bridge every core event to one Kotlin listener`.
-- [ ] T4 (S3) Runtime setup as one checked step: youtubedl-android init,
+- [x] T4 (S3) Runtime setup as one checked step: youtubedl-android init,
       background `updateYoutubeDL`, env, shim path; fail loudly at start if
       the package layout changed. Pin the version.
+      Done (worker): `RuntimeSetup.kt` = init -> layout check -> env (set
+      once, before core/update threads) -> background update; a missing
+      path throws `RuntimeLayoutException` naming every missing path and
+      the version. Version: `youtubedlAndroidVersion` in gradle.properties
+      -> both dependencies + `BuildConfig.YOUTUBEDL_ANDROID_VERSION`.
+      Emulator: play + resolve start before the update ends; renaming
+      cert.pem via run-as gave the loud failure, restored, green again.
+      Open: (a) a resolve overlapping a real yt-dlp swap can fail once
+      (updater deletes and re-extracts the dir; Kotlin cannot hold the
+      core's spawn) -- only after a yt-dlp release; a lock would need the
+      shim/core. (b) Fresh install: the bundled yt-dlp is stale (403), and
+      the update no longer blocks, so the first YouTube play may fail until
+      it lands -- address with T15. (c) Core `YtDlpStatus` stays unwired:
+      youtubedl-android's updater is the Android path (T19 shows it).
+      Commit: `feat(android): one checked runtime setup step`.
 - [ ] T5 Core follow-up: an ffmpeg launch failure on a local file says
       "That stream is no longer available..." -- give local files their own
       message (core change, desktop tests).
