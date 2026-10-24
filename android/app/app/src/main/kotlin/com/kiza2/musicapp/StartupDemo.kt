@@ -1,5 +1,7 @@
 package com.kiza2.musicapp
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.util.Log
 import java.io.File
 import uniffi.music_ffi.Direction
@@ -14,6 +16,7 @@ import uniffi.music_ffi.Provider
 import uniffi.music_ffi.RepeatMode
 import uniffi.music_ffi.SearchKind
 import uniffi.music_ffi.SearchResult
+import uniffi.music_ffi.Settings
 import uniffi.music_ffi.Sleep
 import uniffi.music_ffi.Sort
 import uniffi.music_ffi.Track
@@ -30,20 +33,28 @@ internal class StartupDemo(
     private val playlists: PlaylistRepository,
     private val discover: DiscoverRepository,
     private val downloads: DownloadRepository,
+    private val app: AppRepository,
     private val events: CoreEvents,
     /** [DownloadStorage.folder], the folder startup chose for downloads. */
     private val appMusic: File?,
-    /** The app's cache dir, for a second cache folder to move to and back. */
+    /**
+     * The app's cache dir, for a second cache folder to move to and back, and
+     * for the image the playlist cover steps pick.
+     */
     private val cacheRoot: File,
 ) {
     /** The radio steps' seed, a song of a few minutes; reused by the cache steps. */
     private var radioSeedId: Long? = null
 
     fun run(tracks: List<Track>) {
+        exerciseApp()
         exerciseLibrary()?.let(::playSharedTrack)
         exercisePlaylists()
+        exercisePlaylistCover()
         if (tracks.size >= 2) {
             exercisePlayer(tracks.map { it.id })
+            // The player saves what it was told: volume and repeat as just set.
+            show("settings() after the player steps") { describe(app.settings()) }
         } else {
             Log.w(TAG, "demo: player exercise skipped, it needs two local tracks")
         }
@@ -57,8 +68,76 @@ internal class StartupDemo(
         // After the YouTube play, so yt-dlp has been through its update check.
         exerciseCollections()
         if (longId != null) {
+            // The resume point the restore check will put back.
+            show("settings() at the end") { describe(app.settings()) }
             Log.i(TAG, "demo: done; force-stop and relaunch to see track $longId restored near 200 s")
         }
+    }
+
+    /**
+     * T11: the app-wide answers a screen asks for at startup: the settings as
+     * Core() restored them (the previous run's), whether anything can play,
+     * and where cover files live.
+     */
+    private fun exerciseApp() {
+        show("settings()") { describe(app.settings()) }
+        show("decoderStatus()") { app.decoderStatus() }
+        show("coverDir()") { app.coverDir() }
+    }
+
+    /**
+     * T11: a playlist cover picked from a file (a small PNG this step writes
+     * to the cache dir): set, seen on the playlist, cleared, playlist deleted.
+     * The core leaves the cleared cover's file for the next sweep, so this
+     * logs whether it is still there; the next startup's sweep removes it
+     * (see the cover files PlaybackService logs before the scan). Leaves no
+     * playlist and no picked image behind.
+     */
+    private fun exercisePlaylistCover() {
+        val coverDir = File(app.coverDir())
+        playlists.listPlaylists().filter { it.name == DEMO_COVER_PLAYLIST }.forEach { leftover ->
+            Log.w(TAG, "demo: removing leftover ${describe(leftover)}")
+            playlists.deletePlaylist(leftover.id)
+        }
+        val before = playlists.listPlaylists().map(::describe)
+        val picked = File(cacheRoot, DEMO_COVER_FILE)
+        writeDemoImage(picked)
+        val id = show("createPlaylist(\"$DEMO_COVER_PLAYLIST\")") { playlists.createPlaylist(DEMO_COVER_PLAYLIST) }.id
+        var key: String? = null
+        try {
+            show("setPlaylistCover($id, ${picked.absolutePath})") { app.setPlaylistCover(id, picked.absolutePath) }
+            key = show("getPlaylist($id).playlist.coverKey") { playlists.getPlaylist(id).playlist.coverKey }
+            key?.let { showCoverFile(coverDir, it, "after the set") }
+            show("clearPlaylistCover($id)") { app.clearPlaylistCover(id) }
+            show("getPlaylist($id).playlist.coverKey") { playlists.getPlaylist(id).playlist.coverKey }
+            key?.let { showCoverFile(coverDir, it, "after the clear (left for the next sweep)") }
+        } finally {
+            show("deletePlaylist($id)") { playlists.deletePlaylist(id) }
+        }
+        // The core refuses a playlist that is gone.
+        attempt("setPlaylistCover($id, ${picked.absolutePath}) (deleted playlist)") {
+            app.setPlaylistCover(id, picked.absolutePath)
+        }
+        picked.delete()
+        val after = playlists.listPlaylists().map(::describe)
+        Log.i(
+            TAG,
+            "demo: playlist cover residue check: ${if (after == before) "none" else "before=$before after=$after"}, " +
+                "picked image deleted=${!picked.exists()}",
+        )
+    }
+
+    /** A 64x64 single-colour PNG at [file], as a picked image would be. */
+    private fun writeDemoImage(file: File) {
+        val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.rgb(0x2a, 0x6f, 0xdb))
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+    }
+
+    private fun showCoverFile(coverDir: File, key: String, moment: String) {
+        val file = File(coverDir, key)
+        Log.i(TAG, "demo: cover file $key $moment: exists=${file.exists()} (${file.length()} bytes)")
     }
 
     /**
@@ -687,6 +766,13 @@ internal class StartupDemo(
         "jobs=${activity.jobs.map { "${it.id}:track ${it.trackId} ${it.state}${it.error?.let { e -> " ($e)" } ?: ""}" }} " +
             "groups=${activity.groups.map { "${it.id}:${it.name}" }} caching=${activity.caching.map { it.trackId }}"
 
+    private fun describe(settings: Settings) =
+        "volume=${settings.volume} muted=${settings.muted} repeat=${settings.repeat} shuffle=${settings.shuffle} " +
+            "keepAbandoned=${settings.keepAbandoned} autoplayRadio=${settings.autoplayRadio} " +
+            "audioCacheLimitBytes=${settings.audioCacheLimitBytes} downloadFolder=${settings.downloadFolder} " +
+            "cacheFolder=${settings.cacheFolder} equalizerEnabled=${settings.equalizerEnabled} " +
+            "resume=${settings.resume?.let { "track ${it.trackId} at ${it.positionSecs} s" }}"
+
     private fun describe(playlist: Playlist) =
         "${playlist.id}:\"${playlist.name}\" tracks=${playlist.trackCount} source=${playlist.source} " +
             "rules=${playlist.artistRules.map { it.label }}"
@@ -747,5 +833,8 @@ internal class StartupDemo(
         const val CACHE_FILL_TIMEOUT_MS = 120_000L
         const val SMALL_LIMIT_BYTES = 10_485_760UL // 10 MiB
         const val DEMO_CACHE_FOLDER = "audio-t10"
+
+        const val DEMO_COVER_PLAYLIST = "t11-demo"
+        const val DEMO_COVER_FILE = "t11-cover.png"
     }
 }

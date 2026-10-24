@@ -267,8 +267,23 @@ calls; one Kotlin repository per group; scope per D1)
       alarm. `free_bytes` is null on Android (core measures Windows only).
       Loudness scan and cover sweep at startup belong to T11. Commit:
       `feat(android): bridge downloads, folders and the audio cache`.
-- [ ] T11 lyrics, covers, settings, updater, loudness, waveform, infer
+- [x] T11 lyrics, covers, settings, updater, loudness, waveform, infer
       (remaining groups, per D1).
+      Scope per D1 (parent): bridged covers (3), `settings`, `decoder_status`
+      and the desktop's startup cover sweep; deferred by D1: lyrics (5;
+      `search_lyrics` stays as the T2 check), loudness (2) + background
+      `loudness::run`, waveform (1), infer (3); not on Android: updater (2),
+      yt-dlp is updated by youtubedl-android (T4). Done (worker, no core
+      change): `android/rust/src/app.rs` (records destructured, so a new
+      core field breaks the build), forwarding `AppRepository`; sweep
+      spawned in `Core::new` after the download worker, as desktop.
+      Emulator (0 E / 0 W): settings() reads live values (repeat ONE -> ALL
+      -> ONE, resume moving); decoderStatus present with the ffmpeg path;
+      coverDir; playlist cover set -> coverKey -> clear -> null; a deleted
+      playlist is refused; the cleared cover file is gone on relaunch before
+      the scan (startup sweep); restore after force-stop: track 4 at 332.5 s
+      "where you left off". Commit: `feat(android): bridge covers, settings
+      and decoder status`.
 
 Playback adapter (from the phone check)
 - [ ] T12 (S4) Port `CoreAudioFocus`; add "becoming noisy" (headphones
@@ -295,9 +310,10 @@ Release (D4, D5)
 
 ## Resume here
 
-D1-D7 decided (L3). T1-T10 (+T8a, T10a) done and committed on
-`feature/android-app`. Next: T11 (remaining groups per D1; includes the
-startup loudness scan and cover sweep the desktop runs). Earlier note: T10 (downloads; now possible because AppPaths carries tool
+D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
+`feature/android-app`: the bridge is complete for D1's v1. Next: T12
+(playback adapter: focus, becoming noisy, replay after the queue ended).
+Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then
 commits with the Done note.

@@ -5,9 +5,11 @@
 //! native init, every core event (`events`), the player group (`player`), the
 //! library group (`library`: folders, tracks, tags, search), the playlists
 //! group (`playlists`: playlists and provider collections), the discover
-//! group (`discover`: provider search, saving results, radio) and the
+//! group (`discover`: provider search, saving results, radio), the
 //! downloads group (`downloads`: the download queue, its folders and the
-//! audio cache); odd/tasks/android-app.md T11 widens it further.
+//! audio cache) and the app-wide group (`app`: cover folder and playlist
+//! covers, settings, decoder status). Lyrics, loudness, waveform and
+//! inference wait for later (odd/tasks/android-app.md D1).
 
 use std::fmt;
 use std::path::PathBuf;
@@ -15,6 +17,7 @@ use std::sync::Arc;
 
 use music_core::player::{PlayerCommand, PlayerHandle};
 
+mod app;
 mod discover;
 mod downloads;
 mod events;
@@ -147,6 +150,17 @@ impl Core {
             },
             doorbell,
         );
+        // Reclaims covers nothing points at any more, once, in the background,
+        // as on desktop. Safe at startup because nothing fetches a cover yet:
+        // the only writers are keeping a track and finishing a download, both
+        // of which need a listener. The count is not reported, as on desktop;
+        // the scan's own sweep reports in its summary.
+        {
+            let (pool, covers) = (pool.clone(), covers.clone());
+            music_core::runtime::spawn(async move {
+                let _ = music_core::scanner::sweep_covers(&pool, &covers).await;
+            });
+        }
         // As the desktop's composition root: autoplay sits in front of what
         // the player reports to, takes its stations from the providers and
         // announces its status through `events`.

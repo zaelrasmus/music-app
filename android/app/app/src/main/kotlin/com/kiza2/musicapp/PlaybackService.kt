@@ -96,6 +96,13 @@ class PlaybackService : MediaSessionService() {
             player.requestPlayerState()
             player.requestQueueState()
 
+            // T11: Core() spawned the startup cover sweep, which reports
+            // nothing. A cover the last run cleared and nothing points at is
+            // gone by now if it ran; the scan below sweeps again and reports
+            // what it removed as coversRemoved.
+            val app = AppRepository(newCore)
+            Log.i(TAG, "cover files before the scan: ${File(app.coverDir()).list()?.sorted()}")
+
             // T7: the app's own test tones, plus the shared music folder once
             // music access is granted (D6; MainActivity asks for it).
             val library = LibraryRepository(newCore)
@@ -131,6 +138,7 @@ class PlaybackService : MediaSessionService() {
                 PlaylistRepository(newCore),
                 DiscoverRepository(newCore),
                 downloads,
+                app,
                 listener,
                 DownloadStorage.folder(this),
                 cacheDir,
