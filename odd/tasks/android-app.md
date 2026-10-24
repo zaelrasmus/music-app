@@ -140,9 +140,20 @@ Foundation
       it lands -- address with T15. (c) Core `YtDlpStatus` stays unwired:
       youtubedl-android's updater is the Android path (T19 shows it).
       Commit: `feat(android): one checked runtime setup step`.
-- [ ] T5 Core follow-up: an ffmpeg launch failure on a local file says
+- [x] T5 Core follow-up: an ffmpeg launch failure on a local file says
       "That stream is no longer available..." -- give local files their own
       message (core change, desktop tests).
+      Done: the cause was not local-vs-stream but `explain_ffmpeg`'s 404
+      branch matching "not found" in the Android linker's `CANNOT LINK
+      EXECUTABLE ... library "..." not found`. A launch-failure check now
+      runs first: "ffmpeg could not start, so nothing can play. Reinstalling
+      the app should fix it." (not transient, not undecodable, so no yt-dlp
+      nudge and no other-encoding retry). RED -> GREEN
+      `ffmpeg_that_cannot_start_is_not_blamed_on_the_track`; music-core lib
+      637 passed / 66 ignored; desktop `cargo build` ok. Follow-up (not
+      changed, would alter retry routing): the same broad "not found" also
+      shadows the undecodable branch's "decoder not found". Commit:
+      `fix(core): name an ffmpeg that cannot start`.
 
 Bridge by feature (thin adapters over the same domain fns the Tauri shell
 calls; one Kotlin repository per group; scope per D1)
@@ -181,7 +192,7 @@ Release (D4, D5)
 
 ## Resume here
 
-D1-D7 decided (L3). T1-T3 done on `feature/android-app`; next is T4.
+D1-D7 decided (L3). T1-T5 done on `feature/android-app`; next is T6.
 Emulator and phone commands are in hexagonal-core.md "Resume here"
 (emulator needs `ANDROID_AVD_HOME`; the phone is `adb -s ALWSCP4119401870`,
 needs USB debugging allowed and the screen unlocked to launch the app).

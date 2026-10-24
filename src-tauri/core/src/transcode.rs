@@ -562,6 +562,15 @@ fn worth_caching(ended: bool, exited_cleanly: bool, complained: bool) -> bool {
 pub fn explain_ffmpeg(stderr: &str) -> String {
     let lowered = stderr.to_lowercase();
 
+    // ffmpeg itself never ran: Android's dynamic linker refused it, usually a
+    // library it needs is missing. First, because that message says "not
+    // found" about the library, which the stream check below would read as a
+    // dead link -- and nothing about the track is wrong.
+    if lowered.contains("cannot link executable") {
+        return "ffmpeg could not start, so nothing can play. Reinstalling the app \
+                should fix it."
+            .to_string();
+    }
     if lowered.contains("403") || lowered.contains("forbidden") {
         // Seen in practice even with a current yt-dlp: YouTube rate-limits
         // bursts of requests, and periodically changes what it will serve.
@@ -839,6 +848,23 @@ mod ffmpeg_error_tests {
     #[test]
     fn a_missing_file_is_named() {
         assert!(explain_ffmpeg("x.opus: No such file or directory").contains("missing from disk"));
+    }
+
+    /// ffmpeg never ran, so nothing about the track is wrong. Android's
+    /// linker says "not found" about a library, which used to read as a dead
+    /// stream (seen in the Android spike, odd/tasks/hexagonal-core.md 0.4).
+    #[test]
+    fn ffmpeg_that_cannot_start_is_not_blamed_on_the_track() {
+        let stderr = "CANNOT LINK EXECUTABLE \"/data/app/~~x==/com.kiza2.musicapp-y==/lib/\
+                      x86_64/libffmpeg.so\": library \"libandroid-posix-semaphore.so\" \
+                      not found: needed by main executable";
+
+        let message = explain_ffmpeg(stderr);
+
+        assert!(message.contains("ffmpeg could not start"), "got: {message}");
+        assert!(!message.contains("no longer available"), "got: {message}");
+        assert!(!is_transient(&message), "a new link cannot help: {message}");
+        assert!(!is_undecodable(&message), "another encoding cannot help: {message}");
     }
 
     /// Anything unrecognised still has to be short enough for a toast.
