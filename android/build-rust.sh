@@ -11,6 +11,9 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+# The paths below go to Windows programs (cargo, uniffi-bindgen): D:/..., not
+# Git Bash's /d/..., which MSYS_NO_PATHCONV=1 (needed for adb) leaves as is.
+if command -v cygpath >/dev/null; then here="$(cygpath -m "$here")"; fi
 case "${1:-x86_64}" in
     x86_64) target=x86_64-linux-android abi=x86_64 ;;
     arm64) target=aarch64-linux-android abi=arm64-v8a ;;

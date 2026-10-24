@@ -3,9 +3,10 @@
 //! A thin adapter: every function forwards to the same domain functions the
 //! Tauri shell calls, with no domain logic of its own. For now it carries the
 //! surface the Phase 0 spike proved (init, a YouTube track), every core event
-//! (`events`), the player group (`player`) and the library group (`library`:
-//! folders, tracks, tags, search); odd/tasks/android-app.md T8-T11 widen it
-//! group by group.
+//! (`events`), the player group (`player`), the library group (`library`:
+//! folders, tracks, tags, search) and the playlists group (`playlists`:
+//! playlists and provider collections); odd/tasks/android-app.md T9-T11 widen
+//! it group by group.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -17,6 +18,7 @@ mod events;
 mod library;
 mod native_init;
 mod player;
+mod playlists;
 
 use events::Listener;
 
@@ -81,6 +83,8 @@ impl Core {
     ) -> Result<Arc<Self>, FfiError> {
         let rt = music_core::runtime::handle();
         let data_dir = PathBuf::from(data_dir);
+        let ffmpeg = ffmpeg.map(PathBuf::from);
+        let yt_dlp = yt_dlp.map(PathBuf::from);
         let db = rt
             .block_on(music_core::db::init(&data_dir))
             .map_err(|e| failed(e))?;
@@ -97,8 +101,8 @@ impl Core {
             music_core::player::spawn_with_preferences(
                 events::Bridge { listener: listener.clone(), downloads },
                 pool.clone(),
-                ffmpeg.map(PathBuf::from),
-                yt_dlp.map(PathBuf::from),
+                ffmpeg.clone(),
+                yt_dlp.clone(),
                 None,
                 music_core::device_watch::ActiveOutput::default(),
                 preferences,
@@ -115,7 +119,10 @@ impl Core {
         let covers = music_core::covers::CoverStore::new(data_dir.join("covers"));
         Ok(Arc::new(Self {
             pool,
-            paths: music_core::paths::AppPaths::new(data_dir),
+            // The same tools the player was given, for everything else that
+            // runs them (collections, search, downloads, covers): nothing on
+            // Android is where `sidecar::resolve` would search (T8a).
+            paths: music_core::paths::AppPaths::new(data_dir).with_tool_paths(ffmpeg, yt_dlp),
             download_dir: music_core::download_dir::DownloadDir::default(),
             scan_lock: music_core::scanner::ScanLock::new(),
             covers,

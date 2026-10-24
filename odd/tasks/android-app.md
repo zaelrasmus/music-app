@@ -193,7 +193,29 @@ calls; one Kotlin repository per group; scope per D1)
       remove_library_folder, set_in_library, set_many_in_library,
       set_many_artists. Not tested: API 26-32 and Android 10 paths.
       Commit: `feat(android): bridge the library, tags and search`.
-- [ ] T8 playlists + collections (17).
+- [x] T8a (S5) Core: tools resolved through `AppPaths` (`sidecar::resolve`:
+      staged bin/, beside the exe, PATH) are never found on Android, so
+      collections, search, downloads, covers, loudness and waveform all fail
+      with "Could not find yt-dlp". `AppPaths::with_tool_paths` lets the
+      host supply them; `resolve` checks a supplied path first and names it
+      when it is gone. Desktop supplies none (unchanged). See L4.
+      Done: RED (no `with_tool_paths`) -> GREEN 3 new sidecar tests
+      (supplied wins over staged; supplied-but-gone names the path; nothing
+      supplied keeps the staged copy); music-core lib 640 passed / 66
+      ignored; desktop `cargo build` ok. Android `Core::new` passes its
+      ffmpeg/yt-dlp to `AppPaths`. Commit: `feat(core): let the host
+      supply tool paths`.
+- [x] T8 playlists + collections (17).
+      Done (worker + T8a): `android/rust/src/playlists.rs`, 17 Core methods
+      (14 playlists + 3 collections; count right), forwarding
+      `PlaylistRepository`. Emulator: create, add (idempotent), reorder,
+      remove, search, rename, play as context (PLAYING, context named),
+      mark played, artist rule add/remove, add to library, import, delete;
+      rerun leaves no residue. Collections after T8a: search "Blender open
+      movie" -> 12 playlists, expand -> 17 tracks, 0 errors.
+      `build-rust.sh` now passes D:/ paths to Windows tools (it broke under
+      `MSYS_NO_PATHCONV=1`). Commit: `feat(android): bridge playlists and
+      collections`.
 - [ ] T9 youtube + providers + search + radio (9): search, save, play.
 - [ ] T10 downloads + download_dir + audio_cache (15): Android storage
       locations.
@@ -225,7 +247,7 @@ Release (D4, D5)
 
 ## Resume here
 
-D1-D7 decided (L3). T1-T7 done on `feature/android-app`; next is T8.
+D1-D7 decided (L3). T1-T8 done on `feature/android-app`; next is T9.
 Emulator and phone commands are in hexagonal-core.md "Resume here"
 (emulator needs `ANDROID_AVD_HOME`; the phone is `adb -s ALWSCP4119401870`,
 needs USB debugging allowed and the screen unlocked to launch the app).
@@ -255,3 +277,10 @@ YouTube track on repeat.
 - L3 (2026-10-24) User, asked whether to accept D1-D7 as recommended:
   "Accept all recommendations". Session start: "Read the Resume here
   section of odd/tasks/android-app.md and start Phase 4."
+- L4 (2026-10-24) Decision (orchestrator, technical): T8's worker found
+  collections fail on Android ("Could not find yt-dlp": only the player
+  receives the shim path). Options were B core change (host-supplied tool
+  paths in AppPaths), A Kotlin symlinks into the core's private `bin/`
+  convention, C defer. Chose B: S5 asks for explicit dependencies, A
+  couples Kotlin to a private constant, C only moves the failure to
+  T9-T11. Done as T8a, its own commit, test-first.
