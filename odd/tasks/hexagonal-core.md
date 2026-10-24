@@ -404,9 +404,9 @@ unless marked otherwise.
    `D:\Android\scratch\`, and run Gradle with `TMP`/`TEMP` pointed there
    (a stale Kotlin daemon temp dir otherwise fails `compileDebugKotlin`).
    adb paths starting with `/sdcard` need `MSYS_NO_PATHCONV=1`.
-2. Next: the user's answers to 0.7's open items (licensing, real-phone
-   check, bake-off), then Phase 4.
-3. Then the real-phone check and Phase 4.
+2. Real-phone check done (results under 0.7; audio focus added,
+   `7a12b92`). Remaining phone items moved to android-app.md T14.
+3. Next: Phase 4 -- start from `odd/tasks/android-app.md` "Resume here".
 
 ## Phase 1 — Tauri-free core (desktop, no behaviour change)
 
@@ -746,12 +746,15 @@ User report: after dev runs, the installed app would not open.
 
 ## Phase 4 — Android adapter
 
-- [ ] `ffi` crate with UniFFI (start from `spike/android/rust`; see 0.7)
-- [ ] One JNI init: ndk-context + rustls-platform-verifier
-- [ ] SAF `LibrarySource`, youtubedl-android `StreamResolver` (shim),
-      MediaSession `NowPlaying` (play-after-end -> replay)
-- [ ] arm64 ABI split + in-app yt-dlp self-update (`updateYoutubeDL`)
-- [ ] Licensing decision for the bundled ffmpeg (see 0.7, open item a)
+Planned in its own feature document: `odd/tasks/android-app.md` (open
+decisions D1-D7, tasks T1-T22). The items below are covered there:
+
+- `ffi` crate with UniFFI -> T1, T6-T11
+- One JNI init: ndk-context + rustls-platform-verifier -> T2
+- SAF `LibrarySource` -> D6/T7; youtubedl-android `StreamResolver` -> T4;
+  MediaSession `NowPlaying` -> T12-T13
+- arm64 ABI split + in-app yt-dlp self-update -> T4, T20
+- Licensing decision for the bundled ffmpeg -> D5
 
 ## Evidence
 

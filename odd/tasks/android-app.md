@@ -1,0 +1,152 @@
+# Feature: android-app
+
+Phase 4 of `odd/tasks/hexagonal-core.md`: the real Android app on top of
+music-core, built from what the Phase 0 spike (`spike/android/`) proved.
+Branch: create `feature/android-app` from `spike/android-playback` (tip
+`7a12b92`) at the start of the first session. Nothing pushed; push, PR and
+merge are the user's decisions.
+
+## Specs
+
+- S1 The hexagonal goal this phase delivers on (hexagonal-core.md, header):
+  "make the Rust core independent of Tauri so every UI (Svelte/Tauri desktop
+  today, Kotlin on Android, a native desktop GUI later) is a replaceable
+  adapter."
+- S2 Recorded user decision (hexagonal-core.md, Decisions): "Android UI is
+  Kotlin. A Tauri-mobile UI bake-off may happen in Phase 4."
+- S3 Phase 4 as planned before the spike (hexagonal-core.md, Phase 4):
+  "`ffi` crate with UniFFI", "SAF `LibrarySource`, youtubedl-android
+  `StreamResolver`, MediaSession `NowPlaying`", "arm64 ABI split + in-app
+  yt-dlp self-update".
+- S4 User, after the real-phone check: "the another App playing should be
+  fixed i think" (done in the spike, `7a12b92`; must carry over).
+- S5 Recorded rule from Phase 1 (hexagonal-core.md, Decisions): "domain logic
+  stays in the domain module as plain fns with explicit dependencies; only
+  thin ... adapters ... move" -- the Kotlin bridge follows it too: no domain
+  logic in `ffi` or Kotlin.
+
+## Open decisions (answer before or at the start of the first session)
+
+Each has a recommendation; none is decided yet.
+
+- D1 Scope of v1. The desktop app has 117 Tauri commands in 22 groups. A
+  first Android release could be: library + search + YouTube/SoundCloud
+  play + queue + playlists + downloads, with lyrics, equaliser, radio,
+  tags, waveform and loudness later. Recommended: that split.
+- D2 UI toolkit: Jetpack Compose (recommended: current Android default, works
+  with AGP 9 built-in Kotlin) or classic Views.
+- D3 Tauri-mobile bake-off (S2): drop it (recommended: the Kotlin path is
+  proven end to end on a phone) or keep it as a time-boxed comparison.
+- D4 Distribution. Google Play rejects apps that play YouTube outside YouTube
+  (so do NewPipe, Seal). Options: GitHub releases with an in-app update
+  check (recommended), F-Droid, or sideload only.
+- D5 Licensing: youtubedl-android's ffmpeg and library are GPL-3.0
+  (`--enable-gpl`, x264/x265/rubberband); desktop ffmpeg is LGPL-3.0; repo
+  is MIT. Recommended: accept GPL components as separate programs, ship a
+  credits screen with licence texts and source links; a decode-only LGPL
+  ffmpeg build is a later option (smaller APK, matches desktop).
+- D6 Local library access (shapes T7). SAF gives `content://` URIs, but the
+  core's scanner, tag reader and ffmpeg all take file paths. Recommended:
+  `READ_MEDIA_AUDIO` + MediaStore, which lets the app read audio files by
+  path on Android 13+, so no core change; add a `LibrarySource` port only if
+  folders outside media storage are needed.
+- D7 Where the code lives: top-level `android/` (`android/rust` own Cargo
+  workspace path-depending on `src-tauri/core`, `android/app` Gradle),
+  mirroring the spike (recommended), or a member of the `src-tauri`
+  workspace (one lock file, but every desktop build then resolves Android
+  deps).
+
+## Facts carried over from Phase 0 (verified; details in hexagonal-core.md 0.1-0.7)
+
+- Native init is one JNI call before any UniFFI call; ndk-context is set
+  there (`spike/android/rust/src/native_init.rs`).
+- ffmpeg + yt-dlp come from youtubedl-android 0.18.1 (`ffmpeg` + `library`);
+  LD_LIBRARY_PATH = python `usr/lib` + ffmpeg `usr/lib`; yt-dlp runs through
+  `ytdlp-shim`; `updateYoutubeDL(STABLE)` at start (bundled yt-dlp is stale:
+  HTTP 403 without it). Package dirs are upstream-private conventions.
+- Media3 `MediaSessionService` + `SimpleBasePlayer` (`CorePlayer`) works:
+  screen off, notification, Bluetooth buttons. `CoreAudioFocus` handles
+  focus.
+- Real phone (HONOR X6a, Android 14): first YouTube play 15-20 s (python is
+  CPU-bound); ~10 min locked on battery without being killed.
+- Build: `build-rust.sh arm64 release` (strip debuginfo; 10 MB .so), 64 MB
+  APK. Machine limits: cargo `-j 2`, one long build at a time, Gradle with
+  `TMP`/`TEMP` on D: and `-Pkotlin.compiler.execution.strategy=in-process`.
+
+## Tasks
+
+Route: inline unless marked; "worker" only for independent units of several
+files (orchestrator Writer rule). Commit per task on the feature branch.
+Every task that touches `src-tauri/core` re-runs `cargo test -p music-core
+--lib -j 2` and `cargo build -j 2` in `src-tauri` (desktop must not change).
+
+Foundation
+- [ ] T1 (S1, S5, D7) Create `android/` from the spike: bridge crate,
+      shim, bindgen, Gradle app, build script. Keep the spike until T1
+      builds and plays on the emulator, then delete `spike/android`.
+- [ ] T2 (S3) One native init: ndk-context + rustls-platform-verifier
+      (settle jni 0.21 vs 0.22; add its Kotlin/AAR part). Proof: a core
+      HTTPS call (lrclib lyrics fetch) succeeds on the phone.
+- [ ] T3 (S1) Event bridge: the core's `Events` port (`AppEvent`: covers,
+      downloads, scan progress/finished, yt-dlp status, radio) and the full
+      `PlayerEvents` (queue, caching) to one Kotlin event stream.
+- [ ] T4 (S3) Runtime setup as one checked step: youtubedl-android init,
+      background `updateYoutubeDL`, env, shim path; fail loudly at start if
+      the package layout changed. Pin the version.
+- [ ] T5 Core follow-up: an ffmpeg launch failure on a local file says
+      "That stream is no longer available..." -- give local files their own
+      message (core change, desktop tests).
+
+Bridge by feature (thin adapters over the same domain fns the Tauri shell
+calls; one Kotlin repository per group; scope per D1)
+- [ ] T6 player (34 commands): queue, seek, volume, repeat/shuffle, sleep
+      timer, restore on start.
+- [ ] T7 (D6) library + tracks + tags + search (25): scan, list, edit.
+- [ ] T8 playlists + collections (17).
+- [ ] T9 youtube + providers + search + radio (9): search, save, play.
+- [ ] T10 downloads + download_dir + audio_cache (15): Android storage
+      locations.
+- [ ] T11 lyrics, covers, settings, updater, loudness, waveform, infer
+      (remaining groups, per D1).
+
+Playback adapter (from the phone check)
+- [ ] T12 (S4) Port `CoreAudioFocus`; add "becoming noisy" (headphones
+      unplugged -> pause); play/next after the queue ended -> replay.
+- [ ] T13 Full session metadata: title, artist, artwork from the cover
+      store, duration, seek bar in the notification.
+- [ ] T14 Phone matrix: a call (transient focus), wired unplug, 15+ min
+      power saving, process death + restore.
+- [ ] T15 First-play latency (15-20 s on the phone): check whether yt-dlp's
+      cache dir persists (HOME points into the python package), prefetch the
+      next queued track, measure before/after.
+
+UI (D2)
+- [ ] T16 App shell + now-playing bar + full player screen.
+- [ ] T17 Library and search screens.
+- [ ] T18 Playlists, queue, downloads screens.
+- [ ] T19 Settings (incl. yt-dlp status) and credits/licences (D5).
+
+Release (D4, D5)
+- [ ] T20 Release build type: signing key (user-owned), R8, versioning,
+      arm64-v8a only.
+- [ ] T21 Update channel per D4 (e.g. GitHub releases + in-app check).
+- [ ] T22 Final phone pass of T14 on the release APK.
+
+## Resume here
+
+Start of the first session: answer D1-D7 (or accept the recommendations),
+create the branch, then T1. Emulator and phone commands are in
+hexagonal-core.md "Resume here" (emulator needs `ANDROID_AVD_HOME`; the phone
+is `adb -s ALWSCP4119401870`, needs USB debugging allowed and the screen
+unlocked to launch the app).
+
+## Log
+
+- L1 (2026-10-24) User: "yeah write the plan, to be ready for start it in
+  another session"
+- L2 Context of L1: the user asked "but we are done with the app in phone
+  and its technically ready for ship it? ... Only is missing the UI
+  presentation right?"; answer: no -- the spike proved the core runs on
+  Android, but the bridge covers 15 functions of 117 commands, core HTTPS
+  is unwired on Android, the playback adapter has known gaps, and release
+  engineering is not started.
