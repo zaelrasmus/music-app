@@ -211,7 +211,25 @@ fn bundle_stamp(source: &Path) -> Result<String, String> {
 ///    ceiling.
 /// 3. **PATH** -- last resort so a developer with these tools installed can run
 ///    the app before any binaries have been staged.
+///
+/// Before all three: a path the host supplied (`AppPaths::with_tool_paths`),
+/// which is the only way Android's tools can be found. A supplied path that is
+/// gone is an error rather than a reason to search on: the host said where
+/// the tool is, so anything else found would not be the tool it meant.
 pub fn resolve(paths: &AppPaths, tool: Tool) -> Result<Resolved, String> {
+    if let Some(supplied) = paths.supplied_tool(tool) {
+        if is_executable_file(supplied) {
+            return Ok(Resolved {
+                path: supplied.to_path_buf(),
+            });
+        }
+        return Err(format!(
+            "Could not find {} at {}.",
+            tool.base_name(),
+            supplied.display()
+        ));
+    }
+
     let file_name = format!("{}{EXE_SUFFIX}", tool.base_name());
 
     let candidate = paths.data_dir().join(STAGED_DIR).join(&file_name);
@@ -384,6 +402,57 @@ mod tests {
     #[test]
     fn a_missing_binary_is_not_found_on_path() {
         assert!(find_on_path("definitely-not-a-real-binary-xyzzy").is_none());
+    }
+
+    /// An app data directory with a staged yt-dlp in it, freshly made.
+    fn data_dir_with_staged_yt_dlp(name: &str) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("music-app-resolve-{name}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let staged = dir.join(STAGED_DIR).join(format!("yt-dlp{EXE_SUFFIX}"));
+        std::fs::create_dir_all(staged.parent().unwrap()).unwrap();
+        std::fs::write(&staged, b"staged").unwrap();
+        (dir, staged)
+    }
+
+    /// A host that knows where its tools are (Android: inside the app's
+    /// native library directory, under names of its own) is believed before
+    /// any search -- including over a staged copy, which would otherwise win.
+    #[test]
+    fn a_tool_path_the_host_supplied_wins() {
+        let (dir, _staged) = data_dir_with_staged_yt_dlp("supplied");
+        let supplied = dir.join("libytdlpshim.so");
+        std::fs::write(&supplied, b"shim").unwrap();
+
+        let paths = AppPaths::new(dir).with_tool_paths(None, Some(supplied.clone()));
+
+        assert_eq!(resolve(&paths, Tool::YtDlp).unwrap().path, supplied);
+    }
+
+    /// Falling back would hide a broken install behind whatever else happens
+    /// to be lying around, so the supplied path is named instead.
+    #[test]
+    fn a_supplied_tool_that_is_gone_is_reported_not_searched_past() {
+        let (dir, _staged) = data_dir_with_staged_yt_dlp("supplied-gone");
+        let supplied = dir.join("libytdlpshim.so");
+
+        let paths = AppPaths::new(dir).with_tool_paths(None, Some(supplied.clone()));
+        let error = resolve(&paths, Tool::YtDlp).unwrap_err();
+
+        assert!(error.contains("yt-dlp"), "got: {error}");
+        assert!(error.contains(&supplied.display().to_string()), "got: {error}");
+    }
+
+    /// The desktop supplies nothing, and keeps its order: the staged copy.
+    #[test]
+    fn without_a_supplied_path_the_staged_copy_is_used() {
+        let (dir, staged) = data_dir_with_staged_yt_dlp("not-supplied");
+
+        let paths = AppPaths::new(dir.clone());
+        assert_eq!(resolve(&paths, Tool::YtDlp).unwrap().path, staged);
+
+        // Supplying only the other tool changes nothing for this one.
+        let paths = AppPaths::new(dir.clone()).with_tool_paths(Some(dir.join("ffmpeg")), None);
+        assert_eq!(resolve(&paths, Tool::YtDlp).unwrap().path, staged);
     }
 
     /// A source bundle and an empty staging directory, both freshly made.
