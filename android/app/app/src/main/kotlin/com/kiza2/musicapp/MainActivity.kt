@@ -1,4 +1,4 @@
-package com.kiza2.musicspike
+package com.kiza2.musicapp
 
 import android.app.Activity
 import android.content.Intent
@@ -8,7 +8,7 @@ import android.widget.TextView
 import uniffi.music_ffi.coreVersion
 
 /**
- * Spike 0.5: only starts [PlaybackService], which owns the core and the media
+ * Only starts [PlaybackService], which owns the core and the media
  * session, so playback does not depend on this activity being alive.
  */
 class MainActivity : Activity() {
@@ -22,6 +22,6 @@ class MainActivity : Activity() {
     }
 
     private companion object {
-        const val TAG = "MusicSpike"
+        const val TAG = "MusicApp"
     }
 }

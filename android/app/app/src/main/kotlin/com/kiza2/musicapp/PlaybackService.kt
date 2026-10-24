@@ -1,4 +1,4 @@
-package com.kiza2.musicspike
+package com.kiza2.musicapp
 
 import android.os.Looper
 import android.system.Os
@@ -171,6 +171,6 @@ class PlaybackService : MediaSessionService() {
     }
 
     private companion object {
-        const val TAG = "MusicSpike"
+        const val TAG = "MusicApp"
     }
 }

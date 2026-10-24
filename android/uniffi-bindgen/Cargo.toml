@@ -1,4 +1,4 @@
-# Throwaway: host-only Kotlin binding generator for the spike's music-ffi.
+# Host-only Kotlin binding generator for music-ffi.
 # Its own workspace so the Android build never compiles the CLI.
 [workspace]
 

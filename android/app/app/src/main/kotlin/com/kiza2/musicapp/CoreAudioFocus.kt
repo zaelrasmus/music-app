@@ -1,4 +1,4 @@
-package com.kiza2.musicspike
+package com.kiza2.musicapp
 
 import android.content.Context
 import android.media.AudioAttributes
@@ -119,6 +119,6 @@ class CoreAudioFocus(
         }
 
     private companion object {
-        const val TAG = "MusicSpike"
+        const val TAG = "MusicApp"
     }
 }

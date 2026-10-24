@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# Throwaway: build music-ffi, generate its Kotlin bindings, and stage both
-# where the Gradle app picks them up. Run from anywhere.
+# Builds music-ffi and ytdlp-shim for one Android ABI, generates the Kotlin
+# bindings, and stages all three where the Gradle app picks them up.
+# Run from anywhere.
 #
 #   build-rust.sh                  emulator (x86_64), debug
 #   build-rust.sh arm64 release    a real phone (arm64-v8a), stripped release
+#
+# Needs the NDK in NDK_HOME or ANDROID_NDK_HOME, and the Rust target
+# (`rustup target add x86_64-linux-android aarch64-linux-android`).
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -17,13 +21,40 @@ case "${2:-debug}" in
     release) profile=release flags=(--release) ;;
     *) echo "unknown profile '$2' (debug or release)" >&2; exit 2 ;;
 esac
+
+ndk="${NDK_HOME:-${ANDROID_NDK_HOME:-}}"
+if [ -z "$ndk" ]; then
+    echo "set NDK_HOME or ANDROID_NDK_HOME to the Android NDK" >&2
+    exit 2
+fi
+# Cargo on Windows wants D:/... rather than Git Bash's /d/...
+if command -v cygpath >/dev/null; then ndk="$(cygpath -m "$ndk")"; fi
+prebuilt=("$ndk"/toolchains/llvm/prebuilt/*)
+bin="${prebuilt[0]}/bin"
+if [ ! -d "$bin" ]; then
+    echo "no LLVM toolchain under $ndk/toolchains/llvm/prebuilt" >&2
+    exit 2
+fi
+case "$bin" in
+    *windows*) clang_ext=.cmd exe_ext=.exe ;;
+    *) clang_ext= exe_ext= ;;
+esac
+# API 26 is the floor for AAudio, which cpal's Android backend uses; it must
+# match the app's minSdk.
+api=26
+env_target="${target//-/_}"
+upper_target="$(echo "$env_target" | tr '[:lower:]' '[:upper:]')"
+export "CARGO_TARGET_${upper_target}_LINKER=$bin/$target$api-clang$clang_ext"
+export "CC_$env_target=$bin/$target$api-clang$clang_ext"
+export "AR_$env_target=$bin/llvm-ar$exe_ext"
+
 lib="$here/rust/target/$target/$profile/libmusic_ffi.so"
 shim="$here/rust/target/$target/$profile/ytdlp_shim"
 app="$here/app/app/src/main"
 
 (cd "$here/rust" && cargo build -j 2 --target "$target" "${flags[@]}")
-# 0.6: separate workspace member, built explicitly (not a dependency of
-# music-ffi, so the first build above does not produce it).
+# A separate workspace member, built explicitly: it is not a dependency of
+# music-ffi, so the build above does not produce it.
 (cd "$here/rust/ytdlp-shim" && cargo build -j 2 --target "$target" "${flags[@]}")
 
 (cd "$here/uniffi-bindgen" && cargo run -j 2 -q -- generate \

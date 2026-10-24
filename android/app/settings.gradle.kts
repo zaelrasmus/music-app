@@ -1,4 +1,4 @@
-// Throwaway: the Android spike's host app (odd/tasks/hexagonal-core.md, Phase 0).
+// The Android app (odd/tasks/android-app.md); the Rust side is ../rust.
 pluginManagement {
     repositories {
         google()
@@ -13,5 +13,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "music-spike"
+rootProject.name = "music-app"
 include(":app")

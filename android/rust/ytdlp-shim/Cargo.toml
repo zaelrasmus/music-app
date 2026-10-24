@@ -1,4 +1,4 @@
-# Throwaway (0.6): the executable handed to music-core as its "yt-dlp".
+# The executable handed to music-core as its "yt-dlp".
 #
 # youtubedl-android ships no yt-dlp executable -- see YoutubeDL.kt, decompiled
 # under D:/Android/scratch/ytdlp-aar/. yt-dlp is a python zipapp

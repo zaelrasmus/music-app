@@ -1,7 +1,7 @@
-# Throwaway: the Android spike's bridge to music-core. Its own workspace so
-# the app's workspace and lock file stay untouched.
+# The Android app's bridge to music-core (UniFFI). Its own workspace so the
+# desktop workspace and lock file never resolve Android-only dependencies.
 [workspace]
-# ytdlp-shim (0.6): a separate member so it never links music-core/sqlx/uniffi,
+# ytdlp-shim: a separate member so it never links music-core/sqlx/uniffi,
 # which it has no use for.
 members = ["ytdlp-shim"]
 
@@ -21,7 +21,7 @@ name = "music_ffi"
 strip = "debuginfo"
 
 [dependencies]
-music-core = { path = "../../../src-tauri/core" }
+music-core = { path = "../../src-tauri/core" }
 # Same version as the core; only the pool type is named here.
 sqlx = { version = "0.9.0", default-features = false, features = ["sqlite"] }
 # Exact: the bindgen package (../uniffi-bindgen) must read this version's metadata.

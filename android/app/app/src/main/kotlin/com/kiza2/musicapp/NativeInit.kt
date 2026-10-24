@@ -1,4 +1,4 @@
-package com.kiza2.musicspike
+package com.kiza2.musicapp
 
 import android.content.Context
 

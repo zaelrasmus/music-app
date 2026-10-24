@@ -25,7 +25,7 @@ extern "C" {
 
 const ANDROID_LOG_INFO: c_int = 4;
 const ANDROID_LOG_ERROR: c_int = 6;
-const TAG: &str = "MusicSpike";
+const TAG: &str = "MusicApp";
 
 fn log(priority: c_int, message: &str) {
     let Ok(tag) = CString::new(TAG) else { return };

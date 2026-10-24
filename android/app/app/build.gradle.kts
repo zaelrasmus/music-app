@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.kiza2.musicspike"
+    namespace = "com.kiza2.musicapp"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.kiza2.musicspike"
+        applicationId = "com.kiza2.musicapp"
         // AAudio, which cpal's Android backend uses.
         minSdk = 26
         targetSdk = 37
@@ -16,8 +16,8 @@ android {
         versionName = "0.1"
         ndk {
             // One ABI per APK: the emulator by default, a phone with
-            // `-PspikeAbi=arm64-v8a` (after `build-rust.sh arm64 release`).
-            abiFilters += listOf(project.findProperty("spikeAbi")?.toString() ?: "x86_64")
+            // `-PappAbi=arm64-v8a` (after `build-rust.sh arm64 release`).
+            abiFilters += listOf(project.findProperty("appAbi")?.toString() ?: "x86_64")
         }
     }
 

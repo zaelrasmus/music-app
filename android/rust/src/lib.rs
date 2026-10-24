@@ -1,8 +1,10 @@
-//! Spike 0.2: the smallest bridge Kotlin needs to drive music-core.
+//! The Android app's bridge to music-core, exported to Kotlin through UniFFI.
 //!
-//! Throwaway. It answers "can a JVM app own the core through UniFFI?" -- init,
-//! add a folder of local files, play, pause, and hear back through a callback.
-//! The shape of the real Android adapter is decided in Phase 4, not here.
+//! A thin adapter: every function forwards to the same domain functions the
+//! Tauri shell calls, with no domain logic of its own. For now it carries the
+//! surface the Phase 0 spike proved (init, a folder of local files, a YouTube
+//! track, transport, and a callback); odd/tasks/android-app.md T3 and T6-T11
+//! widen it group by group.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -136,7 +138,7 @@ impl Core {
             provider: music_core::providers::Provider::YouTube,
             remote_id: video_id,
             remote_url: url,
-            title: "yt-dlp spike track".to_string(),
+            title: "YouTube track".to_string(),
             channel: None,
             duration_secs: None,
             view_count: None,
@@ -152,7 +154,7 @@ impl Core {
             .map_err(failed)
     }
 
-    /// Registers a folder. Already-registered is not an error for the spike.
+    /// Registers a folder. Already-registered is not an error.
     pub fn add_folder(&self, path: String) -> Result<(), FfiError> {
         let result = music_core::runtime::handle().block_on(music_core::library::add_folder(
             &self.pool,

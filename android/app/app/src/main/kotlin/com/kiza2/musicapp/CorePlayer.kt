@@ -1,4 +1,4 @@
-package com.kiza2.musicspike
+package com.kiza2.musicapp
 
 import android.content.Context
 import android.os.Handler
@@ -151,7 +151,7 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
     }
 
     companion object {
-        private const val TAG = "MusicSpike"
+        private const val TAG = "MusicApp"
 
         private val AVAILABLE_COMMANDS =
             Player.Commands.Builder()

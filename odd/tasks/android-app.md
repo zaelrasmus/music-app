@@ -2,8 +2,8 @@
 
 Phase 4 of `odd/tasks/hexagonal-core.md`: the real Android app on top of
 music-core, built from what the Phase 0 spike (`spike/android/`) proved.
-Branch: create `feature/android-app` from `spike/android-playback` (tip
-`7a12b92`) at the start of the first session. Nothing pushed; push, PR and
+Branch: `feature/android-app`, created from `spike/android-playback` (tip
+`82f74d4`, the plan commit on top of `7a12b92`). Nothing pushed; push, PR and
 merge are the user's decisions.
 
 ## Specs
@@ -25,9 +25,7 @@ merge are the user's decisions.
   thin ... adapters ... move" -- the Kotlin bridge follows it too: no domain
   logic in `ffi` or Kotlin.
 
-## Open decisions (answer before or at the start of the first session)
-
-Each has a recommendation; none is decided yet.
+## Decisions (accepted 2026-10-24, L3: every recommendation below)
 
 - D1 Scope of v1. The desktop app has 117 Tauri commands in 22 groups. A
   first Android release could be: library + search + YouTube/SoundCloud
@@ -81,9 +79,17 @@ Every task that touches `src-tauri/core` re-runs `cargo test -p music-core
 --lib -j 2` and `cargo build -j 2` in `src-tauri` (desktop must not change).
 
 Foundation
-- [ ] T1 (S1, S5, D7) Create `android/` from the spike: bridge crate,
+- [x] T1 (S1, S5, D7) Create `android/` from the spike: bridge crate,
       shim, bindgen, Gradle app, build script. Keep the spike until T1
       builds and plays on the emulator, then delete `spike/android`.
+      Done: package/applicationId `com.kiza2.musicapp`, log tag `MusicApp`,
+      `-PappAbi`; `build-rust.sh` derives linker/CC/AR from `NDK_HOME` or
+      `ANDROID_NDK_HOME` (no machine paths in the repo). Emulator
+      2026-10-24: scanned=2, yt-dlp updated to 2026.10.21, YouTube resolved
+      in 7.0 s and played to 53 s, warm replay without a second yt-dlp run,
+      no errors. The local tones are queued but replaced by the YouTube
+      play 2 ms later (startup demo, unchanged from the spike; goes with
+      T6/T16). Commit: `feat(android): move the spike to android/`.
 - [ ] T2 (S3) One native init: ndk-context + rustls-platform-verifier
       (settle jni 0.21 vs 0.22; add its Kotlin/AAR part). Proof: a core
       HTTPS call (lrclib lyrics fetch) succeeds on the phone.
@@ -150,3 +156,6 @@ unlocked to launch the app).
   Android, but the bridge covers 15 functions of 117 commands, core HTTPS
   is unwired on Android, the playback adapter has known gaps, and release
   engineering is not started.
+- L3 (2026-10-24) User, asked whether to accept D1-D7 as recommended:
+  "Accept all recommendations". Session start: "Read the Resume here
+  section of odd/tasks/android-app.md and start Phase 4."

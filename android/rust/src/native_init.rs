@@ -13,7 +13,7 @@ use std::sync::Once;
 static INIT: Once = Once::new();
 
 #[no_mangle]
-pub extern "system" fn Java_com_kiza2_musicspike_NativeInit_init<'local>(
+pub extern "system" fn Java_com_kiza2_musicapp_NativeInit_init<'local>(
     env: JNIEnv<'local>,
     _class: JClass<'local>,
     context: JObject<'local>,
