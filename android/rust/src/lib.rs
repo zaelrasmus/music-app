@@ -4,9 +4,10 @@
 //! Tauri shell calls, with no domain logic of its own. For now it carries
 //! native init, every core event (`events`), the player group (`player`), the
 //! library group (`library`: folders, tracks, tags, search), the playlists
-//! group (`playlists`: playlists and provider collections) and the discover
-//! group (`discover`: provider search, saving results, radio);
-//! odd/tasks/android-app.md T10-T11 widen it group by group.
+//! group (`playlists`: playlists and provider collections), the discover
+//! group (`discover`: provider search, saving results, radio) and the
+//! downloads group (`downloads`: the download queue, its folders and the
+//! audio cache); odd/tasks/android-app.md T11 widens it further.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -15,6 +16,7 @@ use std::sync::Arc;
 use music_core::player::{PlayerCommand, PlayerHandle};
 
 mod discover;
+mod downloads;
 mod events;
 mod library;
 mod native_init;
@@ -62,6 +64,13 @@ pub struct Core {
     pool: sqlx::SqlitePool,
     paths: music_core::paths::AppPaths,
     download_dir: music_core::download_dir::DownloadDir,
+    cache_dir: music_core::download_dir::CacheDir,
+    /// Set once the saved cache limit and folders are back in place.
+    restored: music_core::restore::StorageRestored,
+    preferences: music_core::preferences::Preferences,
+    /// The download queue; its worker holds a clone.
+    downloads: music_core::downloads::Downloads,
+    audio_cache: music_core::audio_cache::AudioCache,
     scan_lock: music_core::scanner::ScanLock,
     covers: music_core::covers::CoverStore,
     /// Where the core announces everything outside the player.
@@ -76,12 +85,17 @@ impl Core {
     /// Opens (or creates) the database under `data_dir`, starts the player and
     /// puts back its saved settings and the last session's track.
     ///
+    /// `default_download_dir` is where downloads go until the listener picks
+    /// a folder; `None` keeps the core's own default inside `data_dir`, which
+    /// no other app can see on Android (T10a).
+    ///
     /// Blocks: called once, at startup, from a thread the runtime does not own.
     #[uniffi::constructor]
     pub fn new(
         data_dir: String,
         ffmpeg: Option<String>,
         yt_dlp: Option<String>,
+        default_download_dir: Option<String>,
         listener: Arc<dyn Listener>,
     ) -> Result<Arc<Self>, FfiError> {
         let rt = music_core::runtime::handle();
@@ -97,13 +111,42 @@ impl Core {
         // The same tools the player is given, for everything else that runs
         // them (collections, search, stations, downloads, covers): nothing on
         // Android is where `sidecar::resolve` would search (T8a).
-        let paths = music_core::paths::AppPaths::new(data_dir.clone())
+        let mut paths = music_core::paths::AppPaths::new(data_dir.clone())
             .with_tool_paths(ffmpeg.clone(), yt_dlp.clone());
+        if let Some(dir) = default_download_dir {
+            paths = paths.with_default_download_dir(PathBuf::from(dir));
+        }
+        // Empty until the saved choices are restored below; until then
+        // `resolve` answers with the default. Handles: the commands change
+        // them and the download worker reads them, so both see one choice.
+        let download_dir = music_core::download_dir::DownloadDir::default();
+        let cache_dir = music_core::download_dir::CacheDir::default();
         let events: music_core::events::Events = Arc::new(events::Sink(listener.clone()));
-        // The download panel's snapshot, revised by the player's caching
-        // notices. Its worker (and the doorbell dropped here) come with the
-        // downloads bridge, T10; nothing can enqueue before then.
-        let (downloads, _doorbell) = music_core::downloads::Downloads::new(events.clone());
+        // The download queue, and below its one worker; the player's caching
+        // notices revise the same snapshot.
+        let (downloads, doorbell) = music_core::downloads::Downloads::new(events.clone());
+        // Disposable copies of streamed audio, one instance shared by the
+        // player and the cache commands. The core's default folder, under
+        // `data_dir` (app-private storage on Android), as on desktop.
+        let audio_cache = music_core::audio_cache::AudioCache::new(
+            music_core::download_dir::default_cache_dir(&paths),
+        );
+        // Same place as the desktop's: referenced by id from the database.
+        let covers = music_core::covers::CoverStore::new(data_dir.join("covers"));
+        // Drains the queue one track at a time for as long as the app runs.
+        // The lock is the worker's alone, as on desktop.
+        music_core::downloads::spawn_worker(
+            downloads.clone(),
+            music_core::download::Downloader {
+                paths: paths.clone(),
+                lock: music_core::download::DownloadLock::new(),
+                chosen: download_dir.clone(),
+                events: events.clone(),
+                pool: pool.clone(),
+                covers: covers.clone(),
+            },
+            doorbell,
+        );
         // As the desktop's composition root: autoplay sits in front of what
         // the player reports to, takes its stations from the providers and
         // announces its status through `events`.
@@ -118,13 +161,16 @@ impl Core {
         // Inside the runtime: the coordinator spawns its task from here.
         let player = rt.block_on(async {
             music_core::player::spawn_with_preferences(
-                radio.wrap(events::Bridge { listener: listener.clone(), downloads }),
+                radio.wrap(events::Bridge {
+                    listener: listener.clone(),
+                    downloads: downloads.clone(),
+                }),
                 pool.clone(),
                 ffmpeg.clone(),
                 yt_dlp.clone(),
-                None,
+                Some(audio_cache.clone()),
                 music_core::device_watch::ActiveOutput::default(),
-                preferences,
+                preferences.clone(),
             )
         });
         radio.attach(player.clone());
@@ -135,12 +181,39 @@ impl Core {
         if let Err(e) = music_core::restore::player(&player, &settings) {
             listener.on_error(format!("could not restore the player settings: {e}"));
         }
-        // Same place as the desktop's: referenced by id from the database.
-        let covers = music_core::covers::CoverStore::new(data_dir.join("covers"));
+        // The saved cache limit and folders, in the background as on desktop;
+        // the folder commands wait for it.
+        let restored = music_core::restore::StorageRestored::default();
+        {
+            let (paths, pool, preferences) = (paths.clone(), pool.clone(), preferences.clone());
+            let (download_dir, cache_dir, audio_cache, restored) = (
+                download_dir.clone(),
+                cache_dir.clone(),
+                audio_cache.clone(),
+                restored.clone(),
+            );
+            music_core::runtime::spawn(async move {
+                music_core::restore::storage(
+                    &paths,
+                    &pool,
+                    &preferences,
+                    &download_dir,
+                    &cache_dir,
+                    &audio_cache,
+                    &restored,
+                )
+                .await;
+            });
+        }
         Ok(Arc::new(Self {
             pool,
             paths,
-            download_dir: music_core::download_dir::DownloadDir::default(),
+            download_dir,
+            cache_dir,
+            restored,
+            preferences,
+            downloads,
+            audio_cache,
             scan_lock: music_core::scanner::ScanLock::new(),
             covers,
             events,

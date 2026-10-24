@@ -76,7 +76,15 @@ class PlaybackService : MediaSessionService() {
             Log.i(TAG, "music dir: ${musicDir.absolutePath}")
 
             val listener = CoreEvents(corePlayer)
-            val newCore = Core(filesDir.absolutePath, runtime.ffmpeg.absolutePath, runtime.ytdlpShim.absolutePath, listener)
+            // T10a: downloads default to the app's music folder (null while
+            // shared storage is unavailable, which keeps the core's own).
+            val newCore = Core(
+                filesDir.absolutePath,
+                runtime.ffmpeg.absolutePath,
+                runtime.ytdlpShim.absolutePath,
+                DownloadStorage.folder(this)?.absolutePath,
+                listener,
+            )
             core = newCore
             val player = PlayerRepository(newCore)
             corePlayer.setPlayer(player)
@@ -97,6 +105,13 @@ class PlaybackService : MediaSessionService() {
             } else {
                 Log.w(TAG, "music access not granted yet; ${SharedMusic.folder()} not registered")
             }
+            val downloads = DownloadRepository(newCore)
+            try {
+                Log.i(TAG, "download folder: ${downloads.downloadFolder()}")
+            } catch (e: FfiException) {
+                Log.w(TAG, "download folder unavailable: ${e.message}")
+            }
+
             Log.i(TAG, "scan: ${library.rescanLibrary()}")
             val tracks = library.listTracks()
             Log.i(TAG, "tracks=${tracks.size}")
@@ -110,7 +125,16 @@ class PlaybackService : MediaSessionService() {
             }
 
             if (tracks.isEmpty()) Log.w(TAG, "no tracks found under ${musicDir.absolutePath}")
-            StartupDemo(player, library, PlaylistRepository(newCore), DiscoverRepository(newCore), listener).run(tracks)
+            StartupDemo(
+                player,
+                library,
+                PlaylistRepository(newCore),
+                DiscoverRepository(newCore),
+                downloads,
+                listener,
+                DownloadStorage.folder(this),
+                cacheDir,
+            ).run(tracks)
         } catch (e: Throwable) {
             Log.e(TAG, "core init failed", e)
         }
@@ -168,6 +192,13 @@ internal class CoreEvents(private val player: CorePlayer) : CoreListener {
     @Volatile var lastQueue: QueueState? = null
         private set
 
+    @Volatile var lastDownloads: AppEvent.DownloadActivity? = null
+        private set
+
+    /** How many times a queue has ended by itself. */
+    @Volatile var endedCount = 0
+        private set
+
     override fun onState(status: PlayerStatus) {
         lastStatus = status
         Log.i(
@@ -202,11 +233,13 @@ internal class CoreEvents(private val player: CorePlayer) : CoreListener {
     }
 
     override fun onEnded() {
+        endedCount++
         Log.i(TAG, "ended")
         player.onCoreEnded()
     }
 
     override fun onAppEvent(event: AppEvent) {
+        if (event is AppEvent.DownloadActivity) lastDownloads = event
         // ScanFinished is an object, whose toString is a hash.
         Log.i(TAG, "app event: ${if (event is AppEvent.ScanFinished) "ScanFinished" else event}")
     }

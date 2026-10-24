@@ -233,8 +233,40 @@ calls; one Kotlin repository per group; scope per D1)
       core follow-up: after a station starts, one more queue event makes
       the radio fetch a second mix (~4 s, same code on desktop). Commit:
       `feat(android): bridge search, saving and radio`.
-- [ ] T10 downloads + download_dir + audio_cache (15): Android storage
+- [x] T10a (S5) Core: the built-in default download folder is inside app
+      data, which no other Android app or file manager can see. The T10
+      worker covered it with a Kotlin startup policy (re-point to the app's
+      music folder whenever the core reported "default"), which put storage
+      policy in the adapter and re-pointed a deliberate reset on the next
+      launch. Same decision as L4: `AppPaths::with_default_download_dir`;
+      `download_dir::default_dir` uses it, so resolve, "is default" and a
+      reset agree. Desktop supplies none (unchanged). RED (no method) ->
+      GREEN 3 new tests; download_dir 18 passed; music-core lib 643 passed /
+      66 ignored; desktop `cargo build` ok. Commit: `feat(core): let the host
+      supply its default download folder`.
+- [x] T10 downloads + download_dir + audio_cache (15): Android storage
       locations.
+      Done (worker + T10a; no other core change): `android/rust/src/
+      downloads.rs`, 15 Core methods; `Core::new` wires the download worker
+      with its doorbell, one shared `AudioCache` handed to the player, and
+      the background `restore::storage` the folder commands wait on, as
+      desktop. Storage: the shared Music folder is refused by the core (a
+      library folder; downloads must not be rescanned as local files, and a
+      finished download is already a library row), so downloads default to
+      `getExternalFilesDir(DIRECTORY_MUSIC)` (no permission, visible to a
+      file manager, removed with the app), passed to `Core()`; the audio
+      cache stays app-private under `files/cache/audio`. Emulator (0 E / 0
+      W): default and reset both = app Music, isDefault=true; download ->
+      DONE (309 KB m4a by path); repeat download refused; move to a sibling
+      folder and back (moved=1 each); played from file; delete; cache:
+      first play 5.8 s, cached second play 0.25 s, abandoned-listen fill,
+      limit floor, cache folder move, clear; T6 restore after force-stop:
+      track 4 at 347.8 s "where you left off". Notes: the restore check
+      must read the whole startup log (the restored state arrives ~40 lines
+      in, after the settings restore); a `head -12` there caused one false
+      alarm. `free_bytes` is null on Android (core measures Windows only).
+      Loudness scan and cover sweep at startup belong to T11. Commit:
+      `feat(android): bridge downloads, folders and the audio cache`.
 - [ ] T11 lyrics, covers, settings, updater, loudness, waveform, infer
       (remaining groups, per D1).
 
@@ -263,8 +295,9 @@ Release (D4, D5)
 
 ## Resume here
 
-D1-D7 decided (L3). T1-T9 (+T8a) done and committed on
-`feature/android-app`. Next: T10 (downloads; now possible because AppPaths carries tool
+D1-D7 decided (L3). T1-T10 (+T8a, T10a) done and committed on
+`feature/android-app`. Next: T11 (remaining groups per D1; includes the
+startup loudness scan and cover sweep the desktop runs). Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then
 commits with the Done note.

@@ -1,7 +1,10 @@
 package com.kiza2.musicapp
 
 import android.util.Log
+import java.io.File
 import uniffi.music_ffi.Direction
+import uniffi.music_ffi.DownloadJobState
+import uniffi.music_ffi.DownloadSnapshot
 import uniffi.music_ffi.FfiException
 import uniffi.music_ffi.LoopPoints
 import uniffi.music_ffi.PlaybackState
@@ -26,8 +29,16 @@ internal class StartupDemo(
     private val library: LibraryRepository,
     private val playlists: PlaylistRepository,
     private val discover: DiscoverRepository,
+    private val downloads: DownloadRepository,
     private val events: CoreEvents,
+    /** [DownloadStorage.folder], the folder startup chose for downloads. */
+    private val appMusic: File?,
+    /** The app's cache dir, for a second cache folder to move to and back. */
+    private val cacheRoot: File,
 ) {
+    /** The radio steps' seed, a song of a few minutes; reused by the cache steps. */
+    private var radioSeedId: Long? = null
+
     fun run(tracks: List<Track>) {
         exerciseLibrary()?.let(::playSharedTrack)
         exercisePlaylists()
@@ -40,6 +51,8 @@ internal class StartupDemo(
         // Before the long play: the restore check needs it to be the last
         // track of the session.
         if (saved != null) exerciseRadio()
+        // Also before the long play: these play a short track.
+        exerciseDownloads()?.let(::exerciseAudioCache)
         val longId = saved?.let(::playLongTrack)
         // After the YouTube play, so yt-dlp has been through its update check.
         exerciseCollections()
@@ -322,6 +335,7 @@ internal class StartupDemo(
                 return
             }
             id = show("saveRemoteTrack(${describe(seed)})") { discover.saveRemoteTrack(seed) }
+            radioSeedId = id
             show("stationFor($id, [])") {
                 discover.stationFor(id, emptyList()).let { "seededBy=\"${it.seededBy}\" trackIds=${it.trackIds}" }
             }
@@ -369,6 +383,243 @@ internal class StartupDemo(
     }
 
     /**
+     * T10: the download folder, then a short YouTube result ([SHORT_VIDEO_ID],
+     * found by searching) downloaded by the core's worker, moved, played from
+     * disk and deleted again. Returns its id (saved, no longer downloaded),
+     * or null if it could not be downloaded. Leaves no file and no playlist
+     * behind, and the download folder on its default.
+     */
+    private fun exerciseDownloads(): Long? {
+        probeSharedMusic()
+        val appMusic = appMusic ?: run {
+            Log.w(TAG, "demo: no app music folder (shared storage unavailable), download steps skipped")
+            return null
+        }
+        // T10a: the app's music folder is the default Core() was given, so a
+        // reset lands there too, every time (no startup re-pointing).
+        val app = appMusic.absolutePath
+        show("setDownloadFolder($app) (probe 2: the app's music folder)") { downloads.setDownloadFolder(app) }
+        show("setDownloadFolder(null) (reset: the host default)") { downloads.setDownloadFolder(null) }
+        show("downloadFolder()") { downloads.downloadFolder() }
+        // A second folder beside it, for the move there and back. Created
+        // first: the core only accepts a folder that exists, as one a
+        // folder picker would return.
+        val elsewhere = File(appMusic.parentFile, MOVE_FOLDER).apply { mkdirs() }
+
+        val short: SearchResult
+        val other: SearchResult?
+        try {
+            val found = discover.searchProvider(Provider.YOU_TUBE, SHORT_QUERY, 5u)
+            Log.i(TAG, "demo: searchProvider(YOU_TUBE, \"$SHORT_QUERY\", 5) -> ${found.map(::describe)}")
+            short = found.firstOrNull { it.remoteId == SHORT_VIDEO_ID } ?: run {
+                Log.w(TAG, "demo: $SHORT_VIDEO_ID not among the results, download steps skipped")
+                return null
+            }
+            // A second short result, queued behind the first and cancelled.
+            other = found.firstOrNull { it.remoteId != SHORT_VIDEO_ID && (it.durationSecs ?: Double.MAX_VALUE) <= OTHER_MAX_SECS }
+        } catch (e: FfiException) {
+            Log.w(TAG, "demo: download search failed: ${e.message}")
+            return null
+        }
+        val id = show("saveRemoteTrack(${describe(short)})") { discover.saveRemoteTrack(short) }
+        val otherId = other?.let { show("saveRemoteTrack(${describe(it)})") { discover.saveRemoteTrack(it) } }
+        undownload(listOfNotNull(id, otherId), "leftover")
+
+        playlists.listPlaylists().filter { it.name == DEMO_DOWNLOADS_PLAYLIST }.forEach { leftover ->
+            Log.w(TAG, "demo: removing leftover ${describe(leftover)}")
+            playlists.deletePlaylist(leftover.id)
+        }
+        val playlist = show("createPlaylist(\"$DEMO_DOWNLOADS_PLAYLIST\")") { playlists.createPlaylist(DEMO_DOWNLOADS_PLAYLIST) }
+        try {
+            show("addTracksToPlaylist(${playlist.id}, ${listOfNotNull(id, otherId)})") {
+                playlists.addTracksToPlaylist(playlist.id, listOfNotNull(id, otherId))
+            }
+            show("downloadTrack($id)") { downloads.downloadTrack(id) }
+            if (otherId != null) {
+                // The first is already queued or running, so only the other is added.
+                show("downloadPlaylist(${playlist.id})") { downloads.downloadPlaylist(playlist.id) }
+                downloads.downloadActivity().jobs.filter { it.state == DownloadJobState.QUEUED }.forEach { job ->
+                    show("cancelDownload(${job.id}) (track ${job.trackId})") { downloads.cancelDownload(job.id) }
+                }
+            }
+            show("downloadActivity()") { describe(downloads.downloadActivity()) }
+            val finished = waitFor(DOWNLOAD_TIMEOUT_MS) {
+                downloads.downloadActivity().jobs.any {
+                    it.trackId == id && (it.state == DownloadJobState.DONE || it.state == DownloadJobState.FAILED)
+                }
+            }
+            val job = downloads.downloadActivity().jobs.firstOrNull { it.trackId == id }
+            if (!finished || job?.state != DownloadJobState.DONE) {
+                Log.w(TAG, "demo: download of track $id did not finish: ${job?.state} ${job?.error}")
+                return null
+            }
+            Log.i(TAG, "demo: download of track $id DONE")
+            show("trackDetails($id)") { library.trackDetails(id)?.let(::describe) }
+            showFiles(appMusic)
+            show("downloadFolder()") { downloads.downloadFolder() }
+            attempt("downloadTrack($id) again") { downloads.downloadTrack(id) }
+            show("clearFinishedDownloads()") { downloads.clearFinishedDownloads() }
+            show("downloadActivity()") { describe(downloads.downloadActivity()) }
+
+            // Moved to another folder and back to the default, row by row.
+            show("setDownloadFolder(${elsewhere.absolutePath})") { downloads.setDownloadFolder(elsewhere.absolutePath) }
+            show("moveDownloads()") { downloads.moveDownloads() }
+            showFiles(elsewhere)
+            show("setDownloadFolder(null)") { downloads.setDownloadFolder(null) }
+            show("moveDownloads()") { downloads.moveDownloads() }
+            showFiles(appMusic)
+
+            // A downloaded track plays from its file.
+            step("playQueue([$id], 0) (downloaded)") { player.playQueue(listOf(id), 0u) }
+            if (waitUntilPlaying(id)) {
+                Log.i(TAG, "demo: downloaded track $id is PLAYING")
+                Thread.sleep(SHARED_PLAY_MS)
+            } else {
+                Log.w(TAG, "demo: downloaded track $id did not start within ${PLAY_TIMEOUT_MS / 1000} s")
+            }
+            step("stop()") { player.stop() }
+
+            show("deleteDownload($id)") { downloads.deleteDownload(id) }
+            show("trackDetails($id)") { library.trackDetails(id)?.let(::describe) }
+            showFiles(appMusic)
+            show("downloadFolder()") { downloads.downloadFolder() }
+            return id
+        } finally {
+            show("deletePlaylist(${playlist.id})") { playlists.deletePlaylist(playlist.id) }
+            // Anything still on disk: a cancel that lost the race, or a step that failed.
+            undownload(listOfNotNull(id, otherId), "left by this run")
+            downloads.clearFinishedDownloads()
+            attempt("setDownloadFolder(null)") { downloads.setDownloadFolder(null) }
+            elsewhere.deleteRecursively()
+        }
+    }
+
+    /**
+     * Probe 1: the shared Music folder as the download folder, asked of the
+     * core, which decides. Then, for the record, a plain write by path there
+     * (the core's own write test, and an audio file name), removed again.
+     */
+    private fun probeSharedMusic() {
+        val shared = SharedMusic.folder()
+        attempt("setDownloadFolder(${shared.absolutePath}) (probe 1: the shared Music folder)") {
+            downloads.setDownloadFolder(shared.absolutePath)
+        }
+        for (name in listOf(".music-app-write-test", "t10-probe.m4a")) {
+            val file = File(shared, name)
+            val result =
+                try {
+                    file.writeBytes(ByteArray(0))
+                    if (file.delete()) "written and deleted" else "written, NOT deleted"
+                } catch (e: Exception) {
+                    "failed: $e"
+                }
+            Log.i(TAG, "demo: probe 1 plain write ${file.absolutePath} -> $result")
+        }
+    }
+
+    /** Deletes the download of any of [ids] still downloaded. */
+    private fun undownload(ids: List<Long>, why: String) {
+        ids.filter { library.trackDetails(it)?.state == "downloaded" }.forEach { id ->
+            Log.w(TAG, "demo: deleting the download of track $id ($why)")
+            downloads.deleteDownload(id)
+        }
+    }
+
+    /**
+     * T10: the streaming cache, over the short track (saved, not downloaded).
+     * A play to the end leaves a cache copy as a side effect of the decode, so
+     * the second play is served from it; the core reports no hit as such, so
+     * the evidence is `cachedTrackIds` before it and its start time. Then a
+     * listen abandoned past half way with keep-abandoned on, which the core
+     * fills in the background (the `caching` part of DownloadActivity): over
+     * the radio seed, since a 19 s track is already fully cached by its own
+     * decode before it can be abandoned. Then the limit and the cache folder.
+     * Leaves the cache empty, and the limit, folder and keep-abandoned (off,
+     * its default) as they were.
+     */
+    private fun exerciseAudioCache(id: Long) {
+        val before = show("audioCacheStats()") { downloads.audioCacheStats() }
+        show("cacheFolder()") { downloads.cacheFolder() }
+        show("clearAudioCache()") { downloads.clearAudioCache() }
+        show("cachedTrackIds()") { downloads.cachedTrackIds() }
+        // A queue that ends by itself: no repeat, no loop, no radio (off since T9's steps).
+        step("setRepeat(OFF)") { player.setRepeat(RepeatMode.OFF) }
+        if (events.lastStatus?.loopQueue == true) step("setLoopQueue(false)") { player.setLoopQueue(false) }
+        try {
+            val ended = events.endedCount
+            val first = timedPlay(id, "playQueue([$id], 0) (first play, streamed)") ?: return
+            if (!waitFor(END_TIMEOUT_MS) { events.endedCount > ended }) {
+                Log.w(TAG, "demo: track $id did not end within ${END_TIMEOUT_MS / 1000} s, cache steps skipped")
+                return
+            }
+            Log.i(TAG, "demo: first play PLAYING after $first ms, played to the end")
+            show("cachedTrackIds()") { downloads.cachedTrackIds() }
+            show("audioCacheStats()") { downloads.audioCacheStats() }
+            val second = timedPlay(id, "playQueue([$id], 0) (second play, from the cache)")
+            Log.i(TAG, "demo: second play PLAYING after $second ms (first: $first ms)")
+            Thread.sleep(SHARED_PLAY_MS)
+            step("stop()") { player.stop() }
+
+            show("clearAudioCache()") { downloads.clearAudioCache() }
+            val abandon = radioSeedId
+            val duration = abandon?.let { library.trackDetails(it)?.durationSecs }
+            if (abandon != null && duration != null) {
+                step("setKeepAbandoned(true)") { player.setKeepAbandoned(true) }
+                timedPlay(abandon, "playQueue([$abandon], 0) (to be abandoned)") ?: return
+                val at = duration * ABANDON_AT
+                step("seek($at)") { player.seek(at) }
+                Thread.sleep(ABANDON_PLAY_MS)
+                step("stop()") { player.stop() }
+                val started = waitFor(CACHE_START_TIMEOUT_MS) {
+                    downloads.downloadActivity().caching.any { it.trackId == abandon }
+                }
+                Log.i(TAG, "demo: background fill of track $abandon ${if (started) "started" else "did not start"}")
+                if (started) {
+                    val filled = waitFor(CACHE_FILL_TIMEOUT_MS) { downloads.downloadActivity().caching.isEmpty() }
+                    Log.i(TAG, "demo: background fill of track $abandon ${if (filled) "finished" else "not finished within ${CACHE_FILL_TIMEOUT_MS / 1000} s"}")
+                }
+                show("cachedTrackIds()") { downloads.cachedTrackIds() }
+                show("audioCacheStats()") { downloads.audioCacheStats() }
+            } else {
+                Log.w(TAG, "demo: no radio seed with a duration, abandoned-listen step skipped")
+            }
+
+            // Below the core's floor on purpose: it keeps the floor.
+            show("setAudioCacheLimit($SMALL_LIMIT_BYTES)") { downloads.setAudioCacheLimit(SMALL_LIMIT_BYTES) }
+            show("setAudioCacheLimit(${before.limitBytes})") { downloads.setAudioCacheLimit(before.limitBytes) }
+
+            val moved = File(cacheRoot, DEMO_CACHE_FOLDER).apply { mkdirs() }
+            show("setCacheFolder(${moved.absolutePath})") { downloads.setCacheFolder(moved.absolutePath) }
+            show("cacheFolder()") { downloads.cacheFolder() }
+            show("cachedTrackIds()") { downloads.cachedTrackIds() }
+            show("setCacheFolder(null)") { downloads.setCacheFolder(null) }
+            show("cachedTrackIds()") { downloads.cachedTrackIds() }
+        } finally {
+            step("setKeepAbandoned(false)") { player.setKeepAbandoned(false) }
+            if (downloads.audioCacheStats().limitBytes != before.limitBytes) downloads.setAudioCacheLimit(before.limitBytes)
+            show("clearAudioCache()") { downloads.clearAudioCache() }
+        }
+    }
+
+    /** Plays [id] alone; the milliseconds until it is PLAYING, or null. */
+    private fun timedPlay(id: Long, call: String): Long? {
+        Log.i(TAG, "demo: $call")
+        val start = System.currentTimeMillis()
+        player.playQueue(listOf(id), 0u)
+        if (!waitUntilPlaying(id)) {
+            Log.w(TAG, "demo: track $id did not start within ${PLAY_TIMEOUT_MS / 1000} s")
+            return null
+        }
+        return System.currentTimeMillis() - start
+    }
+
+    /** The files in [dir], by path, with their sizes. */
+    private fun showFiles(dir: File) {
+        val files = dir.listFiles()?.map { "${it.absolutePath} (${it.length()} bytes)" }
+        Log.i(TAG, "demo: files in ${dir.absolutePath}: $files")
+    }
+
+    /**
      * A YouTube play (0.6) that also sets up the restore check: the core keeps
      * a resume position only for a long track left at least 2 min in with
      * 5 min to go (`resume_position` in music_core::player), so this seeks a
@@ -410,6 +661,15 @@ internal class StartupDemo(
         Thread.sleep(STEP_MS)
     }
 
+    /** A call the core may refuse: its answer or its message, logged either way. */
+    private fun <T> attempt(call: String, action: () -> T) {
+        try {
+            show(call, action)
+        } catch (e: FfiException) {
+            Log.i(TAG, "demo: $call -> refused: ${e.message}")
+        }
+    }
+
     /** A call that answers directly: logged with its result, no wait. */
     private fun <T> show(call: String, action: () -> T): T {
         val result = action()
@@ -422,6 +682,10 @@ internal class StartupDemo(
 
     private fun describe(result: SearchResult) =
         "${result.provider}:${result.remoteId} \"${result.title}\" by ${result.channel} (${result.durationSecs} s)"
+
+    private fun describe(activity: DownloadSnapshot) =
+        "jobs=${activity.jobs.map { "${it.id}:track ${it.trackId} ${it.state}${it.error?.let { e -> " ($e)" } ?: ""}" }} " +
+            "groups=${activity.groups.map { "${it.id}:${it.name}" }} caching=${activity.caching.map { it.trackId }}"
 
     private fun describe(playlist: Playlist) =
         "${playlist.id}:\"${playlist.name}\" tracks=${playlist.trackCount} source=${playlist.source} " +
@@ -465,5 +729,23 @@ internal class StartupDemo(
         const val RADIO_TAIL_SECS = 8.0
         const val RADIO_TIMEOUT_MS = 120_000L
         const val RADIO_CONTEXT = "Radio"
+
+        // "Me at the zoo", the first YouTube upload, 19 s: a download of a
+        // few hundred kB, found by searching.
+        const val SHORT_VIDEO_ID = "jNQXAC9IVRw"
+        const val SHORT_QUERY = "Me at the zoo"
+        const val OTHER_MAX_SECS = 300.0
+        const val DEMO_DOWNLOADS_PLAYLIST = "t10-demo"
+        /** Beside the default download folder, for the move there and back. */
+        const val MOVE_FOLDER = "t10-move"
+        const val DOWNLOAD_TIMEOUT_MS = 180_000L
+        const val END_TIMEOUT_MS = 60_000L
+        // Past half way, so the core keeps an abandoned listen.
+        const val ABANDON_AT = 0.6
+        const val ABANDON_PLAY_MS = 2_000L
+        const val CACHE_START_TIMEOUT_MS = 15_000L
+        const val CACHE_FILL_TIMEOUT_MS = 120_000L
+        const val SMALL_LIMIT_BYTES = 10_485_760UL // 10 MiB
+        const val DEMO_CACHE_FOLDER = "audio-t10"
     }
 }
