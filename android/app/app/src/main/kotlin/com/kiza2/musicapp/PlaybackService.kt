@@ -9,7 +9,11 @@ import androidx.media3.session.MediaSessionService
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
+import uniffi.music_ffi.AppEvent
 import uniffi.music_ffi.Core
+import uniffi.music_ffi.PlayerProgress
+import uniffi.music_ffi.PlayerStatus
+import uniffi.music_ffi.QueueState
 // Aliased: inside a MediaSessionService subclass, a bare `Listener` resolves to
 // the inherited MediaSessionService.Listener, not to this import.
 import uniffi.music_ffi.Listener as CoreListener
@@ -166,24 +170,43 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    /**
+     * The one stream every core event arrives on (T3). Called from core
+     * threads; [CorePlayer] posts to its own Looper. Events nothing consumes
+     * yet are logged until their screens exist (T16-T19).
+     */
     private class CorePlayerListener(private val player: CorePlayer) : CoreListener {
-        override fun onState(state: String, trackId: Long?) {
-            Log.i(TAG, "state=$state trackId=$trackId")
-            player.onCoreState(state, trackId)
+        override fun onState(status: PlayerStatus) {
+            Log.i(TAG, "state=${status.state} trackId=${status.trackId} repeat=${status.repeat}")
+            player.onCoreState(status.state, status.trackId)
         }
 
-        override fun onProgress(trackId: Long?, positionSecs: Double) {
-            Log.i(TAG, "progress trackId=$trackId position=$positionSecs")
-            player.onCoreProgress(trackId, positionSecs)
+        override fun onProgress(progress: PlayerProgress) {
+            Log.i(TAG, "progress trackId=${progress.trackId} position=${progress.positionSecs}")
+            player.onCoreProgress(progress.trackId, progress.positionSecs)
         }
 
         override fun onError(message: String) {
             Log.e(TAG, "error: $message")
         }
 
+        override fun onQueue(queue: QueueState) {
+            Log.i(
+                TAG,
+                "queue current=${queue.current?.trackId} manual=${queue.manual.size} " +
+                    "upNext=${queue.upNext.map { it.trackId }} context=${queue.contextName} " +
+                    "remaining=${queue.contextRemaining}",
+            )
+        }
+
         override fun onEnded() {
             Log.i(TAG, "ended")
             player.onCoreEnded()
+        }
+
+        override fun onAppEvent(event: AppEvent) {
+            // ScanFinished is an object, whose toString is a hash.
+            Log.i(TAG, "app event: ${if (event is AppEvent.ScanFinished) "ScanFinished" else event}")
         }
     }
 

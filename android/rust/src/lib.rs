@@ -3,16 +3,19 @@
 //! A thin adapter: every function forwards to the same domain functions the
 //! Tauri shell calls, with no domain logic of its own. For now it carries the
 //! surface the Phase 0 spike proved (init, a folder of local files, a YouTube
-//! track, transport, and a callback); odd/tasks/android-app.md T3 and T6-T11
-//! widen it group by group.
+//! track, transport) plus every core event (`events`); odd/tasks/android-app.md
+//! T6-T11 widen it group by group.
 
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use music_core::player::{self, PlayerCommand, PlayerEvents, PlayerHandle};
+use music_core::player::{self, PlayerCommand, PlayerHandle};
 
+mod events;
 mod native_init;
+
+use events::Listener;
 
 uniffi::setup_scaffolding!();
 
@@ -35,37 +38,6 @@ impl std::error::Error for FfiError {}
 
 fn failed(e: impl fmt::Display) -> FfiError {
     FfiError::Failed(e.to_string())
-}
-
-/// Implemented in Kotlin. Called from core threads, never the UI thread.
-#[uniffi::export(with_foreign)]
-pub trait Listener: Send + Sync {
-    fn on_state(&self, state: String, track_id: Option<i64>);
-    fn on_progress(&self, track_id: Option<i64>, position_secs: f64);
-    fn on_error(&self, message: String);
-    fn on_ended(&self);
-}
-
-/// The core's player port, answered by the Kotlin listener.
-#[derive(Clone)]
-struct Bridge(Arc<dyn Listener>);
-
-impl PlayerEvents for Bridge {
-    fn state(&self, status: player::PlayerStatus) {
-        let state = format!("{:?}", status.state).to_lowercase();
-        self.0.on_state(state, status.track_id);
-    }
-    fn progress(&self, progress: player::PlayerProgress) {
-        self.0.on_progress(progress.track_id, progress.position_secs);
-    }
-    fn error(&self, message: String) {
-        self.0.on_error(message);
-    }
-    fn queue(&self, _queue: player::QueueState) {}
-    fn ended(&self) {
-        self.0.on_ended();
-    }
-    fn caching(&self, _track_id: i64, _title: Option<String>) {}
 }
 
 #[derive(uniffi::Record)]
@@ -93,6 +65,9 @@ pub struct Core {
     paths: music_core::paths::AppPaths,
     download_dir: music_core::download_dir::DownloadDir,
     scan_lock: music_core::scanner::ScanLock,
+    covers: music_core::covers::CoverStore,
+    /// Where the core announces everything outside the player.
+    events: music_core::events::Events,
     player: PlayerHandle,
 }
 
@@ -115,10 +90,15 @@ impl Core {
             .map_err(|e| failed(e))?;
         let pool = db.pool.clone();
         let preferences = rt.block_on(music_core::preferences::Preferences::load(pool.clone()));
+        let events: music_core::events::Events = Arc::new(events::Sink(listener.clone()));
+        // The download panel's snapshot, revised by the player's caching
+        // notices. Its worker (and the doorbell dropped here) come with the
+        // downloads bridge, T10; nothing can enqueue before then.
+        let (downloads, _doorbell) = music_core::downloads::Downloads::new(events.clone());
         // Inside the runtime: the coordinator spawns its task from here.
         let player = rt.block_on(async {
             player::spawn_with_preferences(
-                Bridge(listener),
+                events::Bridge { listener, downloads },
                 pool.clone(),
                 ffmpeg.map(PathBuf::from),
                 yt_dlp.map(PathBuf::from),
@@ -127,11 +107,15 @@ impl Core {
                 preferences,
             )
         });
+        // Same place as the desktop's: referenced by id from the database.
+        let covers = music_core::covers::CoverStore::new(data_dir.join("covers"));
         Ok(Arc::new(Self {
             pool,
             paths: music_core::paths::AppPaths::new(data_dir),
             download_dir: music_core::download_dir::DownloadDir::default(),
             scan_lock: music_core::scanner::ScanLock::new(),
+            covers,
+            events,
             player,
         }))
     }
@@ -181,9 +165,16 @@ impl Core {
     }
 
     /// Scans every registered folder; returns how many audio files it saw.
+    /// Same function as the desktop's `rescan_library` command: progress and
+    /// the finish arrive as `AppEvent`s.
     pub fn scan(&self) -> Result<u64, FfiError> {
         let summary = music_core::runtime::handle()
-            .block_on(music_core::scanner::scan_all(&self.pool, &self.scan_lock, None, &None))
+            .block_on(music_core::tracks::rescan_library(
+                &self.events,
+                &self.pool,
+                &self.scan_lock,
+                &self.covers,
+            ))
             .map_err(failed)?;
         Ok(summary.map(|s| s.scanned).unwrap_or(0))
     }

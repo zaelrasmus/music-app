@@ -6,6 +6,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.util.Log
+import uniffi.music_ffi.PlaybackState
 
 /**
  * Audio focus for the core's player. Media3 only manages focus for its own
@@ -39,16 +40,17 @@ class CoreAudioFocus(
             .setOnAudioFocusChangeListener(::onFocusChange, handler)
             .build()
 
-    private var lastState = "idle"
+    // Null until the core reports its first state.
+    private var lastState: PlaybackState? = null
     private var held = false
     private var resumeOnGain = false
 
-    fun onCoreState(state: String) {
-        val wasPlaying = lastState == "playing"
+    fun onCoreState(state: PlaybackState) {
+        val wasPlaying = lastState == PlaybackState.PLAYING
         lastState = state
         when {
-            state == "playing" && !wasPlaying -> acquire()
-            state == "stopped" -> release()
+            state == PlaybackState.PLAYING && !wasPlaying -> acquire()
+            state == PlaybackState.STOPPED -> release()
         }
     }
 
@@ -80,10 +82,10 @@ class CoreAudioFocus(
                 // asks for it again.
                 held = false
                 resumeOnGain = false
-                if (lastState == "playing") pause()
+                if (lastState == PlaybackState.PLAYING) pause()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                if (lastState == "playing") {
+                if (lastState == PlaybackState.PLAYING) {
                     resumeOnGain = true
                     pause()
                 }

@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import uniffi.music_ffi.Core
+import uniffi.music_ffi.PlaybackState
 import uniffi.music_ffi.TrackInfo
 
 /**
@@ -30,7 +31,8 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
     // exist before that, so command handlers below guard against null.
     @Volatile private var core: Core? = null
 
-    @Volatile private var coreState: String = "idle"
+    // Null until the core reports its first state.
+    @Volatile private var coreState: PlaybackState? = null
     @Volatile private var currentTrackId: Long? = null
     @Volatile private var positionSecs: Double = 0.0
     @Volatile private var ended: Boolean = false
@@ -47,11 +49,11 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
         }
     }
 
-    fun onCoreState(state: String, trackId: Long?) {
+    fun onCoreState(state: PlaybackState, trackId: Long?) {
         mainHandler.post {
             coreState = state
             currentTrackId = trackId
-            if (state != "stopped") ended = false
+            if (state != PlaybackState.STOPPED) ended = false
             audioFocus.onCoreState(state)
             invalidateState()
         }
@@ -98,11 +100,11 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
                 Player.STATE_IDLE to false
             } else {
                 when (coreState) {
-                    "loading" -> Player.STATE_BUFFERING to true
-                    "playing" -> Player.STATE_READY to true
-                    "paused" -> Player.STATE_READY to false
-                    "stopped" -> if (ended) Player.STATE_ENDED to false else Player.STATE_IDLE to false
-                    else -> Player.STATE_IDLE to false
+                    PlaybackState.LOADING -> Player.STATE_BUFFERING to true
+                    PlaybackState.PLAYING -> Player.STATE_READY to true
+                    PlaybackState.PAUSED -> Player.STATE_READY to false
+                    PlaybackState.STOPPED -> if (ended) Player.STATE_ENDED to false else Player.STATE_IDLE to false
+                    null -> Player.STATE_IDLE to false
                 }
             }
 

@@ -104,9 +104,24 @@ Foundation
       netease=5}` on the emulator and on the phone (arm64 release, 17 s
       while yt-dlp resolved in parallel). Commit:
       `feat(android): wire rustls-platform-verifier into native init`.
-- [ ] T3 (S1) Event bridge: the core's `Events` port (`AppEvent`: covers,
+- [x] T3 (S1) Event bridge: the core's `Events` port (`AppEvent`: covers,
       downloads, scan progress/finished, yt-dlp status, radio) and the full
       `PlayerEvents` (queue, caching) to one Kotlin event stream.
+      Done (worker, no core change): `android/rust/src/events.rs`, one
+      foreign `Listener` (onState/onProgress/onError/onQueue/onEnded/
+      onAppEvent) with typed records/enums copied field by field; caching
+      goes through `downloads::caching_*` -> `DownloadActivity`, as on
+      desktop. `scan()` now calls `tracks::rescan_library` (the desktop
+      rescan command's function; also extracts covers into
+      `<filesDir>/covers`). Emulator: ScanProgress x4, ScanFinished, queue,
+      LOADING/PLAYING states, 192 progress lines, playback and focus
+      unchanged. Mapped but not yet observable: CoverReady, DownloadActivity/
+      caching (no download worker, no audio cache until T10), RadioStatus
+      (radio unwired, T9), YtDlpStatus (Android updates yt-dlp via
+      youtubedl-android, not the core Updater: decide in T4/T19), ended
+      (demo loops). Note: player records copy by field access, so a new
+      core field does not break the build (AppEvent payloads do). Commit:
+      `feat(android): bridge every core event to one Kotlin listener`.
 - [ ] T4 (S3) Runtime setup as one checked step: youtubedl-android init,
       background `updateYoutubeDL`, env, shim path; fail loudly at start if
       the package layout changed. Pin the version.
@@ -151,11 +166,22 @@ Release (D4, D5)
 
 ## Resume here
 
-Start of the first session: answer D1-D7 (or accept the recommendations),
-create the branch, then T1. Emulator and phone commands are in
-hexagonal-core.md "Resume here" (emulator needs `ANDROID_AVD_HOME`; the phone
-is `adb -s ALWSCP4119401870`, needs USB debugging allowed and the screen
-unlocked to launch the app).
+D1-D7 decided (L3). T1-T3 done on `feature/android-app`; next is T4.
+Emulator and phone commands are in hexagonal-core.md "Resume here"
+(emulator needs `ANDROID_AVD_HOME`; the phone is `adb -s ALWSCP4119401870`,
+needs USB debugging allowed and the screen unlocked to launch the app).
+Always pass `-s`: with the phone plugged in, a bare `adb` answers for the
+wrong device. From Git Bash, set `MSYS_NO_PATHCONV=1` before `adb
+push/pull/shell` with device paths (`/data/local/tmp` gets rewritten).
+
+Build loop (from `android/`): `bash build-rust.sh [x86_64|arm64]
+[debug|release]`, then in `android/app` with `TMP`/`TEMP` on D:
+`./gradlew assembleDebug -Pkotlin.compiler.execution.strategy=in-process`
+(`-PappAbi=arm64-v8a` for the phone). x86_64 debug Rust ~20 s incremental,
+arm64 release ~2.5 min, Gradle ~40 s. The app's startup demo (in
+`PlaybackService`) scans `files/music` (two test tones copied from the
+emulator's `/data/local/tmp`), runs the T2 lyrics check, then plays a
+YouTube track on repeat.
 
 ## Log
 
