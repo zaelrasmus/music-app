@@ -49,6 +49,28 @@ class PlaybackService : MediaSessionService() {
     private fun initCoreAndLoadTracks() {
         try {
             YoutubeDL.getInstance().init(applicationContext)
+
+            // 0.6 follow-up: youtubedl-android's own updater, run on this
+            // same init thread before anything plays. getYoutubeDLDir()
+            // (decompiled: noBackupFilesDir/youtubedl-android/yt-dlp) is a
+            // directory the updater deletes and re-extracts wholesale --
+            // same directory YTDLP_SCRIPT already points into below, so no
+            // path change is needed if the update succeeds.
+            val versionBeforeUpdate = YoutubeDL.getInstance().version(applicationContext)
+            val updateStart = System.currentTimeMillis()
+            val updateResult = try {
+                YoutubeDL.getInstance().updateYoutubeDL(applicationContext, YoutubeDL.UpdateChannel.STABLE).toString()
+            } catch (e: Throwable) {
+                "failed: ${e.message}"
+            }
+            val updateMs = System.currentTimeMillis() - updateStart
+            val versionAfterUpdate = YoutubeDL.getInstance().version(applicationContext)
+            Log.i(
+                TAG,
+                "yt-dlp update: result=$updateResult durationMs=$updateMs " +
+                    "versionBefore=$versionBeforeUpdate versionAfter=$versionAfterUpdate",
+            )
+
             FFmpeg.init(applicationContext)
             val ffmpegLib = File(applicationInfo.nativeLibraryDir, "libffmpeg.so")
             val packagesDir = File(File(noBackupFilesDir, "youtubedl-android"), "packages")
