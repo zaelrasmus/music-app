@@ -15,8 +15,9 @@ android {
         versionCode = 1
         versionName = "0.1"
         ndk {
-            // The emulator only. Real-phone check adds arm64-v8a.
-            abiFilters += listOf("x86_64")
+            // One ABI per APK: the emulator by default, a phone with
+            // `-PspikeAbi=arm64-v8a` (after `build-rust.sh arm64 release`).
+            abiFilters += listOf(project.findProperty("spikeAbi")?.toString() ?: "x86_64")
         }
     }
 

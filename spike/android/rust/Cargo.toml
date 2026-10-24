@@ -15,6 +15,11 @@ publish = false
 crate-type = ["cdylib"]
 name = "music_ffi"
 
+# A phone build: debug info is most of the 177 MB debug .so. Symbols stay,
+# because UniFFI's library mode reads its metadata from them.
+[profile.release]
+strip = "debuginfo"
+
 [dependencies]
 music-core = { path = "../../../src-tauri/core" }
 # Same version as the core; only the pool type is named here.
