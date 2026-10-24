@@ -225,6 +225,13 @@ impl Core {
     pub fn seek(&self, position_secs: f64) -> Result<(), FfiError> {
         self.send(PlayerCommand::Seek(position_secs))
     }
+
+    /// Real-phone check: loops the current track, so a long screen-off test
+    /// measures survival instead of the queue running out.
+    pub fn set_repeat_one(&self, on: bool) -> Result<(), FfiError> {
+        let mode = if on { player::RepeatMode::One } else { player::RepeatMode::Off };
+        self.send(PlayerCommand::SetRepeat(mode))
+    }
 }
 
 impl Core {

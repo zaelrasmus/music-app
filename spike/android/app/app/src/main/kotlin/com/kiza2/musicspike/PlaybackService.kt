@@ -131,7 +131,10 @@ class PlaybackService : MediaSessionService() {
             // get_playable_source -> StreamUrlCache -> youtube::resolve_stream_url
             // -> Command::new(ytdlpShim)).
             val youtubeTrackId = newCore.addYoutubeTrack("aqz-KE-bpKQ")
-            Log.i(TAG, "youtube cold play: track id=$youtubeTrackId, calling play()")
+            // Real-phone check: loop it, so a long screen-off test ends only if
+            // the system stops the app, not because the queue ran out.
+            newCore.setRepeatOne(true)
+            Log.i(TAG, "youtube cold play: track id=$youtubeTrackId, repeat one, calling play()")
             newCore.play(listOf(youtubeTrackId), 0u)
 
             // 0.6 warm measurement: the same track, resolved a second time in
