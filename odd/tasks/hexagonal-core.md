@@ -214,8 +214,40 @@ Tasks (each answers one question, verified by an observable result):
         noisy (headphones unplugged), Doze over minutes, battery-saver
         kills -- real-phone check. No wake lock was needed on the emulator
         for 10 s asleep; AAudio's own stream kept the process running.
-- [ ] 0.6 yt-dlp through youtubedl-android: resolve one track, measure
-      latency and peak RAM, play it.
+- [x] 0.6 yt-dlp through youtubedl-android: resolve one track, measure
+      latency and peak RAM, play it. **Yes, no core change.**
+      - Route: `spike/android/rust/ytdlp-shim` (own workspace member,
+        staged as `jniLibs/x86_64/libytdlpshim.so` so it lands executable
+        in nativeLibraryDir) stands in for the yt-dlp executable: it runs
+        the sibling `libpython.so` on the zipapp at `$YTDLP_SCRIPT`, logs
+        duration + resolved host only, and passes stdout through
+        unchanged. So the core's real path runs (`play` -> stream_urls ->
+        `youtube::resolve_stream_url` -> `Command::new(yt_dlp)`).
+        PlaybackService sets PYTHONHOME, SSL_CERT_FILE, HOME, TMPDIR,
+        YTDLP_SCRIPT the way `YoutubeDL.execute()` does; the core's
+        children inherit them. FFI: `Core(..., yt_dlp, ...)`,
+        `add_youtube_track(video_id)` via `youtube::save_remote_track`.
+      - First blocker: youtubedl-android 0.18.1 bundles yt-dlp
+        `2025.11.12`; it resolved, but the adaptive audio fetch got HTTP
+        403 (core: "YouTube refused this stream..."). Desktop's sidecar
+        `2026.08.18` fetched the same video on the same network. Fix:
+        `YoutubeDL.getInstance().updateYoutubeDL(context,
+        UpdateChannel.STABLE)` on the init thread before any resolve; it
+        rewrites the same file `YTDLP_SCRIPT` names. First run `DONE` in
+        5.5 s -> `2026.10.21` (`version()` reports null before any
+        update); next launch `ALREADY_UP_TO_DATE` in 780 ms. A core
+        format-fallback on 403 was proposed and rejected: it would change
+        desktop behaviour to compensate for a stale library.
+      - Evidence (video `aqz-KE-bpKQ`, Big Buck Bunny, CC BY, 635 s;
+        yt-dlp's old fixture `BaW_jenozKc` is now unavailable): cold
+        `play()` -> `state=playing` 6.41 s (resolve 5.24 s), warm 0.83 s
+        with no second python run (StreamUrlCache hit); second launch
+        5.87 s / 0.74 s, progress to 76.6 s; no FATAL/panic.
+      - RAM: app ~197-216 MB resident; python child peaks ~65 MB for the
+        ~5-8 s resolve, then exits; shim 3.7 MB. APK +4.6 MB for the shim.
+      - Not exercised: music-core's reqwest HTTPS (this path never uses
+        it), so rustls-platform-verifier Android init is still owed for
+        SoundCloud/lrclib/NetEase/ytmusic.
 - [ ] 0.7 Findings and the decisions they imply for Phase 4.
 
 ## Resume here (handoff written 2026-10-23, end of a long session)
@@ -281,7 +313,7 @@ unless marked otherwise.
   cannot open the migrated database).
 
 ### Next actions, in order
-1. Phases 0.1-0.5: done and committed (see their notes).
+1. Phases 0.1-0.6: done and committed (see their notes).
    Loop: `bash spike/android/build-rust.sh`, then in `spike/android/app`
    `JAVA_HOME='D:\Android\Studio\jbr' ./gradlew assembleDebug`, `adb
    install -r app/build/outputs/apk/debug/app-debug.apk`, `adb logcat -c`,
@@ -292,9 +324,7 @@ unless marked otherwise.
    `D:\Android\scratch\`, and run Gradle with `TMP`/`TEMP` pointed there
    (a stale Kotlin daemon temp dir otherwise fails `compileDebugKotlin`).
    adb paths starting with `/sdcard` need `MSYS_NO_PATHCONV=1`.
-2. Next: 0.6 (yt-dlp via the
-   already-initialised youtubedl-android `library`; wire
-   rustls-platform-verifier JNI init if core HTTPS runs), then 0.7.
+2. Next: 0.7 (findings and the Phase 4 decisions they imply).
 3. Then the real-phone check and Phase 4.
 
 ## Phase 1 — Tauri-free core (desktop, no behaviour change)
