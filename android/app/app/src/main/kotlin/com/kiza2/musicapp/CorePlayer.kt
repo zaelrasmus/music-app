@@ -13,7 +13,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.concurrent.Executors
 import uniffi.music_ffi.PlaybackState
-import uniffi.music_ffi.TrackInfo
+import uniffi.music_ffi.Track
 
 /**
  * Adapts the core's push-based [Listener] callbacks (0.4) to Media3's
@@ -41,7 +41,7 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
     @Volatile private var currentTrackId: Long? = null
     @Volatile private var positionSecs: Double = 0.0
     @Volatile private var ended: Boolean = false
-    @Volatile private var tracks: List<TrackInfo> = emptyList()
+    @Volatile private var tracks: List<Track> = emptyList()
 
     fun setPlayer(newPlayer: PlayerRepository) {
         player = newPlayer
@@ -58,7 +58,7 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
         }
     }
 
-    fun setTracks(newTracks: List<TrackInfo>) {
+    fun setTracks(newTracks: List<Track>) {
         mainHandler.post {
             tracks = newTracks
             invalidateState()

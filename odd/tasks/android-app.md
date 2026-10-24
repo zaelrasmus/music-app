@@ -175,7 +175,24 @@ calls; one Kotlin repository per group; scope per D1)
       state/queue event; seek(200) -> force-stop -> relaunch restored
       trackId=4 at 256.1 s. Commit: `feat(android): bridge the player
       commands`.
-- [ ] T7 (D6) library + tracks + tags + search (25): scan, list, edit.
+- [x] T7 (D6) library + tracks + tags + search (24; the plan said 25, the
+      four command files register 24): scan, list, edit.
+      Done (worker, no core change): `android/rust/src/library.rs`, 24 Core
+      methods over the same music_core fns; spike-era `add_folder`/`scan`/
+      `tracks`/`TrackInfo` replaced by the desktop-shaped commands (this
+      also dropped the spike's "already" error swallowing in the ffi).
+      Kotlin `LibraryRepository` (forwarding) + `SharedMusic` (permission
+      per API level, `DIRECTORY_MUSIC` path); MainActivity requests
+      `READ_MEDIA_AUDIO` (`READ_EXTERNAL_STORAGE` maxSdk 32); a late grant
+      reaches the service as an action that re-checks the grant (the service
+      is exported). **D6 premise holds on API 37**: scanner, lofty tags and
+      ffmpeg all read /storage/emulated/0/Music by path. Emulator: system
+      dialog -> granted -> folder added -> ScanProgress -> list shows tags ->
+      search finds by title -> tag edit visible in list, reverted -> user tag
+      round trip -> shared track PLAYING. Not exercised (bridged only):
+      remove_library_folder, set_in_library, set_many_in_library,
+      set_many_artists. Not tested: API 26-32 and Android 10 paths.
+      Commit: `feat(android): bridge the library, tags and search`.
 - [ ] T8 playlists + collections (17).
 - [ ] T9 youtube + providers + search + radio (9): search, save, play.
 - [ ] T10 downloads + download_dir + audio_cache (15): Android storage
@@ -208,7 +225,7 @@ Release (D4, D5)
 
 ## Resume here
 
-D1-D7 decided (L3). T1-T6 done on `feature/android-app`; next is T7.
+D1-D7 decided (L3). T1-T7 done on `feature/android-app`; next is T8.
 Emulator and phone commands are in hexagonal-core.md "Resume here"
 (emulator needs `ANDROID_AVD_HOME`; the phone is `adb -s ALWSCP4119401870`,
 needs USB debugging allowed and the screen unlocked to launch the app).

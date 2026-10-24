@@ -6,7 +6,18 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <application android:label="Music">
+    <!-- D6: the core reads the shared music folder by path (scanner, tag
+         reader, ffmpeg). Android 13+ grants that per media type; before it,
+         the broad storage read. Requested at runtime by MainActivity. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <!-- Android 10 alone blocks path access to shared storage without this;
+         ignored from Android 11, where the permission above is enough. -->
+    <application
+        android:label="Music"
+        android:requestLegacyExternalStorage="true">
         <activity
             android:name=".MainActivity"
             android:exported="true">

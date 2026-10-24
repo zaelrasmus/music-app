@@ -2,9 +2,10 @@
 //!
 //! A thin adapter: every function forwards to the same domain functions the
 //! Tauri shell calls, with no domain logic of its own. For now it carries the
-//! surface the Phase 0 spike proved (init, a folder of local files, a YouTube
-//! track), every core event (`events`) and the player group (`player`);
-//! odd/tasks/android-app.md T7-T11 widen it group by group.
+//! surface the Phase 0 spike proved (init, a YouTube track), every core event
+//! (`events`), the player group (`player`) and the library group (`library`:
+//! folders, tracks, tags, search); odd/tasks/android-app.md T8-T11 widen it
+//! group by group.
 
 use std::fmt;
 use std::path::PathBuf;
@@ -13,6 +14,7 @@ use std::sync::Arc;
 use music_core::player::{PlayerCommand, PlayerHandle};
 
 mod events;
+mod library;
 mod native_init;
 mod player;
 
@@ -39,14 +41,6 @@ impl std::error::Error for FfiError {}
 
 fn failed(e: impl fmt::Display) -> FfiError {
     FfiError::Failed(e.to_string())
-}
-
-#[derive(uniffi::Record)]
-pub struct TrackInfo {
-    pub id: i64,
-    pub title: String,
-    pub artist: Option<String>,
-    pub duration_secs: Option<i64>,
 }
 
 /// One lyrics row a provider offered (`music_core::lyrics::Candidate`).
@@ -164,51 +158,6 @@ impl Core {
         music_core::runtime::handle()
             .block_on(music_core::youtube::save_remote_track(&self.pool, result))
             .map_err(failed)
-    }
-
-    /// Registers a folder. Already-registered is not an error.
-    pub fn add_folder(&self, path: String) -> Result<(), FfiError> {
-        let result = music_core::runtime::handle().block_on(music_core::library::add_folder(
-            &self.pool,
-            &self.paths,
-            &self.download_dir,
-            path,
-        ));
-        match result {
-            Ok(_) => Ok(()),
-            Err(e) if e.contains("already") => Ok(()),
-            Err(e) => Err(failed(e)),
-        }
-    }
-
-    /// Scans every registered folder; returns how many audio files it saw.
-    /// Same function as the desktop's `rescan_library` command: progress and
-    /// the finish arrive as `AppEvent`s.
-    pub fn scan(&self) -> Result<u64, FfiError> {
-        let summary = music_core::runtime::handle()
-            .block_on(music_core::tracks::rescan_library(
-                &self.events,
-                &self.pool,
-                &self.scan_lock,
-                &self.covers,
-            ))
-            .map_err(failed)?;
-        Ok(summary.map(|s| s.scanned).unwrap_or(0))
-    }
-
-    pub fn tracks(&self) -> Result<Vec<TrackInfo>, FfiError> {
-        let tracks = music_core::runtime::handle()
-            .block_on(music_core::tracks::list_tracks(&self.pool))
-            .map_err(failed)?;
-        Ok(tracks
-            .into_iter()
-            .map(|t| TrackInfo {
-                id: t.id,
-                title: t.title,
-                artist: t.artist,
-                duration_secs: t.duration_secs,
-            })
-            .collect())
     }
 
     /// What lrclib and NetEase offer for a track; `query` replaces its tags.

@@ -1,13 +1,17 @@
 package com.kiza2.musicapp
 
+import android.content.Intent
 import android.os.Looper
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import java.io.File
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
 import uniffi.music_ffi.AppEvent
 import uniffi.music_ffi.Core
+import uniffi.music_ffi.FfiException
 import uniffi.music_ffi.PlayerProgress
 import uniffi.music_ffi.PlayerStatus
 import uniffi.music_ffi.QueueState
@@ -25,6 +29,11 @@ class PlaybackService : MediaSessionService() {
     private lateinit var mediaSession: MediaSession
     private var core: Core? = null
 
+    // Completed by the init thread; a music-access grant that arrives earlier
+    // waits for it. Library calls block, so they run on their own thread.
+    private val libraryReady = CompletableFuture<LibraryRepository>()
+    private val libraryCalls = Executors.newSingleThreadExecutor()
+
     override fun onCreate() {
         super.onCreate()
         NativeInit.init(applicationContext)
@@ -40,7 +49,17 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession = mediaSession
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // The service is exported (media controllers bind to it), so the
+        // action is only a hint: the grant itself is checked here.
+        if (intent?.action == ACTION_MUSIC_ACCESS_GRANTED && SharedMusic.isGranted(this)) {
+            libraryReady.thenAcceptAsync({ addSharedMusicAndRescan(it) }, libraryCalls)
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
     override fun onDestroy() {
+        libraryCalls.shutdown()
         corePlayer.release()
         mediaSession.release()
         core = null
@@ -69,11 +88,20 @@ class PlaybackService : MediaSessionService() {
             player.requestPlayerState()
             player.requestQueueState()
 
-            newCore.addFolder(musicDir.absolutePath)
-            val scanned = newCore.scan()
-            val tracks = newCore.tracks()
-            Log.i(TAG, "scanned=$scanned tracks=${tracks.size}")
+            // T7: the app's own test tones, plus the shared music folder once
+            // music access is granted (D6; MainActivity asks for it).
+            val library = LibraryRepository(newCore)
+            addFolder(library, musicDir)
+            if (SharedMusic.isGranted(this)) {
+                addFolder(library, SharedMusic.folder())
+            } else {
+                Log.w(TAG, "music access not granted yet; ${SharedMusic.folder()} not registered")
+            }
+            Log.i(TAG, "scan: ${library.rescanLibrary()}")
+            val tracks = library.listTracks()
+            Log.i(TAG, "tracks=${tracks.size}")
             corePlayer.setTracks(tracks)
+            libraryReady.complete(library)
 
             // T2: core HTTPS through rustls-platform-verifier. Its own thread
             // so the lyrics fetcher's pacing does not delay playback.
@@ -82,9 +110,29 @@ class PlaybackService : MediaSessionService() {
             }
 
             if (tracks.isEmpty()) Log.w(TAG, "no tracks found under ${musicDir.absolutePath}")
-            StartupDemo(newCore, player, listener).run(tracks)
+            StartupDemo(newCore, player, library, listener).run(tracks)
         } catch (e: Throwable) {
             Log.e(TAG, "core init failed", e)
+        }
+    }
+
+    /** Logs the folder the core registered, or its reason for refusing. */
+    private fun addFolder(library: LibraryRepository, folder: File) {
+        try {
+            Log.i(TAG, "library folder added: ${library.addLibraryFolder(folder.absolutePath)}")
+        } catch (e: FfiException) {
+            Log.i(TAG, "library folder ${folder.absolutePath} not added: ${e.message}")
+        }
+    }
+
+    /** Access granted after startup: register the folder and pick up its files. */
+    private fun addSharedMusicAndRescan(library: LibraryRepository) {
+        try {
+            addFolder(library, SharedMusic.folder())
+            Log.i(TAG, "scan after grant: ${library.rescanLibrary()}")
+            corePlayer.setTracks(library.listTracks())
+        } catch (e: Throwable) {
+            Log.e(TAG, "shared music setup failed", e)
         }
     }
 
@@ -99,8 +147,11 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    private companion object {
-        const val TAG = "MusicApp"
+    companion object {
+        /** Sent by [MainActivity] when the user grants [SharedMusic.permission]. */
+        const val ACTION_MUSIC_ACCESS_GRANTED = "com.kiza2.musicapp.MUSIC_ACCESS_GRANTED"
+
+        private const val TAG = "MusicApp"
     }
 }
 
