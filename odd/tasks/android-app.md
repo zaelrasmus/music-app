@@ -247,7 +247,18 @@ Release (D4, D5)
 
 ## Resume here
 
-D1-D7 decided (L3). T1-T8 done on `feature/android-app`; next is T9.
+D1-D7 decided (L3). T1-T8 (+T8a) done and committed on
+`feature/android-app` (tip `191582e`). T9 was handed to a background worker
+(task mvmvi6cw-6-65fq) when the session paused: its edits may sit
+uncommitted in android/rust/src/{lib,discover,...}.rs and the Kotlin dir.
+Next session: `git status`; if T9 changes exist, verify them (build x86_64,
+assembleDebug, emulator demo: search -> save -> PLAYING, radio events, T6
+restore) before committing; otherwise relaunch T9 with the same brief
+(per-group file pattern, no src-tauri edits, stop-and-report on core
+needs). Then T10 (downloads; now possible because AppPaths carries tool
+paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
+per group, parent spot-checks diff + src-tauri untouched + evidence, then
+commits with the Done note.
 Emulator and phone commands are in hexagonal-core.md "Resume here"
 (emulator needs `ANDROID_AVD_HOME`; the phone is `adb -s ALWSCP4119401870`,
 needs USB debugging allowed and the screen unlocked to launch the app).
