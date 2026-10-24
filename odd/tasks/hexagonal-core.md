@@ -248,7 +248,49 @@ Tasks (each answers one question, verified by an observable result):
       - Not exercised: music-core's reqwest HTTPS (this path never uses
         it), so rustls-platform-verifier Android init is still owed for
         SoundCloud/lrclib/NetEase/ytmusic.
-- [ ] 0.7 Findings and the decisions they imply for Phase 4.
+- [x] 0.7 Findings and the decisions they imply for Phase 4.
+      - Verdict: the Tauri-free core works as an Android engine, driven
+        by a Kotlin UI through UniFFI. Local playback, a media session
+        with the screen off, and YouTube resolve + play all ran on the
+        emulator. Core changes needed: two, both in 0.1 (rustls for
+        reqwest on Android; Android sidecar triple). The ports decision
+        holds: the existing `PlayerEvents` port was enough for the
+        Kotlin side, and no new port was needed to get this far.
+      - Implied for Phase 4 (recommended; nothing here is decided by the
+        user yet):
+        1. Native init is one JNI call before any UniFFI call: set
+           ndk-context (cpal needs it) and, in the same call,
+           rustls-platform-verifier (still unwired; needed before any
+           core HTTPS: SoundCloud, lrclib, NetEase, ytmusic). Its `jni`
+           0.22 vs cpal's 0.21 must be settled first.
+        2. Decoder and resolver come from youtubedl-android (`ffmpeg` +
+           `library`, both needed): ffmpeg needs python's `usr/lib` on
+           LD_LIBRARY_PATH; yt-dlp runs through a shim that the core
+           treats as its yt-dlp path. The package dirs are
+           upstream-private conventions, so pin the version and recheck
+           them on every bump.
+        3. The yt-dlp bundled in the artifact is stale on day one:
+           call `updateYoutubeDL(STABLE)` at service start, before any
+           resolve (5.5 s the first time, under 1 s when current). This
+           is the Android counterpart of the core's own updater; the
+           core's updater (`--update-to` on the sidecar) should not run
+           against the shim.
+        4. The Android player adapter must map play/next after the
+           queue has ended to a replay; the core treats Resume on a
+           stopped player as a no-op.
+        5. Release build: strip the Rust .so (the debug one is 177 MB);
+           budget about 55 MB for ffmpeg + python per ABI; ship
+           arm64-v8a, plus x86_64 only for the emulator.
+        6. Core follow-up: an ffmpeg launch failure on a local file
+           reports stream wording ("That stream is no longer
+           available...").
+      - Open, needs the user: (a) licensing: youtubedl-android's ffmpeg
+        artifact is GPL-3.0 (bundles x264/x265); the `library` licence
+        and the desktop sidecar's licence are unchecked; a custom
+        decode-only ffmpeg build is the alternative. (b) The real-phone
+        check (audio focus, headphones unplugged, Bluetooth media keys,
+        Doze and battery-saver kills, arm64 build) before Phase 4
+        starts. (c) Whether the Tauri-mobile UI bake-off still happens.
 
 ## Resume here (handoff written 2026-10-23, end of a long session)
 
@@ -313,7 +355,8 @@ unless marked otherwise.
   cannot open the migrated database).
 
 ### Next actions, in order
-1. Phases 0.1-0.6: done and committed (see their notes).
+1. Phase 0 (0.1-0.7) is done and committed; 0.7 lists the findings, the
+   implied Phase 4 decisions and the three open user decisions.
    Loop: `bash spike/android/build-rust.sh`, then in `spike/android/app`
    `JAVA_HOME='D:\Android\Studio\jbr' ./gradlew assembleDebug`, `adb
    install -r app/build/outputs/apk/debug/app-debug.apk`, `adb logcat -c`,
@@ -324,7 +367,8 @@ unless marked otherwise.
    `D:\Android\scratch\`, and run Gradle with `TMP`/`TEMP` pointed there
    (a stale Kotlin daemon temp dir otherwise fails `compileDebugKotlin`).
    adb paths starting with `/sdcard` need `MSYS_NO_PATHCONV=1`.
-2. Next: 0.7 (findings and the Phase 4 decisions they imply).
+2. Next: the user's answers to 0.7's open items (licensing, real-phone
+   check, bake-off), then Phase 4.
 3. Then the real-phone check and Phase 4.
 
 ## Phase 1 — Tauri-free core (desktop, no behaviour change)
@@ -665,9 +709,12 @@ User report: after dev runs, the installed app would not open.
 
 ## Phase 4 — Android adapter
 
-- [ ] `ffi` crate with UniFFI
-- [ ] SAF `LibrarySource`, youtubedl-android `StreamResolver`, MediaSession `NowPlaying`
-- [ ] arm64 ABI split + in-app yt-dlp self-update
+- [ ] `ffi` crate with UniFFI (start from `spike/android/rust`; see 0.7)
+- [ ] One JNI init: ndk-context + rustls-platform-verifier
+- [ ] SAF `LibrarySource`, youtubedl-android `StreamResolver` (shim),
+      MediaSession `NowPlaying` (play-after-end -> replay)
+- [ ] arm64 ABI split + in-app yt-dlp self-update (`updateYoutubeDL`)
+- [ ] Licensing decision for the bundled ffmpeg (see 0.7, open item a)
 
 ## Evidence
 
