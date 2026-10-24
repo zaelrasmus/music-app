@@ -26,7 +26,11 @@ music-core = { path = "../../src-tauri/core" }
 sqlx = { version = "0.9.0", default-features = false, features = ["sqlite"] }
 # Exact: the bindgen package (../uniffi-bindgen) must read this version's metadata.
 uniffi = "=0.32.2"
-# Same major.minor cpal's AAudio backend already resolves (see Cargo.lock):
-# one JNI entry point hands cpal a JavaVM + Context through ndk-context.
-jni = "0.21"
+# The one JNI entry point (src/native_init.rs). 0.22 because
+# rustls-platform-verifier's init takes a jni 0.22 `Env`; ndk-context (for
+# cpal) only takes raw pointers, so cpal's own jni 0.21 does not matter here.
+jni = "0.22"
 ndk-context = "0.1"
+# Same version reqwest's `rustls` feature resolves (see Cargo.lock), so this
+# initialises the verifier reqwest actually uses.
+rustls-platform-verifier = "0.7"

@@ -32,9 +32,24 @@ android {
     }
 }
 
+fun rustlsPlatformVerifierVersion(): String {
+    val crate = "rustls-platform-verifier-android"
+    val lines = file("../../rust/Cargo.lock").readLines()
+    val at = lines.indexOfFirst { it.trim() == "name = \"$crate\"" }
+    check(at >= 0) { "$crate not found in android/rust/Cargo.lock" }
+    return lines[at + 1].trim().removePrefix("version = \"").removeSuffix("\"")
+}
+
 dependencies {
     // UniFFI's Kotlin bindings load the library through JNA.
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // Called over JNI by rustls-platform-verifier (reqwest's TLS on Android);
+    // the repository is set up in settings.gradle.kts. Must be the exact
+    // version of the `rustls-platform-verifier-android` crate the Rust side
+    // linked, so it is read from the lock file. Its manifest permits the
+    // cleartext CRL fetches revocation checks need (upstream #221). R8 must
+    // keep org.rustls.platformverifier.** once minification is on (T20).
+    implementation("org.rustls:rustls-platform-verifier:${rustlsPlatformVerifierVersion()}")
     // ffmpeg does not ship a complete dependency closure to exec standalone
     // (missing libcrypto/libssl/libexpat/libandroid-posix-semaphore); the
     // python package supplies them, same as upstream's own YoutubeDL.execute().

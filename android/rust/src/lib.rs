@@ -76,6 +76,17 @@ pub struct TrackInfo {
     pub duration_secs: Option<i64>,
 }
 
+/// One lyrics row a provider offered (`music_core::lyrics::Candidate`).
+#[derive(uniffi::Record)]
+pub struct LyricsCandidate {
+    pub id: i64,
+    pub provider: String,
+    pub title: String,
+    pub artist: String,
+    pub duration_secs: Option<f64>,
+    pub synced: bool,
+}
+
 #[derive(uniffi::Object)]
 pub struct Core {
     pool: sqlx::SqlitePool,
@@ -226,6 +237,29 @@ impl Core {
 
     pub fn seek(&self, position_secs: f64) -> Result<(), FfiError> {
         self.send(PlayerCommand::Seek(position_secs))
+    }
+
+    /// What lrclib and NetEase offer for a track; `query` replaces its tags.
+    /// Same function as the desktop's `search_lyrics` command.
+    pub fn search_lyrics(
+        &self,
+        track_id: i64,
+        query: Option<String>,
+    ) -> Result<Vec<LyricsCandidate>, FfiError> {
+        let candidates = music_core::runtime::handle()
+            .block_on(music_core::lyrics::search(&self.pool, track_id, query))
+            .map_err(failed)?;
+        Ok(candidates
+            .into_iter()
+            .map(|c| LyricsCandidate {
+                id: c.id,
+                provider: c.provider.to_string(),
+                title: c.title,
+                artist: c.artist,
+                duration_secs: c.duration_secs,
+                synced: c.synced,
+            })
+            .collect())
     }
 
     /// Real-phone check: loops the current track, so a long screen-off test

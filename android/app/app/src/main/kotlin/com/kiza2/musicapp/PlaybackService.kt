@@ -114,6 +114,12 @@ class PlaybackService : MediaSessionService() {
             Log.i(TAG, "scanned=$scanned tracks=${tracks.size}")
             corePlayer.setTracks(tracks)
 
+            // T2: core HTTPS through rustls-platform-verifier. Its own thread
+            // so the lyrics fetcher's pacing does not delay playback.
+            tracks.firstOrNull()?.let { track ->
+                Thread { checkHttps(newCore, track.id) }.start()
+            }
+
             if (tracks.isNotEmpty()) {
                 newCore.play(tracks.map { it.id }, 0u)
             } else {
@@ -146,6 +152,17 @@ class PlaybackService : MediaSessionService() {
             newCore.play(listOf(youtubeTrackId), 0u)
         } catch (e: Throwable) {
             Log.e(TAG, "core init failed", e)
+        }
+    }
+
+    private fun checkHttps(core: Core, trackId: Long) {
+        val start = System.currentTimeMillis()
+        try {
+            val found = core.searchLyrics(trackId, "Rick Astley Never Gonna Give You Up")
+            val byProvider = found.groupingBy { it.provider }.eachCount()
+            Log.i(TAG, "https check: lyrics candidates=$byProvider in ${System.currentTimeMillis() - start}ms")
+        } catch (e: Throwable) {
+            Log.e(TAG, "https check failed", e)
         }
     }
 

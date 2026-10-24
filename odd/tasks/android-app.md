@@ -90,9 +90,20 @@ Foundation
       no errors. The local tones are queued but replaced by the YouTube
       play 2 ms later (startup demo, unchanged from the spike; goes with
       T6/T16). Commit: `feat(android): move the spike to android/`.
-- [ ] T2 (S3) One native init: ndk-context + rustls-platform-verifier
+- [x] T2 (S3) One native init: ndk-context + rustls-platform-verifier
       (settle jni 0.21 vs 0.22; add its Kotlin/AAR part). Proof: a core
       HTTPS call (lrclib lyrics fetch) succeeds on the phone.
+      Done: jni 0.22 in the bridge (the verifier's `Env`); ndk-context takes
+      raw pointers, cpal keeps its own 0.21. Init failure throws a
+      RuntimeException into Kotlin. Found: verifier 0.7.0 answered
+      `InvalidCertificate(Revoked)` for lrclib's valid CRL-only cert
+      (upstream rustls-platform-verifier #221); fixed by 0.7.1 +
+      `org.rustls:rustls-platform-verifier` 0.2.0 from upstream's GitHub
+      Maven repo (version read from Cargo.lock; its manifest allows the
+      cleartext CRL fetch). Proof: `Core.searchLyrics` -> `{lrclib=20,
+      netease=5}` on the emulator and on the phone (arm64 release, 17 s
+      while yt-dlp resolved in parallel). Commit:
+      `feat(android): wire rustls-platform-verifier into native init`.
 - [ ] T3 (S1) Event bridge: the core's `Events` port (`AppEvent`: covers,
       downloads, scan progress/finished, yt-dlp status, radio) and the full
       `PlayerEvents` (queue, caching) to one Kotlin event stream.
