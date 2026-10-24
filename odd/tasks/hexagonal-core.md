@@ -284,13 +284,42 @@ Tasks (each answers one question, verified by an observable result):
         6. Core follow-up: an ffmpeg launch failure on a local file
            reports stream wording ("That stream is no longer
            available...").
+      - Real-phone check (2026-10-24, HONOR X6a WDY-LX3, arm64-v8a,
+        Android 14 / API 34, MagicOS 8.0): `build-rust.sh arm64 release`
+        (strip = "debuginfo": libmusic_ffi.so 177 MB -> 10 MB) + `gradlew
+        assembleDebug -PspikeAbi=arm64-v8a` -> 64 MB APK, sideloaded over
+        adb. Results:
+        - Loads and plays: yt-dlp update `DONE` 2.6 s, AAudio
+          `AAUDIO_OK`, scan ok. YouTube resolve **19.2-19.7 s** (5 s on the
+          emulator; python spent 17 s of CPU): first play of a stream is
+          CPU-bound on a budget phone -- a Phase 4 latency item
+          (prefetch, keep a warm resolver, or a lighter resolver).
+        - Screen off 60 s on USB: same pid, progress 50.4 -> 110.9 s;
+          MagicOS killed other idle apps meanwhile, not this one.
+        - Controls asleep: `cmd media_session dispatch` and `input
+          keyevent` media keys both reach the session (the emulator's
+          keyevent failure was an emulator quirk). Volume keys route to
+          the session.
+        - Bluetooth headset buttons (user): `com.android.bluetooth` sent
+          MEDIA_PAUSE / MEDIA_PLAY -> `handleSetPlayWhenReady` -> core
+          paused / playing. Pass.
+        - Another app playing (user): both play at once -- no audio focus
+          in the spike, as expected. Phase 4 must request focus and
+          handle loss/duck.
+        - On battery, screen locked: run 1 played ~4 min until the
+          one-track queue ended (resume saved 630.56 of 635 s; user saw
+          it "paused"); process alive, not killed. Run 2 (repeat one):
+          ~10 min wall time, cable out for part of it, same pid,
+          continuous progress (619.5 s at 09:52:41), no exit record. Not
+          proven: 15+ min, the loop itself, and whether MagicOS power
+          saving was on (`settings global low_power` read 0).
+        - Not done yet: unplugging wired headphones, an incoming call.
       - Open, needs the user: (a) licensing: youtubedl-android's ffmpeg
         artifact is GPL-3.0 (bundles x264/x265); the `library` licence
         and the desktop sidecar's licence are unchecked; a custom
-        decode-only ffmpeg build is the alternative. (b) The real-phone
-        check (audio focus, headphones unplugged, Bluetooth media keys,
-        Doze and battery-saver kills, arm64 build) before Phase 4
-        starts. (c) Whether the Tauri-mobile UI bake-off still happens.
+        decode-only ffmpeg build is the alternative. (b) The rest of the
+        real-phone check (wired unplug, a call, a 15+ min battery-saver
+        run); the results so far are above. (c) Whether the Tauri-mobile UI bake-off still happens.
 
 ## Resume here (handoff written 2026-10-23, end of a long session)
 
