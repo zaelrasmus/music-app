@@ -3,17 +3,18 @@
 //! A thin adapter: every function forwards to the same domain functions the
 //! Tauri shell calls, with no domain logic of its own. For now it carries the
 //! surface the Phase 0 spike proved (init, a folder of local files, a YouTube
-//! track, transport) plus every core event (`events`); odd/tasks/android-app.md
-//! T6-T11 widen it group by group.
+//! track), every core event (`events`) and the player group (`player`);
+//! odd/tasks/android-app.md T7-T11 widen it group by group.
 
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use music_core::player::{self, PlayerCommand, PlayerHandle};
+use music_core::player::{PlayerCommand, PlayerHandle};
 
 mod events;
 mod native_init;
+mod player;
 
 use events::Listener;
 
@@ -73,7 +74,8 @@ pub struct Core {
 
 #[uniffi::export]
 impl Core {
-    /// Opens (or creates) the database under `data_dir` and starts the player.
+    /// Opens (or creates) the database under `data_dir`, starts the player and
+    /// puts back its saved settings and the last session's track.
     ///
     /// Blocks: called once, at startup, from a thread the runtime does not own.
     #[uniffi::constructor]
@@ -90,6 +92,7 @@ impl Core {
             .map_err(|e| failed(e))?;
         let pool = db.pool.clone();
         let preferences = rt.block_on(music_core::preferences::Preferences::load(pool.clone()));
+        let settings = preferences.get();
         let events: music_core::events::Events = Arc::new(events::Sink(listener.clone()));
         // The download panel's snapshot, revised by the player's caching
         // notices. Its worker (and the doorbell dropped here) come with the
@@ -97,8 +100,8 @@ impl Core {
         let (downloads, _doorbell) = music_core::downloads::Downloads::new(events.clone());
         // Inside the runtime: the coordinator spawns its task from here.
         let player = rt.block_on(async {
-            player::spawn_with_preferences(
-                events::Bridge { listener, downloads },
+            music_core::player::spawn_with_preferences(
+                events::Bridge { listener: listener.clone(), downloads },
                 pool.clone(),
                 ffmpeg.map(PathBuf::from),
                 yt_dlp.map(PathBuf::from),
@@ -107,6 +110,13 @@ impl Core {
                 preferences,
             )
         });
+        // As the desktop's composition root does, right after the spawn and
+        // before Kotlin holds the handle, so nothing it sends can be
+        // overtaken. Only fails if the coordinator is already gone; the
+        // desktop logs and carries on, and here the log is the error event.
+        if let Err(e) = music_core::restore::player(&player, &settings) {
+            listener.on_error(format!("could not restore the player settings: {e}"));
+        }
         // Same place as the desktop's: referenced by id from the database.
         let covers = music_core::covers::CoverStore::new(data_dir.join("covers"));
         Ok(Arc::new(Self {
@@ -127,7 +137,14 @@ impl Core {
     /// would go through. Metadata beyond the id/URL is left for the resolve
     /// that `play` triggers to fill in (see `stream_urls::remember_credits`
     /// etc. -- unreachable from here, `stream_urls` is a private module).
-    pub fn add_youtube_track(&self, video_id: String) -> Result<i64, FfiError> {
+    /// `duration_secs` stands in for the one a search result carries; nothing
+    /// else fills it in, and resuming mid-track needs it (T6). Replaced by the
+    /// real search in T9.
+    pub fn add_youtube_track(
+        &self,
+        video_id: String,
+        duration_secs: Option<f64>,
+    ) -> Result<i64, FfiError> {
         let url = format!("https://www.youtube.com/watch?v={video_id}");
         let result = music_core::youtube::SearchResult {
             provider: music_core::providers::Provider::YouTube,
@@ -135,7 +152,7 @@ impl Core {
             remote_url: url,
             title: "YouTube track".to_string(),
             channel: None,
-            duration_secs: None,
+            duration_secs,
             view_count: None,
             thumbnail_url: None,
             channel_url: None,
@@ -194,42 +211,6 @@ impl Core {
             .collect())
     }
 
-    pub fn play(&self, track_ids: Vec<i64>, start_index: u32) -> Result<(), FfiError> {
-        self.send(PlayerCommand::PlayQueue {
-            track_ids,
-            start_index: start_index as usize,
-            context_name: None,
-        })
-    }
-
-    pub fn toggle(&self) -> Result<(), FfiError> {
-        self.send(PlayerCommand::TogglePlayPause)
-    }
-
-    pub fn pause(&self) -> Result<(), FfiError> {
-        self.send(PlayerCommand::Pause)
-    }
-
-    pub fn resume(&self) -> Result<(), FfiError> {
-        self.send(PlayerCommand::Resume)
-    }
-
-    pub fn next(&self) -> Result<(), FfiError> {
-        self.send(PlayerCommand::Next)
-    }
-
-    pub fn previous(&self) -> Result<(), FfiError> {
-        self.send(PlayerCommand::Previous)
-    }
-
-    pub fn stop(&self) -> Result<(), FfiError> {
-        self.send(PlayerCommand::Stop)
-    }
-
-    pub fn seek(&self, position_secs: f64) -> Result<(), FfiError> {
-        self.send(PlayerCommand::Seek(position_secs))
-    }
-
     /// What lrclib and NetEase offer for a track; `query` replaces its tags.
     /// Same function as the desktop's `search_lyrics` command.
     pub fn search_lyrics(
@@ -251,13 +232,6 @@ impl Core {
                 synced: c.synced,
             })
             .collect())
-    }
-
-    /// Real-phone check: loops the current track, so a long screen-off test
-    /// measures survival instead of the queue running out.
-    pub fn set_repeat_one(&self, on: bool) -> Result<(), FfiError> {
-        let mode = if on { player::RepeatMode::One } else { player::RepeatMode::Off };
-        self.send(PlayerCommand::SetRepeat(mode))
     }
 }
 

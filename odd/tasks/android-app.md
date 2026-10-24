@@ -157,8 +157,24 @@ Foundation
 
 Bridge by feature (thin adapters over the same domain fns the Tauri shell
 calls; one Kotlin repository per group; scope per D1)
-- [ ] T6 player (34 commands): queue, seek, volume, repeat/shuffle, sleep
+- [x] T6 player (34 commands): queue, seek, volume, repeat/shuffle, sleep
       timer, restore on start.
+      Done (worker, no core change): `android/rust/src/player.rs`, 32 Core
+      methods over the same `music_core::player` fns as the desktop
+      commands (+ pause/resume for the media session); `output_status` /
+      `set_output_device` do not apply (Android routes audio itself).
+      Restore on start = `music_core::restore::player` in `Core::new`, as
+      desktop: current track + position (core rule: tracks >= 7 min), not
+      the whole queue (desktop does not either). Kotlin `PlayerRepository`
+      (pure forwarding; CorePlayer calls it on one single-thread executor).
+      `set_repeat_one` -> `set_repeat`. Equaliser's 3 commands bridged too
+      (startup already restores the curve). Demo moved to `StartupDemo.kt`;
+      fixture now Sintel eRsGyueVLvQ (888 s) because a remote track saved
+      without a duration never gets one, so it can never resume (core gap,
+      recorded). Emulator: every exercised command followed by its
+      state/queue event; seek(200) -> force-stop -> relaunch restored
+      trackId=4 at 256.1 s. Commit: `feat(android): bridge the player
+      commands`.
 - [ ] T7 (D6) library + tracks + tags + search (25): scan, list, edit.
 - [ ] T8 playlists + collections (17).
 - [ ] T9 youtube + providers + search + radio (9): search, save, play.
@@ -192,7 +208,7 @@ Release (D4, D5)
 
 ## Resume here
 
-D1-D7 decided (L3). T1-T5 done on `feature/android-app`; next is T6.
+D1-D7 decided (L3). T1-T6 done on `feature/android-app`; next is T7.
 Emulator and phone commands are in hexagonal-core.md "Resume here"
 (emulator needs `ANDROID_AVD_HOME`; the phone is `adb -s ALWSCP4119401870`,
 needs USB debugging allowed and the screen unlocked to launch the app).

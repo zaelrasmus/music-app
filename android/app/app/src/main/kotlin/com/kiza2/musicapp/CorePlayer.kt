@@ -11,7 +11,7 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import uniffi.music_ffi.Core
+import java.util.concurrent.Executors
 import uniffi.music_ffi.PlaybackState
 import uniffi.music_ffi.TrackInfo
 
@@ -19,17 +19,22 @@ import uniffi.music_ffi.TrackInfo
  * Adapts the core's push-based [Listener] callbacks (0.4) to Media3's
  * pull-based [SimpleBasePlayer.getState]. All mutation and [invalidateState]
  * happen on the player's own Looper; callbacks that arrive on core threads
- * are posted there first.
+ * are posted there first. Calls into the core go the other way, off the
+ * Looper, through [PlayerRepository].
  */
 @UnstableApi
 class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
     private val mainHandler = Handler(looper)
     private val audioFocus =
-        CoreAudioFocus(context, mainHandler, pause = { core?.pause() }, resume = { core?.resume() })
+        CoreAudioFocus(context, mainHandler, pause = { call { it.pause() } }, resume = { call { it.resume() } })
+
+    // Core calls block, so they leave the Looper; one thread keeps them in
+    // the order the session sent them.
+    private val coreCalls = Executors.newSingleThreadExecutor()
 
     // Set once the background init thread finishes; the session/player must
-    // exist before that, so command handlers below guard against null.
-    @Volatile private var core: Core? = null
+    // exist before that, so commands sent earlier are dropped.
+    @Volatile private var player: PlayerRepository? = null
 
     // Null until the core reports its first state.
     @Volatile private var coreState: PlaybackState? = null
@@ -38,8 +43,19 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
     @Volatile private var ended: Boolean = false
     @Volatile private var tracks: List<TrackInfo> = emptyList()
 
-    fun setCore(newCore: Core) {
-        core = newCore
+    fun setPlayer(newPlayer: PlayerRepository) {
+        player = newPlayer
+    }
+
+    private fun call(command: (PlayerRepository) -> Unit) {
+        val target = player ?: return
+        coreCalls.execute {
+            try {
+                command(target)
+            } catch (e: Exception) {
+                Log.e(TAG, "player call failed", e)
+            }
+        }
     }
 
     fun setTracks(newTracks: List<TrackInfo>) {
@@ -125,27 +141,33 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         Log.i(TAG, "handleSetPlayWhenReady($playWhenReady)")
-        if (playWhenReady) core?.resume() else core?.pause()
+        call { if (playWhenReady) it.resume() else it.pause() }
+        return Futures.immediateVoidFuture()
+    }
+
+    override fun handleRelease(): ListenableFuture<*> {
+        coreCalls.shutdown()
         return Futures.immediateVoidFuture()
     }
 
     override fun handleStop(): ListenableFuture<*> {
         Log.i(TAG, "handleStop()")
-        core?.stop()
+        call { it.stop() }
         return Futures.immediateVoidFuture()
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         Log.i(TAG, "handleSeek(index=$mediaItemIndex, positionMs=$positionMs, command=$seekCommand)")
         when (seekCommand) {
-            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> core?.next()
-            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> core?.previous()
+            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> call { it.nextTrack() }
+            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> call { it.previousTrack() }
             else -> {
                 val currentIndex = tracks.indexOfFirst { it.id == currentTrackId }
                 if (mediaItemIndex != currentIndex) {
-                    core?.play(tracks.map { it.id }, mediaItemIndex.toUInt())
+                    val ids = tracks.map { it.id }
+                    call { it.playQueue(ids, mediaItemIndex.toUInt()) }
                 } else {
-                    core?.seek(positionMs / 1000.0)
+                    call { it.seek(positionMs / 1000.0) }
                 }
             }
         }

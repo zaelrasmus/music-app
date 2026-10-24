@@ -56,10 +56,18 @@ class PlaybackService : MediaSessionService() {
             val musicDir = File(filesDir, "music").apply { mkdirs() }
             Log.i(TAG, "music dir: ${musicDir.absolutePath}")
 
-            val listener = CorePlayerListener(corePlayer)
+            val listener = CoreEvents(corePlayer)
             val newCore = Core(filesDir.absolutePath, runtime.ffmpeg.absolutePath, runtime.ytdlpShim.absolutePath, listener)
             core = newCore
-            corePlayer.setCore(newCore)
+            val player = PlayerRepository(newCore)
+            corePlayer.setPlayer(player)
+
+            // T6: Core() has already put back the last session (settings, then
+            // the track and its position); ask for the result so it is logged
+            // before the demo changes anything.
+            Log.i(TAG, "restore check: state and queue as Core() left them")
+            player.requestPlayerState()
+            player.requestQueueState()
 
             newCore.addFolder(musicDir.absolutePath)
             val scanned = newCore.scan()
@@ -73,36 +81,8 @@ class PlaybackService : MediaSessionService() {
                 Thread { checkHttps(newCore, track.id) }.start()
             }
 
-            if (tracks.isNotEmpty()) {
-                newCore.play(tracks.map { it.id }, 0u)
-            } else {
-                Log.w(TAG, "no tracks found under ${musicDir.absolutePath}")
-            }
-
-            // 0.6: yt-dlp's long-standing fixture (BaW_jenozKc) now resolves
-            // to "This video is unavailable" -- confirmed live against this
-            // emulator's own yt-dlp/python before picking a replacement.
-            // aqz-KE-bpKQ ("Big Buck Bunny 60fps 4K - Official Blender
-            // Foundation Short Film", Creative Commons Attribution, 635 s) is
-            // stable, freely licensed, and long enough that the 12 s warm
-            // delay below lands well inside it. Resolved and played through
-            // the unchanged core path (play -> resolve_track ->
-            // get_playable_source -> StreamUrlCache -> youtube::resolve_stream_url
-            // -> Command::new(ytdlpShim)).
-            val youtubeTrackId = newCore.addYoutubeTrack("aqz-KE-bpKQ")
-            // Real-phone check: loop it, so a long screen-off test ends only if
-            // the system stops the app, not because the queue ran out.
-            newCore.setRepeatOne(true)
-            Log.i(TAG, "youtube cold play: track id=$youtubeTrackId, repeat one, calling play()")
-            newCore.play(listOf(youtubeTrackId), 0u)
-
-            // 0.6 warm measurement: the same track, resolved a second time in
-            // the same process. StreamUrlCache keeps a resolved URL in memory
-            // for its stated lifetime, so this should return without a second
-            // yt-dlp/python process -- no second "ytdlp-shim: running" log line.
-            Thread.sleep(12_000)
-            Log.i(TAG, "youtube warm play: track id=$youtubeTrackId, calling play() again")
-            newCore.play(listOf(youtubeTrackId), 0u)
+            if (tracks.isEmpty()) Log.w(TAG, "no tracks found under ${musicDir.absolutePath}")
+            StartupDemo(newCore, player, listener).run(tracks)
         } catch (e: Throwable) {
             Log.e(TAG, "core init failed", e)
         }
@@ -119,44 +99,65 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    /**
-     * The one stream every core event arrives on (T3). Called from core
-     * threads; [CorePlayer] posts to its own Looper. Events nothing consumes
-     * yet are logged until their screens exist (T16-T19).
-     */
-    private class CorePlayerListener(private val player: CorePlayer) : CoreListener {
-        override fun onState(status: PlayerStatus) {
-            Log.i(TAG, "state=${status.state} trackId=${status.trackId} repeat=${status.repeat}")
-            player.onCoreState(status.state, status.trackId)
-        }
+    private companion object {
+        const val TAG = "MusicApp"
+    }
+}
 
-        override fun onProgress(progress: PlayerProgress) {
-            Log.i(TAG, "progress trackId=${progress.trackId} position=${progress.positionSecs}")
-            player.onCoreProgress(progress.trackId, progress.positionSecs)
-        }
+/**
+ * The one stream every core event arrives on (T3). Called from core
+ * threads; [CorePlayer] posts to its own Looper. Events nothing consumes
+ * yet are logged until their screens exist (T16-T19); the last state and
+ * queue are kept for the startup demo.
+ */
+internal class CoreEvents(private val player: CorePlayer) : CoreListener {
+    @Volatile var lastStatus: PlayerStatus? = null
+        private set
 
-        override fun onError(message: String) {
-            Log.e(TAG, "error: $message")
-        }
+    @Volatile var lastQueue: QueueState? = null
+        private set
 
-        override fun onQueue(queue: QueueState) {
-            Log.i(
-                TAG,
-                "queue current=${queue.current?.trackId} manual=${queue.manual.size} " +
-                    "upNext=${queue.upNext.map { it.trackId }} context=${queue.contextName} " +
-                    "remaining=${queue.contextRemaining}",
-            )
-        }
+    override fun onState(status: PlayerStatus) {
+        lastStatus = status
+        Log.i(
+            TAG,
+            "state=${status.state} trackId=${status.trackId} repeat=${status.repeat} " +
+                "shuffle=${status.shuffle} volume=${status.volume} muted=${status.muted} " +
+                "context=${status.contextPosition}/${status.contextLength} manual=${status.manualLength} " +
+                "sleepIn=${status.sleepInSecs} sleepAfterTrack=${status.sleepAfterTrack} " +
+                "loop=${status.loopPoints?.let { "${it.startSecs}-${it.endSecs}" }}",
+        )
+        player.onCoreState(status.state, status.trackId)
+    }
 
-        override fun onEnded() {
-            Log.i(TAG, "ended")
-            player.onCoreEnded()
-        }
+    override fun onProgress(progress: PlayerProgress) {
+        Log.i(TAG, "progress trackId=${progress.trackId} position=${progress.positionSecs}")
+        player.onCoreProgress(progress.trackId, progress.positionSecs)
+    }
 
-        override fun onAppEvent(event: AppEvent) {
-            // ScanFinished is an object, whose toString is a hash.
-            Log.i(TAG, "app event: ${if (event is AppEvent.ScanFinished) "ScanFinished" else event}")
-        }
+    override fun onError(message: String) {
+        Log.e(TAG, "error: $message")
+    }
+
+    override fun onQueue(queue: QueueState) {
+        lastQueue = queue
+        Log.i(
+            TAG,
+            "queue current=${queue.current?.trackId} " +
+                "manual=${queue.manual.map { "${it.entryId}:${it.trackId}" }} " +
+                "upNext=${queue.upNext.map { it.trackId }} context=${queue.contextName} " +
+                "remaining=${queue.contextRemaining}",
+        )
+    }
+
+    override fun onEnded() {
+        Log.i(TAG, "ended")
+        player.onCoreEnded()
+    }
+
+    override fun onAppEvent(event: AppEvent) {
+        // ScanFinished is an object, whose toString is a hash.
+        Log.i(TAG, "app event: ${if (event is AppEvent.ScanFinished) "ScanFinished" else event}")
     }
 
     private companion object {

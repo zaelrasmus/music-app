@@ -112,7 +112,37 @@ impl From<player::RepeatMode> for RepeatMode {
     }
 }
 
-/// The A-B loop of [`PlayerStatus`], in seconds from the start of the track.
+/// The way back, for `Core::set_repeat`.
+impl From<RepeatMode> for player::RepeatMode {
+    fn from(mode: RepeatMode) -> Self {
+        match mode {
+            RepeatMode::Off => Self::Off,
+            RepeatMode::All => Self::All,
+            RepeatMode::One => Self::One,
+        }
+    }
+}
+
+/// `music_core::player::Sleep`, for `Core::set_sleep_timer`.
+#[derive(uniffi::Enum)]
+pub enum Sleep {
+    /// After this many seconds from now.
+    In { secs: f64 },
+    /// When the track playing when it was set finishes.
+    EndOfTrack,
+}
+
+impl From<Sleep> for player::Sleep {
+    fn from(sleep: Sleep) -> Self {
+        match sleep {
+            Sleep::In { secs } => Self::In(secs),
+            Sleep::EndOfTrack => Self::EndOfTrack,
+        }
+    }
+}
+
+/// The A-B loop of [`PlayerStatus`] (and of `Core::set_loop_points`), in
+/// seconds from the start of the track.
 #[derive(uniffi::Record)]
 pub struct LoopPoints {
     pub start_secs: f64,
