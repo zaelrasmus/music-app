@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Music</string>
+
+    <!-- Bottom navigation (T16) -->
+    <string name="nav_home">Home</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_playlists">Playlists</string>
+    <string name="nav_settings">Settings</string>
+    <!-- Destinations not built yet: the task that builds each -->
+    <string name="coming_library">The library is coming in T17.</string>
+    <string name="coming_search">Search is coming in T17.</string>
+    <string name="coming_playlists">Playlists, the queue and downloads are coming in T18.</string>
+    <string name="coming_settings">Settings and credits are coming in T19.</string>
+
+    <!-- Home, a stand-in until the library screens (T17) -->
+    <string name="home_starting">Starting the player…</string>
+    <string name="home_startup_failed">The player could not start: %1$s</string>
+    <string name="home_recent">Recently played</string>
+    <string name="home_tracks">Tracks</string>
+    <string name="home_empty">No tracks yet. Put music in the Music folder.</string>
+    <string name="home_hint">Tap a track to play it. Library and search arrive in T17.</string>
+
+    <!-- Player controls (content descriptions) -->
+    <string name="cd_play">Play</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_next">Next</string>
+    <string name="cd_previous">Previous</string>
+    <string name="cd_shuffle">Shuffle</string>
+    <string name="cd_repeat_off">Repeat off</string>
+    <string name="cd_repeat_all">Repeat all</string>
+    <string name="cd_repeat_one">Repeat one</string>
+    <string name="cd_close_player">Close player</string>
+    <string name="cd_volume">Volume</string>
+    <string name="cd_artwork">Artwork</string>
+
+    <!-- Full player -->
+    <string name="player_loading">Loading…</string>
+    <string name="time_unknown">--:--</string>
+</resources>

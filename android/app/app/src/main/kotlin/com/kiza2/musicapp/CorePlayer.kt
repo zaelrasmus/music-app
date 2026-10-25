@@ -91,6 +91,31 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
         }
     }
 
+    /**
+     * The core outlives the service ([CoreHost]): take over the last queue,
+     * state and position it reported before this player was attached. Read
+     * on the Looper, so an event that lands meanwhile is never overwritten by
+     * an older value.
+     */
+    internal fun catchUp(events: CoreEvents) {
+        mainHandler.post {
+            events.queue.value?.let {
+                queue = it
+                rebuildItems()
+            }
+            events.status.value?.let {
+                coreState = it.state
+                audioFocus.onCoreState(it.state)
+                becomingNoisy.onCoreState(it.state)
+            }
+            events.progress.value?.let {
+                positionTrackId = it.trackId
+                positionSecs = it.positionSecs
+            }
+            invalidateState()
+        }
+    }
+
     fun onCoreQueue(newQueue: QueueState) {
         mainHandler.post {
             queue = newQueue

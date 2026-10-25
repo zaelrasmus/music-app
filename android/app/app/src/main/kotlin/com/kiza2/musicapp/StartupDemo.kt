@@ -24,10 +24,12 @@ import uniffi.music_ffi.Sort
 import uniffi.music_ffi.Track
 
 /**
- * The scripted startup run that stands in for the screens until T16-T18.
+ * The scripted run that exercised the bridge before the screens existed
+ * (T16-T18). Debug builds only, started by MainActivity's `demo` extra
+ * through [CoreHost.runDemo]; a normal launch never runs it.
  * Each step is logged as `demo: <call>` and followed by the listener's
  * state/queue/progress lines it caused, or as `demo: <call> -> <result>`
- * for calls that answer directly. Blocks: runs on the init thread.
+ * for calls that answer directly. Blocks: runs on its own thread.
  */
 internal class StartupDemo(
     private val player: PlayerRepository,
@@ -156,7 +158,7 @@ internal class StartupDemo(
      * to the cache dir): set, seen on the playlist, cleared, playlist deleted.
      * The core leaves the cleared cover's file for the next sweep, so this
      * logs whether it is still there; the next startup's sweep removes it
-     * (see the cover files PlaybackService logs before the scan). Leaves no
+     * (see the cover files CoreHost logs before the scan). Leaves no
      * playlist and no picked image behind.
      */
     private fun exercisePlaylistCover() {

@@ -383,7 +383,28 @@ Playback adapter (from the phone check)
       JS runtime, off for now`.
 
 UI (D2)
-- [ ] T16 App shell + now-playing bar + full player screen.
+- [x] T16 App shell + now-playing bar + full player screen.
+      Done (worker, Kotlin + resources only): one Core per process in
+      `MusicApp` -> `CoreHost` (NativeInit, RuntimeSetup, Core(), restore,
+      folders + rescan; idempotent `start()` from activity and service);
+      `CoreEvents` (the single Listener) feeds CorePlayer and the UI's
+      StateFlows/SharedFlows; UI commands go through the same repositories
+      on one "core-calls" thread. Compose: Kotlin + Compose plugin 2.4.0
+      (the in-process compiler is Gradle 9.7's 2.4.0, not AGP's 2.2.10),
+      BOM 2026.09.00, Material3. Shell with bottom navigation (T17-T19 tabs
+      are placeholders), now-playing bar, full player (seek on release,
+      shuffle/repeat, volume, loading, error snackbar); Home is a stand-in
+      list until T17. StartupDemo now only runs in debug with
+      `am start ... --ez demo true`. Emulator (screenshots
+      D:/Android/scratch/t16/): restored track in the bar; tap -> PLAYING;
+      pause/next/seek/shuffle/repeat/volume reach the core; notification
+      still works; playback continues after the activity is destroyed;
+      normal launch 0 errors and no autoplay; demo 0 errors. Open for
+      T17+: navigation-compose (full player loses Home's scroll), errors
+      not kept for screens not collecting, progress recomposes the shell
+      5x/s. Core notes: a failed load skips silently to the next track;
+      yt-dlp's raw error reaches the snackbar. Commit: `feat(android):
+      Compose app shell, now-playing bar and player screen`.
 - [ ] T17 Library and search screens.
 - [ ] T18 Playlists, queue, downloads screens.
 - [ ] T19 Settings (incl. yt-dlp status) and credits/licences (D5).
@@ -399,8 +420,8 @@ Release (D4, D5)
 D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
 `feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
 done. T13, T15, T15a done. T14 waits for the user (phone, a real call,
-wired + Bluetooth headphones, 15+ min on battery). Next (L7): UI
-(T16-T19, Jetpack Compose).
+wired + Bluetooth headphones, 15+ min on battery). T16 done; next (L7):
+T17 library + search screens, then T18, T19.
 Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then
@@ -415,7 +436,10 @@ push/pull/shell` with device paths (`/data/local/tmp` gets rewritten).
 Build loop (from `android/`): `bash build-rust.sh [x86_64|arm64]
 [debug|release]`, then in `android/app` with `TMP`/`TEMP` on D:
 `./gradlew assembleDebug -Pkotlin.compiler.execution.strategy=in-process`
-(`-PappAbi=arm64-v8a` for the phone). x86_64 debug Rust ~20 s incremental,
+(`-PappAbi=arm64-v8a` for the phone). Kotlin and the Compose plugin are
+pinned to 2.4.0 (android/app/build.gradle.kts): with the in-process
+strategy Gradle 9.7's own Kotlin compiler runs, so recheck the pin on any
+Gradle upgrade. x86_64 debug Rust ~20 s incremental,
 arm64 release ~2.5 min, Gradle ~40 s. The app's startup demo (in
 `PlaybackService`) scans `files/music` (two test tones copied from the
 emulator's `/data/local/tmp`), runs the T2 lyrics check, then plays a

@@ -1,6 +1,8 @@
-// AGP 9 compiles Kotlin itself; no separate Kotlin plugin.
+// AGP 9 compiles Kotlin itself; no separate Kotlin plugin. The Compose
+// compiler plugin works with that built-in Kotlin (T16, D2).
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 // Set in gradle.properties; also the version RuntimeSetup's layout check names.
@@ -27,6 +29,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        compose = true
     }
 
     packaging {
@@ -67,4 +70,14 @@ dependencies {
     // notification controls. media3-common brings guava (Futures).
     implementation("androidx.media3:media3-session:1.11.1")
     implementation("androidx.media3:media3-common:1.11.1")
+    // T16 (D2): Jetpack Compose with Material 3; the BOM sets every
+    // androidx.compose version (2026.09.00: Compose 1.12.1, Material3 1.4.0).
+    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.activity:activity-compose:1.13.0")
+    // collectAsStateWithLifecycle: the screens stop collecting core state
+    // while the activity is in the background.
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
 }

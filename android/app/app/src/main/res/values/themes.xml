@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window behind the Compose content (T16); Compose draws everything
+         else with MusicTheme. -->
+    <style name="Theme.MusicApp" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

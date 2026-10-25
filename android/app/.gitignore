@@ -2,6 +2,8 @@
 build/
 app/build/
 local.properties
+# Kotlin Gradle plugin's working dir (session markers, compiler error logs).
+.kotlin/
 # Produced by ../build-rust.sh
 app/src/main/jniLibs/
 app/src/main/kotlin/uniffi/
