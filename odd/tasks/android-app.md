@@ -362,6 +362,25 @@ Playback adapter (from the phone check)
       `quickjs:<libqjs.so>`); yt-dlp warns YouTube without a JS runtime is
       deprecated, so this will break when yt-dlp drops it. Commit:
       `fix(android): wait for yt-dlp's first update on a fresh install`.
+- [x] T15a (L6, L8) Core: every yt-dlp extraction call passes a
+      host-supplied JS runtime (`--js-runtimes`); Android supplies
+      youtubedl-android's quickjs, the desktop none (unchanged).
+      Done (worker): `sidecar::YtDlp { path, js_runtime }` + `JsRuntime`;
+      `YtDlp::command()` is the only builder of a yt-dlp extraction
+      (updater's -U/--version and the ignored ytmusic probe excepted); the
+      player, stream_urls, playable, download and loudness carry `YtDlp`;
+      `AppPaths::with_js_runtime`. RED (undeclared `YtDlp`/`JsRuntime`) ->
+      GREEN 3 tests; music-core lib 646 passed / 66 ignored; two_tier_queue
+      10/10; player_progress 43/1 failed/2 ignored, the failure
+      `a_local_file_still_seeks_natively` (no yt-dlp, fixed sleeps) passed
+      3/3 alone: timing flake under load; desktop `cargo build` ok.
+      Emulator with quickjs: `JS runtimes: quickjs-2025-04-26`, no
+      deprecation warning, but every full extraction ~18-22 s (cold first
+      play 24.9/20.4 s). Per L8 Android passes no runtime for now
+      (`libqjs.so` stays in the layout check): cold first play 6.3 s, no
+      `--js-runtimes` in the shim lines, 0 errors. Commits: `refactor(core):
+      carry yt-dlp with its JS runtime` and `feat(android): wire the yt-dlp
+      JS runtime, off for now`.
 
 UI (D2)
 - [ ] T16 App shell + now-playing bar + full player screen.
@@ -379,10 +398,9 @@ Release (D4, D5)
 
 D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
 `feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
-done. T13, T15 done. T14 waits for the user (phone, a real call, wired +
-Bluetooth headphones, 15+ min on battery). Next without the phone: the
-JS-runtime follow-up (T15 note 2) before yt-dlp drops support, then UI
-(T16-T19).
+done. T13, T15, T15a done. T14 waits for the user (phone, a real call,
+wired + Bluetooth headphones, 15+ min on battery). Next (L7): UI
+(T16-T19, Jetpack Compose).
 Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then
@@ -427,3 +445,21 @@ YouTube track on repeat.
   ended (stay stopped / replay the last track / restart the context):
   "Replay the last track (recommended)". A core change, so the desktop's
   Next after the end changes the same way. Done as T12b, test-first.
+- L6 (2026-10-25) User chose the yt-dlp JS-runtime fix (T15a) before the
+  UI: "JS-runtime fix first (recommended)". Decision (orchestrator,
+  technical): the player and its helpers only receive a bare yt-dlp path,
+  so options were A an explicit `YtDlp { path, js_runtime }` value built
+  from AppPaths and carried instead of the path (wider signature change,
+  incl. one line in the desktop shell), B a process-wide OnceLock, C A
+  with duplicate &Path forms kept for three ignored tests. Chose A: S5
+  explicit dependencies (as L4); B is a hidden global; C keeps two APIs
+  for test-only callers.
+- L7 (2026-10-25) User: "when you are done with t15, you can start with
+  t16-t19". UI (D2: Jetpack Compose) follows T15a; T14 still waits for
+  the phone.
+- L8 (2026-10-25) T15a measured quickjs: every full YouTube extraction
+  ~18-22 s instead of ~5-6 s on the emulator (cold first play 20-25 s vs
+  ~6 s). User, asked whether to enable it: "Keep it off for now
+  (recommended)". The core plumbing ships; Android passes no runtime until
+  yt-dlp stops extracting YouTube without one (one-line switch in
+  PlaybackService).

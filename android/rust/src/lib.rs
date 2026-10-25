@@ -92,12 +92,16 @@ impl Core {
     /// a folder; `None` keeps the core's own default inside `data_dir`, which
     /// no other app can see on Android (T10a).
     ///
+    /// `quickjs` is the QuickJS binary yt-dlp should solve YouTube's
+    /// challenges with; how yt-dlp is told is the core's business (T15a).
+    ///
     /// Blocks: called once, at startup, from a thread the runtime does not own.
     #[uniffi::constructor]
     pub fn new(
         data_dir: String,
         ffmpeg: Option<String>,
         yt_dlp: Option<String>,
+        quickjs: Option<String>,
         default_download_dir: Option<String>,
         listener: Arc<dyn Listener>,
     ) -> Result<Arc<Self>, FfiError> {
@@ -115,10 +119,17 @@ impl Core {
         // them (collections, search, stations, downloads, covers): nothing on
         // Android is where `sidecar::resolve` would search (T8a).
         let mut paths = music_core::paths::AppPaths::new(data_dir.clone())
-            .with_tool_paths(ffmpeg.clone(), yt_dlp.clone());
+            .with_tool_paths(ffmpeg.clone(), yt_dlp);
         if let Some(dir) = default_download_dir {
             paths = paths.with_default_download_dir(PathBuf::from(dir));
         }
+        if let Some(quickjs) = quickjs {
+            paths = paths.with_js_runtime(music_core::sidecar::JsRuntime::QuickJs(PathBuf::from(
+                quickjs,
+            )));
+        }
+        // The player's yt-dlp carries the same JS runtime as everything else's.
+        let yt_dlp = music_core::sidecar::YtDlp::resolve(&paths).ok();
         // Empty until the saved choices are restored below; until then
         // `resolve` answers with the default. Handles: the commands change
         // them and the download worker reads them, so both see one choice.

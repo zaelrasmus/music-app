@@ -17,6 +17,11 @@ data class RuntimePaths(
     val ffmpeg: File,
     /** Stands in for a yt-dlp executable (android/rust/ytdlp-shim), passed to the core. */
     val ytdlpShim: File,
+    /**
+     * QuickJS executable youtubedl-android bundles (its own `execute()` hands
+     * it to yt-dlp), passed to the core: yt-dlp needs a JS runtime for YouTube.
+     */
+    val quickjs: File,
     /** The shim runs this as `python <YTDLP_SCRIPT>`; it finds it beside itself. */
     val python: File,
     val pythonLibDir: File,
@@ -112,6 +117,7 @@ object RuntimeSetup {
             TAG,
             "runtime ready (youtubedl-android ${BuildConfig.YOUTUBEDL_ANDROID_VERSION}): " +
                 "ffmpeg=${paths.ffmpeg.absolutePath} ytdlpShim=${paths.ytdlpShim.absolutePath} " +
+                "quickjs=${paths.quickjs.absolutePath} " +
                 "ytdlpScript=${paths.ytdlpScript.absolutePath} LD_LIBRARY_PATH=$ldLibraryPath",
         )
 
@@ -139,6 +145,7 @@ object RuntimeSetup {
         return RuntimePaths(
             ffmpeg = File(nativeLibDir, "libffmpeg.so"),
             ytdlpShim = File(nativeLibDir, "libytdlpshim.so"),
+            quickjs = File(nativeLibDir, "libqjs.so"),
             python = File(nativeLibDir, "libpython.so"),
             pythonLibDir = File(pythonHome, "lib"),
             ffmpegLibDir = File(File(packagesDir, "ffmpeg"), "usr/lib"),
@@ -153,6 +160,7 @@ object RuntimeSetup {
             "libpython.so" to paths.python,
             "libffmpeg.so" to paths.ffmpeg,
             "libytdlpshim.so" to paths.ytdlpShim,
+            "libqjs.so" to paths.quickjs,
             "cert.pem" to paths.certFile,
             "yt-dlp script" to paths.ytdlpScript,
         )

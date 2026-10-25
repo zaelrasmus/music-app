@@ -89,6 +89,11 @@ class PlaybackService : MediaSessionService() {
                 filesDir.absolutePath,
                 runtime.ffmpeg.absolutePath,
                 runtime.ytdlpShim.absolutePath,
+                // T15a (L8): no JS runtime for yt-dlp yet. With quickjs every
+                // YouTube extraction took ~20 s instead of ~5 s on the
+                // emulator; pass runtime.quickjs.absolutePath once yt-dlp
+                // stops extracting YouTube without one.
+                null,
                 DownloadStorage.folder(this)?.absolutePath,
                 listener,
             )
