@@ -286,7 +286,7 @@ calls; one Kotlin repository per group; scope per D1)
       and decoder status`.
 
 Playback adapter (from the phone check)
-- [ ] T12 (S4) Port `CoreAudioFocus`; add "becoming noisy" (headphones
+- [x] T12 (S4) Port `CoreAudioFocus`; add "becoming noisy" (headphones
       unplugged -> pause); play/next after the queue ended -> replay.
       Partly done (worker; first run errored, resumed on its tree; Kotlin
       only): `CoreAudioFocus` already paused on transient/permanent loss,
@@ -315,7 +315,9 @@ Playback adapter (from the phone check)
       two_tier_queue 10/10 (incl. the deliberate-stop and ran-out tests);
       music-core lib 643 passed / 66 ignored; desktop `cargo build` ok.
       Commit: `feat(core): Next after the queue ran out replays the last
-      track`.
+      track`. Emulator, end to end through the media session after the
+      queue ended: play -> PLAYING track 6 again; next -> PLAYING track 6
+      (was STOPPED before T12b); 0 errors.
 - [ ] T13 Full session metadata: title, artist, artwork from the cover
       store, duration, seek bar in the notification.
 - [ ] T14 Phone matrix: a call (transient focus), wired unplug, 15+ min
@@ -339,8 +341,8 @@ Release (D4, D5)
 ## Resume here
 
 D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
-`feature/android-app`: the bridge is complete for D1's v1. Next: T12
-(playback adapter: focus, becoming noisy, replay after the queue ended).
+`feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
+done. Next: T13 (full session metadata).
 Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then
