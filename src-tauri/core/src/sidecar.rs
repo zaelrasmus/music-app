@@ -254,6 +254,80 @@ pub fn resolve(paths: &AppPaths, tool: Tool) -> Result<Resolved, String> {
     ))
 }
 
+/// yt-dlp as the core runs it: where it is, and how the host wants it run.
+///
+/// Carried instead of a bare path wherever yt-dlp is called, so the host's
+/// settings travel with it to the player and its helpers, which never see
+/// `AppPaths`. `command` is the only place an extraction command is built, so
+/// a new call site cannot forget them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct YtDlp {
+    path: PathBuf,
+    js_runtime: Option<JsRuntime>,
+}
+
+/// A JavaScript runtime the host ships for yt-dlp, which needs one to solve
+/// YouTube's challenges. Only the runtimes a host actually supplies; yt-dlp
+/// also knows deno, node and bun.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JsRuntime {
+    /// A QuickJS binary (youtubedl-android ships one as `libqjs.so`).
+    QuickJs(PathBuf),
+}
+
+impl JsRuntime {
+    /// The value of yt-dlp's `--js-runtimes RUNTIME[:PATH]`.
+    fn spec(&self) -> std::ffi::OsString {
+        let (name, path) = match self {
+            JsRuntime::QuickJs(path) => ("quickjs:", path),
+        };
+        let mut spec = std::ffi::OsString::from(name);
+        spec.push(path);
+        spec
+    }
+}
+
+impl YtDlp {
+    /// yt-dlp at `path`, run with nothing extra.
+    pub fn at(path: PathBuf) -> Self {
+        Self {
+            path,
+            js_runtime: None,
+        }
+    }
+
+    /// Finds yt-dlp (see [`resolve`]) and takes the host's settings for it.
+    pub fn resolve(paths: &AppPaths) -> Result<Self, String> {
+        let found = resolve(paths, Tool::YtDlp)?;
+        Ok(Self::at(found.path).with_js_runtime(paths.js_runtime().cloned()))
+    }
+
+    /// The JavaScript runtime yt-dlp is told to use. `None` leaves yt-dlp to
+    /// find its own.
+    pub fn with_js_runtime(mut self, runtime: Option<JsRuntime>) -> Self {
+        self.js_runtime = runtime;
+        self
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// A yt-dlp command carrying the host's settings, for the caller to add
+    /// its own arguments to.
+    ///
+    /// The settings go first, so they stay options before the URL whatever
+    /// the caller appends.
+    pub fn command(&self) -> Command {
+        let mut command = Command::new(&self.path);
+        quiet(&mut command);
+        if let Some(runtime) = &self.js_runtime {
+            command.arg("--js-runtimes").arg(runtime.spec());
+        }
+        command
+    }
+}
+
 /// Locations the bundled copy might live in.
 ///
 /// `tool` is read only by the development branch below, which reconstructs the
@@ -453,6 +527,65 @@ mod tests {
         // Supplying only the other tool changes nothing for this one.
         let paths = AppPaths::new(dir.clone()).with_tool_paths(Some(dir.join("ffmpeg")), None);
         assert_eq!(resolve(&paths, Tool::YtDlp).unwrap().path, staged);
+    }
+
+    /// The arguments a command was built with, as strings.
+    fn args_of(command: &Command) -> Vec<String> {
+        command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// Android's yt-dlp has no JS runtime of its own to find, so the host names
+    /// youtubedl-android's quickjs. It goes first, ahead of the caller's own
+    /// arguments, so it is an option before the URL whatever the caller adds.
+    /// The host gives only the binary; the `RUNTIME:PATH` form is yt-dlp's.
+    #[test]
+    fn a_supplied_js_runtime_is_passed_to_yt_dlp() {
+        let yt_dlp = YtDlp::at(PathBuf::from("yt-dlp"))
+            .with_js_runtime(Some(JsRuntime::QuickJs(PathBuf::from("/app/lib/libqjs.so"))));
+
+        let mut command = yt_dlp.command();
+        command.args(["-J", "https://www.youtube.com/watch?v=x"]);
+
+        assert_eq!(command.get_program(), "yt-dlp");
+        assert_eq!(
+            args_of(&command),
+            [
+                "--js-runtimes",
+                "quickjs:/app/lib/libqjs.so",
+                "-J",
+                "https://www.youtube.com/watch?v=x"
+            ]
+        );
+    }
+
+    /// The desktop supplies none and keeps yt-dlp's own runtime search.
+    #[test]
+    fn without_a_js_runtime_yt_dlp_gets_only_the_callers_arguments() {
+        let mut command = YtDlp::at(PathBuf::from("yt-dlp")).command();
+        command.args(["-J", "https://www.youtube.com/watch?v=x"]);
+
+        assert_eq!(args_of(&command), ["-J", "https://www.youtube.com/watch?v=x"]);
+    }
+
+    /// Resolving through `AppPaths` carries both halves of what the host said.
+    #[test]
+    fn yt_dlp_resolved_from_app_paths_carries_the_hosts_js_runtime() {
+        let (dir, staged) = data_dir_with_staged_yt_dlp("js-runtime");
+
+        let paths = AppPaths::new(dir.clone())
+            .with_js_runtime(JsRuntime::QuickJs(PathBuf::from("/app/lib/libqjs.so")));
+        let yt_dlp = YtDlp::resolve(&paths).unwrap();
+        assert_eq!(yt_dlp.path(), staged);
+        assert_eq!(
+            args_of(&yt_dlp.command()),
+            ["--js-runtimes", "quickjs:/app/lib/libqjs.so"]
+        );
+
+        let yt_dlp = YtDlp::resolve(&AppPaths::new(dir)).unwrap();
+        assert!(args_of(&yt_dlp.command()).is_empty());
     }
 
     /// A source bundle and an empty staging directory, both freshly made.

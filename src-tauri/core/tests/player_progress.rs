@@ -354,7 +354,7 @@ async fn a_saved_youtube_track_streams() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         None,
         Default::default(),
     );
@@ -486,7 +486,7 @@ async fn a_saved_soundcloud_track_streams() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         None,
         Default::default(),
     );
@@ -568,7 +568,7 @@ async fn a_stream_can_be_seeked_and_reports_the_real_position() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         None,
         Default::default(),
     );
@@ -743,7 +743,7 @@ async fn replaying_a_stream_skips_the_resolve() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         None,
         Default::default(),
     );
@@ -871,7 +871,7 @@ async fn the_next_stream_is_ready_before_the_current_track_ends() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         None,
         Default::default(),
     );
@@ -995,7 +995,7 @@ async fn a_streamed_track_is_cached_and_replays_without_the_network() {
             recorder.clone(),
             db.pool.clone(),
             Some(std::path::PathBuf::from("ffmpeg")),
-            Some(std::path::PathBuf::from("yt-dlp")),
+            Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
             Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
             Default::default(),
         );
@@ -1115,7 +1115,7 @@ async fn commands_are_answered_while_a_track_is_loading() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         None,
         Default::default(),
     );
@@ -1361,7 +1361,7 @@ async fn a_track_left_part_way_through_is_fetched_for_offline() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
         Default::default(),
     );
@@ -1660,7 +1660,7 @@ async fn leaving_a_streamed_track_part_way_announces_the_cache_fill() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(base.join("no-such-yt-dlp.exe")),
+        Some(music_core::sidecar::YtDlp::at(base.join("no-such-yt-dlp.exe"))),
         Some(music_core::audio_cache::AudioCache::new(
             base.join("cache"),
         )),
@@ -2035,7 +2035,7 @@ async fn a_cache_copy_that_will_not_decode_is_thrown_away() {
         ffmpeg(),
         // Deliberately absent, so the retry after eviction fails immediately
         // instead of going to the network. Eviction is what is under test.
-        Some(base.join("no-such-yt-dlp.exe")),
+        Some(music_core::sidecar::YtDlp::at(base.join("no-such-yt-dlp.exe"))),
         Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
         Default::default(),
     );
@@ -2127,7 +2127,7 @@ async fn a_cache_copy_ffmpeg_complains_about_does_not_survive_the_play() {
         recorder.clone(),
         db.pool.clone(),
         Some(ffmpeg),
-        Some(base.join("no-such-yt-dlp.exe")),
+        Some(music_core::sidecar::YtDlp::at(base.join("no-such-yt-dlp.exe"))),
         Some(music_core::audio_cache::AudioCache::new(cache_dir.clone())),
         Default::default(),
     );
@@ -2308,7 +2308,7 @@ async fn the_bar_can_name_a_streamed_track() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         None,
         Default::default(),
     );
@@ -2451,7 +2451,7 @@ async fn the_bar_can_name_a_stream_chosen_mid_listen() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         None,
         Default::default(),
     );
@@ -2612,7 +2612,7 @@ async fn the_bar_can_name_a_stream_it_advanced_into() {
         recorder.clone(),
         db.pool.clone(),
         ffmpeg(),
-        Some(std::path::PathBuf::from("yt-dlp")),
+        Some(music_core::sidecar::YtDlp::at(std::path::PathBuf::from("yt-dlp"))),
         None,
         Default::default(),
     );
@@ -2999,7 +2999,8 @@ async fn the_reported_tracks_hand_over_without_a_gap() {
         .await
         .unwrap();
 
-    let yt_dlp = music_core::sidecar::staged_for_tests(music_core::sidecar::Tool::YtDlp);
+    let yt_dlp = music_core::sidecar::staged_for_tests(music_core::sidecar::Tool::YtDlp)
+        .map(music_core::sidecar::YtDlp::at);
     assert!(yt_dlp.is_some(), "the staged yt-dlp sidecar is missing");
 
     let recorder = Recorder::default();
@@ -4100,7 +4101,8 @@ async fn a_mixed_queue_hands_over_seamlessly_at_every_join() {
         .await
         .unwrap();
 
-    let yt_dlp = music_core::sidecar::staged_for_tests(music_core::sidecar::Tool::YtDlp);
+    let yt_dlp = music_core::sidecar::staged_for_tests(music_core::sidecar::Tool::YtDlp)
+        .map(music_core::sidecar::YtDlp::at);
     assert!(yt_dlp.is_some(), "the staged yt-dlp sidecar is missing");
 
     let recorder = Recorder::default();

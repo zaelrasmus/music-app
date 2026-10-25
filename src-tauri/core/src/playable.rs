@@ -69,7 +69,7 @@ pub enum PlayableSource {
 /// added later without the player or the commands changing shape.
 pub async fn get_playable_source(
     track: &PlayableTrack,
-    yt_dlp: Option<&std::path::Path>,
+    yt_dlp: Option<&crate::sidecar::YtDlp>,
     stream_urls: &StreamUrlCache,
     audio_cache: Option<&AudioCache>,
     encoding: Encoding,
@@ -309,7 +309,7 @@ mod tests {
     async fn a_url_that_does_not_match_its_provider_is_refused() {
         let error = get_playable_source(
             &remote_track("soundcloud", "saved", None, Some(YT_URL)),
-            Some(std::path::Path::new("yt-dlp")),
+            Some(&crate::sidecar::YtDlp::at(PathBuf::from("yt-dlp"))),
         &StreamUrlCache::default(),
         None,
         Encoding::Preferred,

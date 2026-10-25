@@ -523,17 +523,17 @@ pub(crate) mod network_tests {
     use crate::youtube::flat_playlist_at;
     use std::path::PathBuf;
 
-    pub(crate) fn yt_dlp() -> PathBuf {
+    pub(crate) fn yt_dlp() -> crate::sidecar::YtDlp {
         // The staged copy first, which is the binary the app itself runs.
         // Falling back to PATH keeps this working on a machine that has never
         // launched the app.
         let staged = dirs_app_data()
             .map(|dir| dir.join("bin").join(if cfg!(windows) { "yt-dlp.exe" } else { "yt-dlp" }));
 
-        match staged {
+        crate::sidecar::YtDlp::at(match staged {
             Some(path) if path.is_file() => path,
             _ => PathBuf::from("yt-dlp"),
-        }
+        })
     }
 
     fn dirs_app_data() -> Option<PathBuf> {

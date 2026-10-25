@@ -14,7 +14,6 @@
 //! so the worst case is the old behaviour plus one wasted attempt.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -114,7 +113,7 @@ impl StreamUrlCache {
     /// Returns a playable stream URL, resolving only when necessary.
     pub async fn resolve(
         &self,
-        yt_dlp: &Path,
+        yt_dlp: &crate::sidecar::YtDlp,
         page_url: &str,
         encoding: Encoding,
     ) -> Result<String, String> {

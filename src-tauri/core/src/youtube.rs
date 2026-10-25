@@ -1,12 +1,10 @@
-use std::process::Command;
-
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
 use crate::collections::Collection;
 use crate::paths::AppPaths;
 use crate::providers::{Provider, SearchKind};
-use crate::sidecar::{self, Tool};
+use crate::sidecar::YtDlp;
 
 /// Runs yt-dlp with `args` and returns stdout.
 ///
@@ -15,15 +13,15 @@ use crate::sidecar::{self, Tool};
 /// unusable for the raw PCM byte stream ffmpeg will produce. Keeping one
 /// spawning mechanism for both tools avoids two ways of doing the same thing.
 ///
-/// Takes the path rather than an `AppHandle`: playback resolution runs on the
+/// Takes yt-dlp rather than an `AppHandle`: playback resolution runs on the
 /// coordinator, which deliberately has none, and a test needs to be able to
 /// point this at a real binary without a running app.
-async fn run_at(yt_dlp: std::path::PathBuf, args: Vec<String>) -> Result<String, String> {
+async fn run_at(yt_dlp: YtDlp, args: Vec<String>) -> Result<String, String> {
     // yt-dlp takes seconds -- ~4 for a search, ~7 to resolve a stream -- and is
     // a blocking process spawn. Running it inline would park a runtime worker
     // for that whole time, stalling every other command including playback.
     let output = crate::runtime::spawn_blocking(move || {
-        crate::sidecar::quiet(Command::new(&yt_dlp).args(&args)).output()
+        yt_dlp.command().args(&args).output()
     })
     .await
     .map_err(|e| format!("yt-dlp task failed: {e}"))?
@@ -246,8 +244,7 @@ pub(crate) async fn flat_playlist(
     target: &str,
     limit: Option<u32>,
 ) -> Result<SearchResponse, String> {
-    let tool = sidecar::resolve(paths, Tool::YtDlp)?;
-    flat_playlist_at(tool.path, target, limit).await
+    flat_playlist_at(YtDlp::resolve(paths)?, target, limit).await
 }
 
 /// Same, for callers that already know where yt-dlp lives.
@@ -256,7 +253,7 @@ pub(crate) async fn flat_playlist(
 /// without an `AppHandle`, which is what lets a test point it at a real
 /// service and check what actually comes back.
 pub(crate) async fn flat_playlist_at(
-    yt_dlp: std::path::PathBuf,
+    yt_dlp: YtDlp,
     target: &str,
     limit: Option<u32>,
 ) -> Result<SearchResponse, String> {
@@ -580,7 +577,7 @@ pub async fn search_provider(
 /// [`crate::stream_urls::Encoding`]. It is not a fixed preference because a
 /// stream that will not decode has to be retried as a different one.
 pub async fn resolve_stream_url(
-    yt_dlp: &std::path::Path,
+    yt_dlp: &YtDlp,
     page_url: &str,
     encoding: crate::stream_urls::Encoding,
 ) -> Result<ResolvedStream, String> {
@@ -591,7 +588,7 @@ pub async fn resolve_stream_url(
     }
 
     let stdout = run_at(
-        yt_dlp.to_path_buf(),
+        yt_dlp.clone(),
         vec![
             "-f".to_string(),
             encoding.selector().to_string(),
@@ -758,8 +755,7 @@ pub async fn track_artists(
         return Err("That is not a YouTube link.".to_string());
     }
 
-    let tool = sidecar::resolve(paths, Tool::YtDlp)?;
-    let credits = credits_at(tool.path, &url).await?;
+    let credits = credits_at(YtDlp::resolve(paths)?, &url).await?;
 
     let artists = credits.artists();
 
@@ -789,7 +785,7 @@ pub async fn track_artists(
 /// reachable without an `AppHandle`, which is what lets a test point it at the
 /// real service and check what actually comes back.
 pub(crate) async fn credits_at(
-    yt_dlp: std::path::PathBuf,
+    yt_dlp: YtDlp,
     page_url: &str,
 ) -> Result<Credits, String> {
     let stdout = run_at(
@@ -1007,7 +1003,9 @@ mod resolve_tests {
     #[tokio::test]
     #[ignore = "hits the live YouTube service"]
     async fn a_real_collaboration_names_all_three_artists() {
-        let yt_dlp = std::path::PathBuf::from("binaries/yt-dlp-x86_64-pc-windows-msvc.exe");
+        let yt_dlp = YtDlp::at(std::path::PathBuf::from(
+            "binaries/yt-dlp-x86_64-pc-windows-msvc.exe",
+        ));
         let started = std::time::Instant::now();
 
         let artists = credits_at(yt_dlp, "https://www.youtube.com/watch?v=XGKJxb2b3ZI")

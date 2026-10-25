@@ -652,7 +652,7 @@ mod network_tests {
             eprintln!("SKIP: no staged ffmpeg");
             return;
         };
-        let Some(yt_dlp) = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp) else {
+        let Some(yt_dlp) = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp).map(crate::sidecar::YtDlp::at) else {
             eprintln!("SKIP: no staged yt-dlp");
             return;
         };
@@ -759,7 +759,7 @@ mod network_tests {
         let Some(ffmpeg) = ffmpeg() else {
             return;
         };
-        let Some(yt_dlp) = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp) else {
+        let Some(yt_dlp) = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp).map(crate::sidecar::YtDlp::at) else {
             return;
         };
 

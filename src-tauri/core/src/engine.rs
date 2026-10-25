@@ -5533,7 +5533,7 @@ mod staleness_tests {
     fn a_decode_left_waiting_still_produces_audio() {
         let ffmpeg = crate::sidecar::staged_for_tests(crate::sidecar::Tool::Ffmpeg)
             .expect("the staged ffmpeg sidecar is missing");
-        let yt_dlp = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp)
+        let yt_dlp = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp).map(crate::sidecar::YtDlp::at)
             .expect("the staged yt-dlp sidecar is missing");
 
         // The first of the two tracks that were reported as still gapping.
@@ -5608,7 +5608,7 @@ mod tail_tests {
     fn measure(page: &str, stored_secs: f64) {
         let ffmpeg = crate::sidecar::staged_for_tests(crate::sidecar::Tool::Ffmpeg)
             .expect("the staged ffmpeg sidecar is missing");
-        let yt_dlp = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp)
+        let yt_dlp = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp).map(crate::sidecar::YtDlp::at)
             .expect("the staged yt-dlp sidecar is missing");
 
         let url = tokio::runtime::Runtime::new()
@@ -5679,7 +5679,7 @@ mod prepare_cost_tests {
     fn what_preparing_a_cold_stream_costs() {
         let ffmpeg = crate::sidecar::staged_for_tests(crate::sidecar::Tool::Ffmpeg)
             .expect("the staged ffmpeg sidecar is missing");
-        let yt_dlp = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp)
+        let yt_dlp = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp).map(crate::sidecar::YtDlp::at)
             .expect("the staged yt-dlp sidecar is missing");
 
         let runtime = tokio::runtime::Runtime::new().unwrap();
@@ -5729,7 +5729,7 @@ mod prepare_cost_tests {
     #[test]
     #[ignore = "network"]
     fn a_cached_url_costs_nothing_to_resolve_again() {
-        let yt_dlp = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp)
+        let yt_dlp = crate::sidecar::staged_for_tests(crate::sidecar::Tool::YtDlp).map(crate::sidecar::YtDlp::at)
             .expect("the staged yt-dlp sidecar is missing");
         let page = "https://www.youtube.com/watch?v=MdJGOEEJA4I";
         let cache = crate::stream_urls::StreamUrlCache::default();

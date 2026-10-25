@@ -10,7 +10,7 @@ use crate::download_dir::DownloadDir;
 use crate::events::Events;
 use crate::paths::AppPaths;
 use crate::providers::Provider;
-use crate::sidecar::{self, Tool};
+use crate::sidecar::{self, Tool, YtDlp};
 
 /// Tracks currently downloading, so a double-click cannot start two writes to
 /// the same file.
@@ -141,7 +141,7 @@ pub(crate) async fn fetch_track(deps: &Downloader, track_id: i64) -> Result<(), 
         ));
     }
 
-    let yt_dlp = sidecar::resolve(paths, Tool::YtDlp)?.path;
+    let yt_dlp = YtDlp::resolve(paths)?;
     let ffmpeg = sidecar::resolve(paths, Tool::Ffmpeg)?.path;
     // Read per download rather than once at startup, because it is a setting:
     // the answer can change between one download and the next.
@@ -195,7 +195,7 @@ pub(crate) async fn fetch_track(deps: &Downloader, track_id: i64) -> Result<(), 
 /// Everything about it is best effort. Failure leaves the track exactly as
 /// uncached as it already was.
 pub async fn fetch_into_cache(
-    yt_dlp: &Path,
+    yt_dlp: &YtDlp,
     ffmpeg: &Path,
     page_url: &str,
     pending: crate::audio_cache::PendingCache,
@@ -205,8 +205,7 @@ pub async fn fetch_into_cache(
     for attempt in 1..=FETCH_ATTEMPTS {
         // A fresh URL each time: the signed links are short-lived enough that
         // retrying the same one just fails again.
-        let (url, _extension, _uploaded_at) =
-            resolve_format(yt_dlp.to_path_buf(), page_url).await?;
+        let (url, _extension, _uploaded_at) = resolve_format(yt_dlp.clone(), page_url).await?;
 
         match copy_stream(ffmpeg.to_path_buf(), &url, &pending.partial).await {
             Ok(()) => {
@@ -255,7 +254,7 @@ const FETCH_ATTEMPTS: usize = 3;
 /// Returns the finished and partial paths, with the audio already at the
 /// partial one, plus whatever the resolve learned about the upload date.
 async fn fetch_with_retries(
-    yt_dlp: &Path,
+    yt_dlp: &YtDlp,
     ffmpeg: &Path,
     page_url: &str,
     name_key: &str,
@@ -264,8 +263,7 @@ async fn fetch_with_retries(
     let mut last_error = String::new();
 
     for attempt in 1..=FETCH_ATTEMPTS {
-        let (url, extension, uploaded_at) =
-            resolve_format(yt_dlp.to_path_buf(), page_url).await?;
+        let (url, extension, uploaded_at) = resolve_format(yt_dlp.clone(), page_url).await?;
 
         let final_path = dir.join(final_file_name(name_key, &extension));
         let partial_path = dir.join(partial_file_name(name_key, &extension));
@@ -307,13 +305,14 @@ async fn fetch_with_retries(
 /// Both in one invocation: yt-dlp takes seconds to start, and asking twice
 /// would also risk the two answers describing different formats.
 async fn resolve_format(
-    yt_dlp: PathBuf,
+    yt_dlp: YtDlp,
     page_url: &str,
 ) -> Result<(String, String, Option<i64>), String> {
     let url = page_url.to_string();
 
     let output = crate::runtime::spawn_blocking(move || {
-        crate::sidecar::quiet(&mut Command::new(&yt_dlp))
+        yt_dlp
+            .command()
             .args(["-f", "bestaudio[ext=m4a]/bestaudio"])
             // Timestamp last on purpose: `--print` writes in flag order, so
             // appending leaves the two positions parsed below exactly where
@@ -546,7 +545,7 @@ mod network_tests {
         // so never hit the one production used.
         let fetched = fetch_with_retries(
             // Both tools come off PATH here; the app resolves them via `sidecar`.
-            Path::new("yt-dlp"),
+            &YtDlp::at(PathBuf::from("yt-dlp")),
             Path::new("ffmpeg"),
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
             "youtube-dQw4w9WgXcQ",

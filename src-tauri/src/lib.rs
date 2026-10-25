@@ -133,9 +133,7 @@ pub fn run() {
 
             // Resolved once: the coordinator needs it to turn a saved YouTube
             // track into a playable stream.
-            let yt_dlp = music_core::sidecar::resolve(&paths, music_core::sidecar::Tool::YtDlp)
-                .ok()
-                .map(|found| found.path);
+            let yt_dlp = music_core::sidecar::YtDlp::resolve(&paths).ok();
 
             // Disposable copies of streamed audio, so replaying or seeking
             // backwards does not fetch the same bytes twice.

@@ -593,7 +593,7 @@ struct Coordinator<E: PlayerEvents> {
     pool: SqlitePool,
     /// Handed in at startup: the coordinator has no `AppHandle` to resolve it
     /// from, and doing so per play would repeat the lookup needlessly.
-    yt_dlp: Option<std::path::PathBuf>,
+    yt_dlp: Option<crate::sidecar::YtDlp>,
     /// Tracks a background loudness sample has been started for.
     ///
     /// Once each, per session. Without it a track that cannot be measured
@@ -663,7 +663,7 @@ pub fn spawn<E: PlayerEvents>(
     events: E,
     pool: SqlitePool,
     ffmpeg: Option<std::path::PathBuf>,
-    yt_dlp: Option<std::path::PathBuf>,
+    yt_dlp: Option<crate::sidecar::YtDlp>,
     audio_cache: Option<AudioCache>,
     active_output: crate::device_watch::ActiveOutput,
 ) -> PlayerHandle {
@@ -680,7 +680,7 @@ pub fn spawn_with_preferences<E: PlayerEvents>(
     events: E,
     pool: SqlitePool,
     ffmpeg: Option<std::path::PathBuf>,
-    yt_dlp: Option<std::path::PathBuf>,
+    yt_dlp: Option<crate::sidecar::YtDlp>,
     audio_cache: Option<AudioCache>,
     active_output: crate::device_watch::ActiveOutput,
     preferences: Preferences,
@@ -692,7 +692,7 @@ fn start<E: PlayerEvents>(
     events: E,
     pool: SqlitePool,
     ffmpeg: Option<std::path::PathBuf>,
-    yt_dlp: Option<std::path::PathBuf>,
+    yt_dlp: Option<crate::sidecar::YtDlp>,
     audio_cache: Option<AudioCache>,
     active_output: crate::device_watch::ActiveOutput,
     preferences: Option<Preferences>,
@@ -1605,7 +1605,7 @@ impl<E: PlayerEvents> Coordinator<E> {
                 &engine,
                 &urls,
                 cache.as_ref(),
-                yt_dlp.as_deref(),
+                yt_dlp.as_ref(),
                 track_id,
                 start_at,
                 epoch,
@@ -2258,7 +2258,7 @@ impl<E: PlayerEvents> Coordinator<E> {
                 if let Some(measured) = sample_playing_track(
                     &pool,
                     ffmpeg,
-                    yt_dlp.as_deref(),
+                    yt_dlp.as_ref(),
                     &stream_urls,
                     cache.as_ref(),
                     track_id,
@@ -2276,7 +2276,7 @@ impl<E: PlayerEvents> Coordinator<E> {
             crate::loudness::ensure_measured(
                 &pool,
                 ffmpeg.as_deref(),
-                yt_dlp.as_deref(),
+                yt_dlp.as_ref(),
                 cache.as_ref(),
                 track_id,
             )
@@ -2316,7 +2316,7 @@ impl<E: PlayerEvents> Coordinator<E> {
                 &pool,
                 &urls,
                 cache.as_ref(),
-                yt_dlp.as_deref(),
+                yt_dlp.as_ref(),
                 track_id,
                 Encoding::Preferred,
             )
@@ -2444,7 +2444,7 @@ impl<E: PlayerEvents> Coordinator<E> {
             let measured = sample_playing_track(
                 &pool,
                 &ffmpeg,
-                yt_dlp.as_deref(),
+                yt_dlp.as_ref(),
                 &stream_urls,
                 audio_cache.as_ref(),
                 track_id,
@@ -2783,7 +2783,7 @@ async fn load_track(
     engine: &AudioEngine,
     urls: &StreamUrlCache,
     cache: Option<&AudioCache>,
-    yt_dlp: Option<&std::path::Path>,
+    yt_dlp: Option<&crate::sidecar::YtDlp>,
     track_id: i64,
     start_at: Duration,
     epoch: u64,
@@ -2858,7 +2858,7 @@ async fn resolve_track(
     pool: &SqlitePool,
     urls: &StreamUrlCache,
     cache: Option<&AudioCache>,
-    yt_dlp: Option<&std::path::Path>,
+    yt_dlp: Option<&crate::sidecar::YtDlp>,
     track_id: i64,
     encoding: Encoding,
 ) -> Result<crate::playable::PlayableSource, String> {
@@ -2907,7 +2907,7 @@ async fn forget_stream_url(pool: &SqlitePool, urls: &StreamUrlCache, track_id: i
 async fn prefetch(
     pool: &SqlitePool,
     urls: &StreamUrlCache,
-    yt_dlp: &std::path::Path,
+    yt_dlp: &crate::sidecar::YtDlp,
     track_id: i64,
 ) {
     let Ok(Some(row)) =
@@ -3511,7 +3511,7 @@ pub async fn equalizer_bands() -> Vec<f32> {
 async fn sample_playing_track(
     pool: &SqlitePool,
     ffmpeg: &std::path::Path,
-    yt_dlp: Option<&std::path::Path>,
+    yt_dlp: Option<&crate::sidecar::YtDlp>,
     stream_urls: &StreamUrlCache,
     audio_cache: Option<&crate::audio_cache::AudioCache>,
     track_id: i64,

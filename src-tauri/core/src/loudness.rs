@@ -412,7 +412,7 @@ async fn measure_and_record(
 pub async fn ensure_measured(
     pool: &SqlitePool,
     ffmpeg: Option<&Path>,
-    yt_dlp: Option<&Path>,
+    yt_dlp: Option<&crate::sidecar::YtDlp>,
     cache: Option<&AudioCache>,
     track_id: i64,
 ) -> bool {

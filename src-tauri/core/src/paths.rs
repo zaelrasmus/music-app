@@ -8,7 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::sidecar::Tool;
+use crate::sidecar::{JsRuntime, Tool};
 
 #[derive(Debug, Clone)]
 pub struct AppPaths {
@@ -16,6 +16,7 @@ pub struct AppPaths {
     ffmpeg: Option<PathBuf>,
     yt_dlp: Option<PathBuf>,
     default_download_dir: Option<PathBuf>,
+    js_runtime: Option<JsRuntime>,
 }
 
 impl AppPaths {
@@ -25,6 +26,7 @@ impl AppPaths {
             ffmpeg: None,
             yt_dlp: None,
             default_download_dir: None,
+            js_runtime: None,
         }
     }
 
@@ -55,6 +57,22 @@ impl AppPaths {
         self.ffmpeg = ffmpeg;
         self.yt_dlp = yt_dlp;
         self
+    }
+
+    /// The JavaScript runtime yt-dlp should use.
+    ///
+    /// The desktop supplies none and leaves yt-dlp to find one itself. Android
+    /// has to: youtubedl-android ships quickjs as a library-named binary in the
+    /// app's native library directory, where yt-dlp would never look, and
+    /// without a runtime yt-dlp's YouTube extraction is deprecated.
+    pub fn with_js_runtime(mut self, runtime: JsRuntime) -> Self {
+        self.js_runtime = Some(runtime);
+        self
+    }
+
+    /// The host's JavaScript runtime for yt-dlp, if it named one.
+    pub fn js_runtime(&self) -> Option<&JsRuntime> {
+        self.js_runtime.as_ref()
     }
 
     /// The per-user directory the app owns: database, staged tools, caches.

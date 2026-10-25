@@ -383,7 +383,9 @@ mod network_tests {
     #[tokio::test]
     #[ignore = "hits the live YouTube service"]
     async fn a_real_youtube_mix_returns_related_tracks() {
-        let yt_dlp = std::path::PathBuf::from("binaries/yt-dlp-x86_64-pc-windows-msvc.exe");
+        let yt_dlp = crate::sidecar::YtDlp::at(std::path::PathBuf::from(
+            "binaries/yt-dlp-x86_64-pc-windows-msvc.exe",
+        ));
         let seed = seed("g5hNb0mPu2Y");
         let started = std::time::Instant::now();
 
