@@ -80,4 +80,8 @@ dependencies {
     // collectAsStateWithLifecycle: the screens stop collecting core state
     // while the activity is in the background.
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    // T17: each bottom tab keeps its own back stack, scroll and ViewModel
+    // (the loaded list), and the full player is a destination above them.
+    implementation("androidx.navigation:navigation-compose:2.10.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
 }

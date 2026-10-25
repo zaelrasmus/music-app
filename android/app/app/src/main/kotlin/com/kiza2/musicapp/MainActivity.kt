@@ -26,7 +26,9 @@ class MainActivity : ComponentActivity() {
     private val requestMusicAccess =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             Log.i(TAG, "music access: ${SharedMusic.permission} granted=$granted")
-            if (granted) host.onMusicAccessGranted()
+            // Registers the folder on a new grant, once, whichever of this and
+            // onResume sees it first.
+            host.checkMusicAccess()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,7 +38,15 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, PlaybackService::class.java))
         startDemoIfAsked(intent)
 
-        setContent { MusicTheme { AppShell(host) } }
+        setContent {
+            MusicTheme {
+                AppShell(
+                    host,
+                    // T17: the library's empty state asks through the same launcher.
+                    onRequestMusicAccess = { requestMusicAccess.launch(SharedMusic.permission) },
+                )
+            }
+        }
 
         if (SharedMusic.isGranted(this)) {
             Log.i(TAG, "music access: ${SharedMusic.permission} already granted")
@@ -44,6 +54,12 @@ class MainActivity : ComponentActivity() {
             Log.i(TAG, "music access: requesting ${SharedMusic.permission}")
             requestMusicAccess.launch(SharedMusic.permission)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The grant can change in the system settings while the app is away.
+        host.checkMusicAccess()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -405,7 +405,26 @@ UI (D2)
       5x/s. Core notes: a failed load skips silently to the next track;
       yt-dlp's raw error reaches the snackbar. Commit: `feat(android):
       Compose app shell, now-playing bar and player screen`.
-- [ ] T17 Library and search screens.
+- [x] T17 Library and search screens.
+      Done (worker; first run errored, resumed on its tree; Kotlin + res
+      only): navigation-compose 2.10.2 + lifecycle-viewmodel-compose 2.11.0;
+      each tab keeps its back stack, scroll and ViewModel, the full player
+      is a destination. Library: `queryLibrary(sort, direction)` (every core
+      Sort except CUSTOM), artists via `groupTracksByArtist`, play from row
+      (context "Library"), Play next / Add to queue, tag edit via
+      `updateTrackMetadata`, rescan with ScanProgress, music-access card.
+      Search: library + YouTube/SoundCloud (`listProviders`) + YouTube Music;
+      remote results saved (`saveRemoteTrack`) before play/queue; remote
+      searches on their own 2-thread dispatcher so player commands are
+      never stuck behind a ~5 s yt-dlp run. Home = recently played.
+      Emulator (screenshots D:/Android/scratch/t17/): every brief item
+      passed; normal launch 0 errors, no autoplay, restore in the bar. Not
+      exercised: the empty-library message. Open: the chosen sort is not
+      kept across restarts (the desktop saves it through generic settings
+      commands the bridge does not expose); rows do not show a missing
+      track's state; yt-dlp's raw error text reaches the UI (core). Test
+      data on the emulator: 30 tones in Music/t17-scroll, remote tracks
+      174-176. Commit: `feat(android): library and search screens`.
 - [ ] T18 Playlists, queue, downloads screens.
 - [ ] T19 Settings (incl. yt-dlp status) and credits/licences (D5).
 
@@ -420,8 +439,8 @@ Release (D4, D5)
 D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
 `feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
 done. T13, T15, T15a done. T14 waits for the user (phone, a real call,
-wired + Bluetooth headphones, 15+ min on battery). T16 done; next (L7):
-T17 library + search screens, then T18, T19.
+wired + Bluetooth headphones, 15+ min on battery). T16, T17 done; next
+(L7): T18 playlists, queue, downloads screens, then T19.
 Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then

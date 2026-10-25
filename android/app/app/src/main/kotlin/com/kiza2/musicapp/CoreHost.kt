@@ -12,6 +12,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import uniffi.music_ffi.Core
 import uniffi.music_ffi.FfiException
 import uniffi.music_ffi.coreVersion
@@ -68,6 +69,19 @@ class CoreHost(context: Context) {
     // Rescans block for as long as the folders take; not on [calls].
     private val libraryCalls = Executors.newSingleThreadExecutor { Thread(it, "core-library") }
 
+    /**
+     * For reads that run yt-dlp (provider searches, ~5 s): off [calls], so
+     * the player's commands never wait behind one. Two threads, so a search
+     * the user already replaced does not hold up the next.
+     */
+    val searchDispatcher: CoroutineDispatcher =
+        Executors.newFixedThreadPool(2) { Thread(it, "core-search") }.asCoroutineDispatcher()
+
+    private val musicAccessFlow = MutableStateFlow(SharedMusic.isGranted(this.context))
+
+    /** Whether [SharedMusic.permission] is granted, as of the last [checkMusicAccess]. */
+    val musicAccess: StateFlow<Boolean> = musicAccessFlow.asStateFlow()
+
     /** Builds the core on its own thread, once per process. */
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -107,9 +121,39 @@ class CoreHost(context: Context) {
         }
     }
 
+    /**
+     * Re-reads the grant, which can change in the system settings while the
+     * app is away. A new grant registers the folder ([onMusicAccessGranted]).
+     */
+    fun checkMusicAccess() {
+        val granted = SharedMusic.isGranted(context)
+        if (musicAccessFlow.getAndUpdate { granted } != granted && granted) onMusicAccessGranted()
+    }
+
+    /**
+     * The library screen's Rescan: the core's rescan of every folder, on the
+     * library thread. Its progress arrives as `AppEvent.ScanProgress` and
+     * `ScanFinished`; a refusal reaches the screens like the core's errors.
+     * [onDone] runs on the library thread once the core returns, either way.
+     */
+    fun rescan(onDone: () -> Unit = {}) {
+        val target = services.value ?: return onDone()
+        libraryCalls.execute {
+            try {
+                Log.i(TAG, "rescan: ${target.library.rescanLibrary()}")
+            } catch (e: FfiException) {
+                Log.w(TAG, "rescan refused: ${e.message}")
+                events.commandFailed(e.message ?: e.toString())
+            } catch (e: Exception) {
+                Log.e(TAG, "rescan failed", e)
+            } finally {
+                onDone()
+            }
+        }
+    }
+
     /** The user granted [SharedMusic.permission]: register the folder and pick up its files. */
-    fun onMusicAccessGranted() {
-        if (!SharedMusic.isGranted(context)) return
+    private fun onMusicAccessGranted() {
         ready.thenAcceptAsync({ services ->
             try {
                 addFolder(services.library, SharedMusic.folder())
