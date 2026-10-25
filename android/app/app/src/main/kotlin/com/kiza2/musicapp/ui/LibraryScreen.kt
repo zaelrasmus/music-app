@@ -1,6 +1,5 @@
 package com.kiza2.musicapp.ui
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -59,12 +58,12 @@ import uniffi.music_ffi.Track
  * music access is off, the reason and the permission request.
  */
 @Composable
-internal fun LibraryScreen(host: CoreHost, onRequestMusicAccess: () -> Unit) {
-    CoreGate(host) { services -> LibraryContent(host, services, onRequestMusicAccess) }
+internal fun LibraryScreen(host: CoreHost, menu: TrackMenu, onRequestMusicAccess: () -> Unit) {
+    CoreGate(host) { services -> LibraryContent(host, services, menu, onRequestMusicAccess) }
 }
 
 @Composable
-private fun LibraryContent(host: CoreHost, services: CoreServices, onRequestMusicAccess: () -> Unit) {
+private fun LibraryContent(host: CoreHost, services: CoreServices, menu: TrackMenu, onRequestMusicAccess: () -> Unit) {
     val model: LibraryViewModel = viewModel()
     val musicAccess by host.musicAccess.collectAsStateWithLifecycle()
     // One per mode, so switching keeps each list where it was.
@@ -81,8 +80,8 @@ private fun LibraryContent(host: CoreHost, services: CoreServices, onRequestMusi
         if (!musicAccess) MusicAccessCard(onRequestMusicAccess)
         Box(Modifier.weight(1f)) {
             when (model.mode) {
-                LibraryMode.TRACKS -> TrackList(model, services, tracksList, musicAccess)
-                LibraryMode.ARTISTS -> ArtistList(model, services, artistsList, musicAccess)
+                LibraryMode.TRACKS -> TrackList(model, services, menu, tracksList, musicAccess)
+                LibraryMode.ARTISTS -> ArtistList(model, services, menu, artistsList, musicAccess)
             }
         }
     }
@@ -213,27 +212,25 @@ private fun MusicAccessCard(onRequestMusicAccess: () -> Unit) {
 }
 
 @Composable
-private fun TrackList(model: LibraryViewModel, services: CoreServices, state: LazyListState, musicAccess: Boolean) {
+private fun TrackList(model: LibraryViewModel, services: CoreServices, menu: TrackMenu, state: LazyListState, musicAccess: Boolean) {
     val tracks = model.tracks ?: return Loading()
     if (tracks.isEmpty()) return EmptyLibrary(musicAccess)
     val ids = tracks.map { it.id }
-    val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), state = state) {
         item(key = "count") { CountLine(tracks.size) }
         itemsIndexed(tracks, key = { _, track -> track.id }) { index, track ->
-            TrackRow(track, services.coverDir, onPlay = { model.play(ids, index) }, actions = rowActions(model, track, context))
+            TrackRow(track, services.coverDir, onPlay = { model.play(ids, index) }, actions = rowActions(model, menu, track))
         }
     }
 }
 
 @Composable
-private fun ArtistList(model: LibraryViewModel, services: CoreServices, state: LazyListState, musicAccess: Boolean) {
+private fun ArtistList(model: LibraryViewModel, services: CoreServices, menu: TrackMenu, state: LazyListState, musicAccess: Boolean) {
     val groups = model.groups ?: return Loading()
     if (groups.isEmpty()) return EmptyLibrary(musicAccess)
     // The whole list as shown plays from the tapped row, as on desktop.
     val ids = groups.flatMap { group -> group.tracks.map { it.id } }
     val offsets = groups.runningFold(0) { at, group -> at + group.tracks.size }
-    val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), state = state) {
         groups.forEachIndexed { groupIndex, group ->
             item(key = "artist:$groupIndex:${group.artist}") {
@@ -249,25 +246,15 @@ private fun ArtistList(model: LibraryViewModel, services: CoreServices, state: L
                     track,
                     services.coverDir,
                     onPlay = { model.play(ids, offsets[groupIndex] + trackIndex) },
-                    actions = rowActions(model, track, context),
+                    actions = rowActions(model, menu, track),
                 )
             }
         }
     }
 }
 
-private fun rowActions(model: LibraryViewModel, track: Track, context: Context) =
-    RowActions(
-        onPlayNext = {
-            model.playNext(track)
-            context.confirm(R.string.confirm_play_next, track.title)
-        },
-        onAddToQueue = {
-            model.addToQueue(track)
-            context.confirm(R.string.confirm_add_to_queue, track.title)
-        },
-        onEdit = { model.editor.start(track) },
-    )
+private fun rowActions(model: LibraryViewModel, menu: TrackMenu, track: Track) =
+    menu.forTrack(track, onEdit = { model.editor.start(track) })
 
 @Composable
 private fun CountLine(count: Int) {

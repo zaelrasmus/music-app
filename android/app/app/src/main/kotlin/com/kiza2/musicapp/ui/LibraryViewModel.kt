@@ -105,10 +105,6 @@ internal class LibraryViewModel(application: Application) : AndroidViewModel(app
         host.call { it.player.playQueue(ids, index.toUInt(), contextName) }
     }
 
-    fun playNext(track: Track) = host.call { it.player.playNext(track.id) }
-
-    fun addToQueue(track: Track) = host.call { it.player.addToQueue(track.id) }
-
     fun refresh() {
         val services = host.services.value ?: return
         val chosenMode = mode

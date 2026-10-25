@@ -425,7 +425,28 @@ UI (D2)
       track's state; yt-dlp's raw error text reaches the UI (core). Test
       data on the emulator: 30 tones in Music/t17-scroll, remote tracks
       174-176. Commit: `feat(android): library and search screens`.
-- [ ] T18 Playlists, queue, downloads screens.
+- [x] T18 Playlists, queue, downloads screens.
+      Done (worker, Kotlin + res only): Playlists tab as a nested graph
+      (list with the core's sorts, create/rename/delete with confirm, a
+      playlist screen: play from row as its context + `markPlaylistPlayed`,
+      Move up/down via `reorderPlaylistTrack`, remove, cover from the photo
+      picker via `setPlaylistCover`/clear, download; Import: collections
+      search/expand on `searchDispatcher`, `saveRemoteTracks` +
+      `importPlaylist` as desktop). Shared row menu (`TrackMenu`): Play
+      next, Add to queue, Add to playlist (added/skipped shown), Download /
+      Delete the download, Edit; remote rows save first. Queue screen
+      (full screen, from the bar and the player): live queue events,
+      remove, Move up/down, play a row, clear. Downloads (from the
+      Playlists header): folder, jobs grouped by playlist, cancel, clear
+      finished, delete file. Emulator (screenshots D:/Android/scratch/t18/
+      01-57): every brief item; normal launch 0 E / 0 W, no autoplay,
+      restore in the bar. Open: jobs report state only, no percentage
+      (core + bridge); `deleteDownload` sends no event, so an already
+      loaded Library/Search row updates its label on the next read; not
+      exercised: a FAILED job, a non-YouTube collection search. Test data
+      left: remote tracks 177-193 (no delete-track command), a picker image
+      in /sdcard/Pictures. Commit: `feat(android): playlists, queue and
+      downloads screens`.
 - [ ] T19 Settings (incl. yt-dlp status) and credits/licences (D5).
 
 Release (D4, D5)
@@ -439,8 +460,9 @@ Release (D4, D5)
 D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
 `feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
 done. T13, T15, T15a done. T14 waits for the user (phone, a real call,
-wired + Bluetooth headphones, 15+ min on battery). T16, T17 done; next
-(L7): T18 playlists, queue, downloads screens, then T19.
+wired + Bluetooth headphones, 15+ min on battery). T16-T18 done; next
+(L7): T19 settings (incl. download folder, audio cache, yt-dlp status)
+and credits/licences (D5).
 Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then

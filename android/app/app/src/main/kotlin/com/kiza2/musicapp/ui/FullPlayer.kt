@@ -51,6 +51,7 @@ internal fun FullPlayer(
     coverDir: File?,
     snackbar: SnackbarHostState,
     onClose: () -> Unit,
+    onQueue: () -> Unit,
 ) {
     val entry = nowPlaying.entry
     val status = nowPlaying.status
@@ -65,6 +66,10 @@ internal fun FullPlayer(
                         painterResource(R.drawable.ic_expand_more),
                         contentDescription = stringResource(R.string.cd_close_player),
                     )
+                }
+                Spacer(Modifier.weight(1f))
+                IconButton(onClick = onQueue) {
+                    Icon(painterResource(R.drawable.ic_queue_music), contentDescription = stringResource(R.string.cd_queue))
                 }
             }
             Spacer(Modifier.weight(1f))

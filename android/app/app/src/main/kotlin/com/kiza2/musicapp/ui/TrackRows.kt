@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -41,12 +43,15 @@ import kotlinx.coroutines.withContext
 import uniffi.music_ffi.FfiException
 import uniffi.music_ffi.Track
 
-/** A row's menu (T17): queue actions, and editing for tracks that have tags to edit. */
-internal class RowActions(
-    val onPlayNext: () -> Unit,
-    val onAddToQueue: () -> Unit,
-    val onEdit: (() -> Unit)? = null,
-)
+/** One entry of a row's menu. */
+internal class RowAction(@StringRes val label: Int, val onClick: () -> Unit)
+
+/**
+ * A row's menu, its entries in the order shown (T17; a list since T18, so
+ * playlist and queue rows bring their own). No entries: no menu button.
+ * Track rows get theirs from [TrackMenu].
+ */
+internal class RowActions(val items: List<RowAction>)
 
 /** A library track: cover, title, artist and album, duration; tap plays, the menu queues or edits. */
 @Composable
@@ -98,37 +103,26 @@ internal fun ListRow(
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         RowMenu(actions)
+        // Without a menu button, the row's own end margin.
+        if (actions.items.isEmpty()) Spacer(Modifier.width(4.dp))
     }
 }
 
 @Composable
 private fun RowMenu(actions: RowActions) {
+    if (actions.items.isEmpty()) return
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.cd_row_menu))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_play_next)) },
-                onClick = {
-                    open = false
-                    actions.onPlayNext()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_add_to_queue)) },
-                onClick = {
-                    open = false
-                    actions.onAddToQueue()
-                },
-            )
-            actions.onEdit?.let { edit ->
+            actions.items.forEach { action ->
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.action_edit)) },
+                    text = { Text(stringResource(action.label)) },
                     onClick = {
                         open = false
-                        edit()
+                        action.onClick()
                     },
                 )
             }

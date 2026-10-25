@@ -16,24 +16,30 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.kiza2.musicapp.CoreHost
 import com.kiza2.musicapp.R
 
 /**
  * The bottom navigation's tabs, each a destination with its own back stack
- * (T17). T18 and T19 replace a placeholder ([comingIn]) with their screen
- * in [AppShell]'s graph.
+ * (T17). T19 replaces the last placeholder ([comingIn]) with its screen in
+ * [AppShell]'s graph. Playlists (T18) is a nested graph, so the tab stays
+ * selected on the screens it opens.
  */
 internal enum class Destination(
     val route: String,
@@ -44,12 +50,23 @@ internal enum class Destination(
     HOME("home", R.string.nav_home, R.drawable.ic_home, null),
     LIBRARY("library", R.string.nav_library, R.drawable.ic_library, null),
     SEARCH("search", R.string.nav_search, R.drawable.ic_search, null),
-    PLAYLISTS("playlists", R.string.nav_playlists, R.drawable.ic_playlists, R.string.coming_playlists),
+    PLAYLISTS("playlists", R.string.nav_playlists, R.drawable.ic_playlists, null),
     SETTINGS("settings", R.string.nav_settings, R.drawable.ic_settings, R.string.coming_settings),
 }
 
 /** The full player: above whichever tab opened it, which back returns to as it was. */
 private const val PLAYER_ROUTE = "player"
+
+/** The queue (T18): from the full player or the now-playing bar, above either. */
+private const val QUEUE_ROUTE = "queue"
+
+// The playlists tab's screens (T18), inside its nested graph.
+private const val PLAYLISTS_ALL = "playlists/all"
+private const val PLAYLIST_ROUTE = "playlist/{${PlaylistViewModel.PLAYLIST_ID_ARG}}"
+private const val IMPORT_ROUTE = "playlists/import"
+private const val DOWNLOADS_ROUTE = "playlists/downloads"
+
+private fun playlistRoute(id: Long) = "playlist/$id"
 
 /**
  * The app shell (T16, navigation T17): the tabs above the now-playing bar
@@ -62,11 +79,19 @@ private const val PLAYER_ROUTE = "player"
 fun AppShell(host: CoreHost, onRequestMusicAccess: () -> Unit) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val onPlayer = backStackEntry?.destination?.route == PLAYER_ROUTE
+    val route = backStackEntry?.destination?.route
+    val onPlayer = route == PLAYER_ROUTE
+    // The player and the queue cover the tabs: a tab tapped from the queue
+    // would bring the queue back with that tab's saved stack.
+    val overlay = onPlayer || route == QUEUE_ROUTE
     val nowPlaying = rememberNowPlaying(host.events)
     val services by host.services.collectAsStateWithLifecycle()
     val coverDir = services?.coverDir
     val snackbar = remember { SnackbarHostState() }
+    // T18: the shared row menu (Add to playlist, Download) and its picker dialog.
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val trackMenu = remember(host) { TrackMenu(host, context.applicationContext, scope) }
 
     LaunchedEffect(host) {
         host.events.errors.collect { snackbar.showSnackbar(it) }
@@ -76,13 +101,14 @@ fun AppShell(host: CoreHost, onRequestMusicAccess: () -> Unit) {
         // The full player draws its own host for the same state.
         snackbarHost = { if (!onPlayer) SnackbarHost(snackbar) },
         bottomBar = {
-            if (!onPlayer) {
+            if (!overlay) {
                 Column {
                     nowPlaying?.let {
                         NowPlayingBar(
                             it,
                             coverDir,
                             onOpen = { navController.navigate(PLAYER_ROUTE) { launchSingleTop = true } },
+                            onQueue = { navController.navigate(QUEUE_ROUTE) { launchSingleTop = true } },
                             onPlayPause = { host.call { core -> core.player.togglePlayPause() } },
                             onNext = { host.call { core -> core.player.nextTrack() } },
                         )
@@ -107,20 +133,54 @@ fun AppShell(host: CoreHost, onRequestMusicAccess: () -> Unit) {
             // Consumed, so the full player's own Scaffold does not pad again.
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
-            composable(Destination.HOME.route) { HomeScreen(host) }
-            composable(Destination.LIBRARY.route) { LibraryScreen(host, onRequestMusicAccess) }
-            composable(Destination.SEARCH.route) { SearchScreen(host) }
-            listOf(Destination.PLAYLISTS, Destination.SETTINGS).forEach { tab ->
-                composable(tab.route) { tab.comingIn?.let { Message(stringResource(it)) } }
+            composable(Destination.HOME.route) { HomeScreen(host, trackMenu) }
+            composable(Destination.LIBRARY.route) { LibraryScreen(host, trackMenu, onRequestMusicAccess) }
+            composable(Destination.SEARCH.route) { SearchScreen(host, trackMenu) }
+            navigation(startDestination = PLAYLISTS_ALL, route = Destination.PLAYLISTS.route) {
+                composable(PLAYLISTS_ALL) {
+                    PlaylistsScreen(
+                        host,
+                        onOpen = { id -> navController.navigate(playlistRoute(id)) },
+                        onImport = { navController.navigate(IMPORT_ROUTE) },
+                        onDownloads = { navController.navigate(DOWNLOADS_ROUTE) },
+                    )
+                }
+                composable(
+                    PLAYLIST_ROUTE,
+                    arguments = listOf(navArgument(PlaylistViewModel.PLAYLIST_ID_ARG) { type = NavType.LongType }),
+                ) {
+                    PlaylistScreen(host, trackMenu, onBack = { navController.popBackStack() })
+                }
+                composable(IMPORT_ROUTE) {
+                    ImportScreen(
+                        host,
+                        onBack = { navController.popBackStack() },
+                        // The new playlist replaces the import screen; back returns to the list.
+                        onImported = { id ->
+                            navController.navigate(playlistRoute(id)) { popUpTo(IMPORT_ROUTE) { inclusive = true } }
+                        },
+                    )
+                }
+                composable(DOWNLOADS_ROUTE) { DownloadsScreen(host, onBack = { navController.popBackStack() }) }
             }
-            composable(PLAYER_ROUTE) { PlayerDestination(host, snackbar, onClose = { navController.popBackStack() }) }
+            composable(Destination.SETTINGS.route) { Destination.SETTINGS.comingIn?.let { Message(stringResource(it)) } }
+            composable(PLAYER_ROUTE) {
+                PlayerDestination(
+                    host,
+                    snackbar,
+                    onClose = { navController.popBackStack() },
+                    onQueue = { navController.navigate(QUEUE_ROUTE) { launchSingleTop = true } },
+                )
+            }
+            composable(QUEUE_ROUTE) { QueueScreen(host, onBack = { navController.popBackStack() }) }
         }
     }
+    AddToPlaylistDialog(trackMenu.picker)
 }
 
 /** Reads what is playing itself, so the graph above never captures a value that changes. */
 @Composable
-private fun PlayerDestination(host: CoreHost, snackbar: SnackbarHostState, onClose: () -> Unit) {
+private fun PlayerDestination(host: CoreHost, snackbar: SnackbarHostState, onClose: () -> Unit, onQueue: () -> Unit) {
     val nowPlaying = rememberNowPlaying(host.events)
     val services by host.services.collectAsStateWithLifecycle()
     if (nowPlaying == null) {
@@ -128,7 +188,7 @@ private fun PlayerDestination(host: CoreHost, snackbar: SnackbarHostState, onClo
         LaunchedEffect(Unit) { onClose() }
         return
     }
-    FullPlayer(host, nowPlaying, services?.coverDir, snackbar, onClose = onClose)
+    FullPlayer(host, nowPlaying, services?.coverDir, snackbar, onClose = onClose, onQueue = onQueue)
 }
 
 /**

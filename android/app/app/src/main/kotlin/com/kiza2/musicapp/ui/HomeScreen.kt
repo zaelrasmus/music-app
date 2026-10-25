@@ -16,7 +16,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kiza2.musicapp.CoreHost
@@ -33,12 +32,12 @@ import uniffi.music_ffi.Track
  * library is the Library tab. Reloaded on each visit and when a scan ends.
  */
 @Composable
-internal fun HomeScreen(host: CoreHost) {
-    CoreGate(host) { services -> RecentList(host, services) }
+internal fun HomeScreen(host: CoreHost, menu: TrackMenu) {
+    CoreGate(host) { services -> RecentList(host, services, menu) }
 }
 
 @Composable
-private fun RecentList(host: CoreHost, services: CoreServices) {
+private fun RecentList(host: CoreHost, services: CoreServices, menu: TrackMenu) {
     var scans by remember { mutableIntStateOf(0) }
     LaunchedEffect(host) {
         host.events.appEvents.collect { if (it is AppEvent.ScanFinished) scans++ }
@@ -60,7 +59,6 @@ private fun RecentList(host: CoreHost, services: CoreServices) {
     if (tracks.isEmpty()) return Message(stringResource(R.string.home_empty))
     val ids = tracks.map { it.id }
     val contextName = stringResource(R.string.context_recent)
-    val context = LocalContext.current
     LazyColumn(Modifier.fillMaxSize(), state = list) {
         item(key = "title") {
             Text(
@@ -74,17 +72,7 @@ private fun RecentList(host: CoreHost, services: CoreServices) {
                 track,
                 services.coverDir,
                 onPlay = { host.call { it.player.playQueue(ids, index.toUInt(), contextName) } },
-                actions =
-                    RowActions(
-                        onPlayNext = {
-                            host.call { it.player.playNext(track.id) }
-                            context.confirm(R.string.confirm_play_next, track.title)
-                        },
-                        onAddToQueue = {
-                            host.call { it.player.addToQueue(track.id) }
-                            context.confirm(R.string.confirm_add_to_queue, track.title)
-                        },
-                    ),
+                actions = menu.forTrack(track),
             )
         }
     }

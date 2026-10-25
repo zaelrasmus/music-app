@@ -9,7 +9,6 @@
     <string name="nav_playlists">Playlists</string>
     <string name="nav_settings">Settings</string>
     <!-- Destinations not built yet: the task that builds each -->
-    <string name="coming_playlists">Playlists, the queue and downloads are coming in T18.</string>
     <string name="coming_settings">Settings and credits are coming in T19.</string>
 
     <!-- Before the core is ready (every screen) -->
@@ -33,6 +32,12 @@
     <string name="action_edit">Edit details</string>
     <string name="confirm_play_next">“%1$s” plays next</string>
     <string name="confirm_add_to_queue">“%1$s” added to the queue</string>
+    <!-- Row menu additions (T18) -->
+    <string name="action_add_to_playlist">Add to playlist</string>
+    <string name="action_download">Download</string>
+    <string name="action_delete_download">Delete the download</string>
+    <string name="confirm_download">“%1$s” queued for download</string>
+    <string name="confirm_download_deleted">Download of “%1$s” deleted</string>
 
     <!-- Edit details dialog -->
     <string name="edit_title">Edit details</string>
@@ -104,8 +109,94 @@
     <string name="cd_close_player">Close player</string>
     <string name="cd_volume">Volume</string>
     <string name="cd_artwork">Artwork</string>
+    <string name="cd_queue">Queue</string>
+    <string name="cd_back">Back</string>
 
     <!-- Full player -->
     <string name="player_loading">Loading…</string>
     <string name="time_unknown">--:--</string>
+
+    <!-- Add to playlist (T18) -->
+    <string name="picker_title">Add “%1$s” to a playlist</string>
+    <string name="picker_none">No playlists yet. Name a new one below.</string>
+    <string name="picker_new">New playlist</string>
+    <string name="picker_create">Create and add</string>
+    <!-- The core's outcome: how many were added, how many were already there -->
+    <string name="playlist_added">“%1$s”: %2$d added, %3$d already there</string>
+
+    <!-- Playlists (T18) -->
+    <string name="playlists_create">New playlist</string>
+    <string name="playlists_import">Import a playlist</string>
+    <string name="playlists_downloads">Downloads</string>
+    <string name="playlists_empty">No playlists yet. Tap + to make one, or import one from YouTube or SoundCloud.</string>
+    <plurals name="playlist_track_count">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <string name="sort_name">Name</string>
+    <string name="sort_date_created">Date created</string>
+    <string name="playlist_name">Name</string>
+    <string name="playlist_create_confirm">Create</string>
+    <string name="playlist_rename">Rename</string>
+    <string name="playlist_delete">Delete</string>
+    <string name="playlist_delete_title">Delete “%1$s”?</string>
+    <string name="playlist_delete_body">The playlist goes; its tracks are not deleted.</string>
+    <string name="playlist_play">Play</string>
+    <string name="playlist_download">Download the playlist</string>
+    <plurals name="playlist_downloads_queued">
+        <item quantity="one">%1$d download queued</item>
+        <item quantity="other">%1$d downloads queued</item>
+    </plurals>
+    <string name="playlist_set_cover">Choose a cover</string>
+    <string name="playlist_clear_cover">Remove the cover</string>
+    <string name="playlist_cover_unreadable">That image could not be read.</string>
+    <string name="playlist_empty">This playlist is empty. Add tracks from Library or Search.</string>
+    <string name="playlist_move_up">Move up</string>
+    <string name="playlist_move_down">Move down</string>
+    <string name="playlist_remove_track">Remove from playlist</string>
+
+    <!-- Import a playlist (T18) -->
+    <string name="import_title">Import a playlist</string>
+    <string name="import_hint">Search playlists and artists</string>
+    <string name="import_kind_playlist">%1$s playlists</string>
+    <string name="import_kind_artist">%1$s artists</string>
+    <string name="import_prompt">Type and press search to find a playlist to import.</string>
+    <string name="import_searching">Searching…</string>
+    <string name="import_failed">The search did not work.</string>
+    <string name="import_expanding">Loading its tracks…</string>
+    <string name="import_action">Import</string>
+    <plurals name="import_done">
+        <item quantity="one">Imported “%1$s” with %2$d track</item>
+        <item quantity="other">Imported “%1$s” with %2$d tracks</item>
+    </plurals>
+
+    <!-- Queue (T18) -->
+    <string name="queue_title">Queue</string>
+    <string name="queue_clear">Clear</string>
+    <string name="queue_empty">The queue is empty.</string>
+    <string name="queue_now_playing">Now playing</string>
+    <string name="queue_manual">Next in queue</string>
+    <string name="queue_next_from">Next from %1$s</string>
+    <string name="queue_up_next">Up next</string>
+    <string name="queue_remaining">…and %1$d more</string>
+    <string name="queue_remove">Remove from queue</string>
+
+    <!-- Downloads (T18) -->
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_clear_finished">Clear finished</string>
+    <string name="downloads_empty">Nothing downloading. Use Download in a track’s menu, or download a whole playlist.</string>
+    <string name="downloads_folder">Download folder</string>
+    <plurals name="downloads_folder_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <string name="downloads_folder_default">default</string>
+    <string name="downloads_caching">Caching in the background</string>
+    <string name="downloads_single">Single tracks</string>
+    <string name="downloads_cancel">Cancel</string>
+    <string name="downloads_delete_file">Delete file</string>
+    <string name="download_state_queued">Queued</string>
+    <string name="download_state_running">Downloading…</string>
+    <string name="download_state_done">Done</string>
+    <string name="download_state_failed">Failed</string>
 </resources>

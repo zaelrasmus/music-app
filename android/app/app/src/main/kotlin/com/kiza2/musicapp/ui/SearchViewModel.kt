@@ -120,21 +120,14 @@ internal class SearchViewModel(application: Application) : AndroidViewModel(appl
         host.call { it.player.playQueue(ids, index.toUInt(), libraryContext) }
     }
 
-    fun playNext(track: Track) = host.call { it.player.playNext(track.id) }
-
-    fun addToQueue(track: Track) = host.call { it.player.addToQueue(track.id) }
-
-    // --- remote results: saved first (idempotent in the core), as on desktop ---
+    // --- remote results: saved first (idempotent in the core), as on desktop;
+    // the row menu's entries are TrackMenu's, which saves the same way ---
 
     fun play(result: SearchResult, contextName: String) =
         host.call { services ->
             val id = save(services, result)
             services.player.playQueue(listOf(id), 0u, contextName)
         }
-
-    fun playNext(result: SearchResult) = host.call { services -> services.player.playNext(save(services, result)) }
-
-    fun addToQueue(result: SearchResult) = host.call { services -> services.player.addToQueue(save(services, result)) }
 
     private fun save(services: CoreServices, result: SearchResult): Long =
         services.discover.saveRemoteTrack(result).also {

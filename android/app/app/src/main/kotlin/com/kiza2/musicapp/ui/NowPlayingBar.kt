@@ -29,13 +29,15 @@ import uniffi.music_ffi.PlaybackState
 
 /**
  * The persistent bar above the navigation (T16): artwork, title, artist,
- * play/pause, next and a thin progress line. Tapping it opens the full player.
+ * the queue (T18), play/pause, next and a thin progress line. Tapping it
+ * opens the full player.
  */
 @Composable
 internal fun NowPlayingBar(
     nowPlaying: NowPlaying,
     coverDir: File?,
     onOpen: () -> Unit,
+    onQueue: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
 ) {
@@ -79,6 +81,9 @@ internal fun NowPlayingBar(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+                IconButton(onClick = onQueue) {
+                    Icon(painterResource(R.drawable.ic_queue_music), contentDescription = stringResource(R.string.cd_queue))
                 }
                 IconButton(onClick = onPlayPause) { PlayPauseIcon(nowPlaying.state, 24.dp) }
                 IconButton(onClick = onNext) {

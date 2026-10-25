@@ -24,7 +24,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -42,12 +41,12 @@ import uniffi.music_ffi.SearchResult
  * plays it, as the desktop's search does.
  */
 @Composable
-internal fun SearchScreen(host: CoreHost) {
-    CoreGate(host) { services -> SearchContent(services) }
+internal fun SearchScreen(host: CoreHost, menu: TrackMenu) {
+    CoreGate(host) { services -> SearchContent(services, menu) }
 }
 
 @Composable
-private fun SearchContent(services: CoreServices) {
+private fun SearchContent(services: CoreServices, menu: TrackMenu) {
     val model: SearchViewModel = viewModel()
     val keyboard = LocalSoftwareKeyboardController.current
     val sourceName = sourceLabel(model.source)
@@ -87,14 +86,13 @@ private fun SearchContent(services: CoreServices) {
                 )
             }
         }
-        Box(Modifier.weight(1f)) { Results(model, services, sourceName) }
+        Box(Modifier.weight(1f)) { Results(model, services, menu, sourceName) }
     }
     EditTrackDialog(model.editor)
 }
 
 @Composable
-private fun Results(model: SearchViewModel, services: CoreServices, sourceName: String) {
-    val context = LocalContext.current
+private fun Results(model: SearchViewModel, services: CoreServices, menu: TrackMenu, sourceName: String) {
     when (val results = model.results) {
         SearchResults.Idle ->
             Message(
@@ -124,18 +122,7 @@ private fun Results(model: SearchViewModel, services: CoreServices, sourceName: 
                         track,
                         services.coverDir,
                         onPlay = { model.play(tracks, index) },
-                        actions =
-                            RowActions(
-                                onPlayNext = {
-                                    model.playNext(track)
-                                    context.confirm(R.string.confirm_play_next, track.title)
-                                },
-                                onAddToQueue = {
-                                    model.addToQueue(track)
-                                    context.confirm(R.string.confirm_add_to_queue, track.title)
-                                },
-                                onEdit = { model.editor.start(track) },
-                            ),
+                        actions = menu.forTrack(track, onEdit = { model.editor.start(track) }),
                     )
                 }
             }
@@ -150,17 +137,7 @@ private fun Results(model: SearchViewModel, services: CoreServices, sourceName: 
                     RemoteRow(
                         result,
                         onPlay = { model.play(result, contextName) },
-                        actions =
-                            RowActions(
-                                onPlayNext = {
-                                    model.playNext(result)
-                                    context.confirm(R.string.confirm_play_next, result.title)
-                                },
-                                onAddToQueue = {
-                                    model.addToQueue(result)
-                                    context.confirm(R.string.confirm_add_to_queue, result.title)
-                                },
-                            ),
+                        actions = menu.forResult(result),
                     )
                 }
             }
