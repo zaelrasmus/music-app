@@ -339,9 +339,29 @@ Playback adapter (from the phone check)
       session`.
 - [ ] T14 Phone matrix: a call (transient focus), wired unplug, 15+ min
       power saving, process death + restore.
-- [ ] T15 First-play latency (15-20 s on the phone): check whether yt-dlp's
+- [x] T15 First-play latency (15-20 s on the phone): check whether yt-dlp's
       cache dir persists (HOME points into the python package), prefetch the
       next queued track, measure before/after.
+      Done (worker, Kotlin only; emulator numbers): cold first play
+      5.3-6.3 s (resolve 4.1-5.1 s), unchanged by the cache dir, which only
+      ever held SoundCloud's client id (no JS runtime, so nothing YouTube is
+      cached); it now lives in `cache/yt-dlp` (`XDG_CACHE_HOME`), safe from
+      youtubedl-android re-extracting python. Prefetch is the core's own
+      (`prefetch_next` + `prepare_next`, player.rs ~1954/2295): Next to a
+      queued YouTube track 251-254 ms, no resolve. Fresh install (T4 open
+      b) was broken: the first update swapped yt-dlp mid-run
+      (`zipimport.ZipImportError`), and the bundled 2025.11.12 gets 403
+      anyway; fixed: `RuntimeSetup` waits (max 30 s) for the first update
+      only while yt-dlp is still the bundled copy (`version()==null`):
+      waited 2.8/3.6 s, then played in 6.3/6.5 s. Re-measure on the phone
+      (T14/T22): cold first play vs 15-20 s, the first-launch wait on
+      mobile data. Follow-ups (core): (1) the next track's prefetch starts
+      at PlayQueue, in parallel with the first resolve (two python
+      processes on a CPU-bound phone); (2) the core's yt-dlp calls pass no
+      `--js-runtimes` (youtubedl-android's own `execute()` passes
+      `quickjs:<libqjs.so>`); yt-dlp warns YouTube without a JS runtime is
+      deprecated, so this will break when yt-dlp drops it. Commit:
+      `fix(android): wait for yt-dlp's first update on a fresh install`.
 
 UI (D2)
 - [ ] T16 App shell + now-playing bar + full player screen.
@@ -359,9 +379,10 @@ Release (D4, D5)
 
 D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
 `feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
-done. T13 done. Next: T14 (phone matrix; needs the user's phone, a real
-call, wired + Bluetooth headphones, 15+ min on battery) or T15 (latency)
-if the phone is not available.
+done. T13, T15 done. T14 waits for the user (phone, a real call, wired +
+Bluetooth headphones, 15+ min on battery). Next without the phone: the
+JS-runtime follow-up (T15 note 2) before yt-dlp drops support, then UI
+(T16-T19).
 Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then

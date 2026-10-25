@@ -51,6 +51,8 @@ internal class StartupDemo(
     private var radioSeedId: Long? = null
 
     fun run(tracks: List<Track>) {
+        // First: nothing in this process may have run yt-dlp before it.
+        exerciseFirstPlay()
         exerciseApp()
         exerciseLibrary()?.let(::playSharedTrack)
         exercisePlaylists()
@@ -80,6 +82,61 @@ internal class StartupDemo(
             // The resume point the restore check will put back.
             show("settings() at the end") { describe(app.settings()) }
             Log.i(TAG, "demo: done; force-stop and relaunch to see track $longId restored near 200 s")
+        }
+    }
+
+    /**
+     * T15: first-play latency, measured before anything else in this process
+     * has run yt-dlp, so the core's in-memory stream URL cache is empty. Plays
+     * the restored YouTube track (the last run's long play); on a fresh
+     * install, where nothing was restored, searches and saves it first, as a
+     * search screen would. Then queues a second YouTube track, which makes the
+     * core prefetch its stream (`prefetch_next` runs on every queue change),
+     * waits [PREFETCH_WAIT_MS] and presses Next: a prefetched track starts
+     * with no new `ytdlp-shim: running` line. Each time is play call ->
+     * PLAYING as this side sees it; the shim's `resolved in` lines give the
+     * yt-dlp part. Leaves the player stopped.
+     */
+    private fun exerciseFirstPlay() {
+        val restored = events.lastStatus?.trackId?.let(library::trackDetails)?.takeIf { it.source == "youtube" }
+        var others = emptyList<Long>()
+        val first = restored?.id ?: try {
+            Log.i(TAG, "demo: first play: nothing restored, searching first")
+            val found = discover.searchProvider(Provider.YOU_TUBE, YOUTUBE_QUERY, 5u)
+            val chosen = found.firstOrNull { it.remoteId == LONG_VIDEO_ID } ?: run {
+                Log.w(TAG, "demo: first play: $LONG_VIDEO_ID not among the results, skipped")
+                return
+            }
+            others = found.filter { it.remoteId != LONG_VIDEO_ID }.take(1).map(discover::saveRemoteTrack)
+            discover.saveRemoteTrack(chosen)
+        } catch (e: FfiException) {
+            Log.w(TAG, "demo: first play: search failed: ${e.message}")
+            return
+        }
+        val next = others.firstOrNull()
+            ?: library.recentlyPlayed(RECENT_LIMIT).firstOrNull { it.source == "youtube" && it.id != first }?.id
+        Log.i(TAG, "demo: first play: cachedTrackIds=${downloads.cachedTrackIds()} (a cached track would skip yt-dlp)")
+        // A queue that ends at its last track: Next must move on, not repeat.
+        step("setRepeat(OFF)") { player.setRepeat(RepeatMode.OFF) }
+        try {
+            val cold = timedPlay(first, "playQueue([$first], 0) (first play, cold)") ?: return
+            Log.i(TAG, "demo: first play: track $first PLAYING after $cold ms (cold)")
+            if (next == null) {
+                Log.w(TAG, "demo: first play: no second YouTube track saved, prefetch step skipped")
+                return
+            }
+            step("addToQueue($next) (the core prefetches it now)") { player.addToQueue(next) }
+            Thread.sleep(PREFETCH_WAIT_MS)
+            Log.i(TAG, "demo: nextTrack() (to $next, prefetched)")
+            val start = System.currentTimeMillis()
+            player.nextTrack()
+            if (waitUntilPlaying(next)) {
+                Log.i(TAG, "demo: first play: next track $next PLAYING after ${System.currentTimeMillis() - start} ms (prefetched)")
+            } else {
+                Log.w(TAG, "demo: first play: track $next did not start within ${PLAY_TIMEOUT_MS / 1000} s")
+            }
+        } finally {
+            step("stop()") { player.stop() }
         }
     }
 
@@ -908,6 +965,11 @@ internal class StartupDemo(
         const val PLAY_TIMEOUT_MS = 90_000L
         const val RESUME_SAVE_MS = 7_000L
         const val SHARED_PLAY_MS = 4_000L
+
+        // T15: longer than a resolve on the emulator (5-9 s); the phone's
+        // 15-20 s first play needs more for the step to prove anything there.
+        const val PREFETCH_WAIT_MS = 25_000L
+        const val RECENT_LIMIT = 20u
 
         // Matches the fixture "Android Shared Alpha" (artist "Fixture Artist A",
         // album "T7 Fixtures"), a tagged tone made with the host's ffmpeg:

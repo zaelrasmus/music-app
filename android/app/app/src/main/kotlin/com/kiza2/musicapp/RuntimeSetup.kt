@@ -51,7 +51,14 @@ class RuntimeLayoutException(version: String, missing: List<String>) : IllegalSt
  * [BuildConfig.YOUTUBEDL_ANDROID_VERSION] (gradle.properties).
  *
  * yt-dlp update and concurrent resolves: [setUp] starts youtubedl-android's
- * updater on its own thread and returns, so playback does not wait for it.
+ * updater on its own thread and returns, so playback does not wait for it --
+ * except while yt-dlp is still the copy youtubedl-android bundles (a fresh
+ * install, or cleared app data; youtubedl-android records a version only
+ * after an update). That copy is stale: its YouTube URLs answer 403, and the
+ * update that replaces it is certain to run, so a first resolve either fails
+ * or overlaps the swap (both seen on the emulator). Then [setUp] waits for
+ * the update, at most [FIRST_UPDATE_WAIT_MS], before any core exists.
+ *
  * The updater (decompiled) downloads the new zipapp into `cacheDir` first --
  * the slow, network part -- then deletes `yt-dlp/`, recreates it and copies
  * the file in. The core spawns the shim on its own, so nothing on this side
@@ -72,6 +79,13 @@ class RuntimeLayoutException(version: String, missing: List<String>) : IllegalSt
 object RuntimeSetup {
     private const val TAG = "MusicApp"
 
+    /**
+     * The first launch's bound on waiting for the update: the emulator's took
+     * 3 s (a 3 MB download); past this, startup goes on and the first YouTube
+     * play may fail until the update lands, as before T15.
+     */
+    private const val FIRST_UPDATE_WAIT_MS = 30_000L
+
     fun setUp(context: Context): RuntimePaths {
         YoutubeDL.getInstance().init(context)
         FFmpeg.init(context)
@@ -88,6 +102,11 @@ object RuntimeSetup {
         Os.setenv("SSL_CERT_FILE", paths.certFile.absolutePath, true)
         Os.setenv("HOME", paths.pythonHome.absolutePath, true)
         Os.setenv("TMPDIR", context.cacheDir.absolutePath, true)
+        // T15: yt-dlp keeps its cache (SoundCloud client id; YouTube player
+        // data once it has a JS runtime) in $XDG_CACHE_HOME/yt-dlp, else
+        // ~/.cache/yt-dlp -- inside the python dir, which youtubedl-android
+        // deletes and re-extracts whenever its bundled python changes.
+        Os.setenv("XDG_CACHE_HOME", context.cacheDir.absolutePath, true)
         Os.setenv("YTDLP_SCRIPT", paths.ytdlpScript.absolutePath, true)
         Log.i(
             TAG,
@@ -96,7 +115,19 @@ object RuntimeSetup {
                 "ytdlpScript=${paths.ytdlpScript.absolutePath} LD_LIBRARY_PATH=$ldLibraryPath",
         )
 
-        startYtDlpUpdate(context, paths)
+        val versionBefore = YoutubeDL.getInstance().version(context)
+        val update = startYtDlpUpdate(context, paths, versionBefore)
+        if (versionBefore == null) {
+            Log.i(TAG, "yt-dlp is the bundled copy: waiting up to $FIRST_UPDATE_WAIT_MS ms for its first update")
+            val start = System.currentTimeMillis()
+            update.join(FIRST_UPDATE_WAIT_MS)
+            val waitedMs = System.currentTimeMillis() - start
+            if (update.isAlive) {
+                Log.w(TAG, "yt-dlp first update still running after $waitedMs ms; YouTube may fail until it lands")
+            } else {
+                Log.i(TAG, "yt-dlp first update: waited $waitedMs ms")
+            }
+        }
         return paths
     }
 
@@ -137,10 +168,9 @@ object RuntimeSetup {
     }
 
     /** Bundled yt-dlp is stale (YouTube answers 403), so this runs every start. */
-    private fun startYtDlpUpdate(context: Context, paths: RuntimePaths) {
+    private fun startYtDlpUpdate(context: Context, paths: RuntimePaths, versionBefore: String?): Thread =
         Thread({
             val youtubeDL = YoutubeDL.getInstance()
-            val versionBefore = youtubeDL.version(context)
             Log.i(TAG, "yt-dlp update: started versionBefore=$versionBefore")
             val start = System.currentTimeMillis()
             val result = try {
@@ -158,6 +188,5 @@ object RuntimeSetup {
             if (!paths.ytdlpScript.isFile) {
                 Log.e(TAG, "yt-dlp update left no script at ${paths.ytdlpScript.absolutePath}; YouTube resolves will fail")
             }
-        }, "yt-dlp-update").start()
-    }
+        }, "yt-dlp-update").apply { start() }
 }
