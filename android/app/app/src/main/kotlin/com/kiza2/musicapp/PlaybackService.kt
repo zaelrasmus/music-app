@@ -1,6 +1,7 @@
 package com.kiza2.musicapp
 
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Looper
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
@@ -142,6 +143,7 @@ class PlaybackService : MediaSessionService() {
                 listener,
                 DownloadStorage.folder(this),
                 cacheDir,
+                getSystemService(AudioManager::class.java),
             ).run(tracks)
         } catch (e: Throwable) {
             Log.e(TAG, "core init failed", e)

@@ -288,6 +288,24 @@ calls; one Kotlin repository per group; scope per D1)
 Playback adapter (from the phone check)
 - [ ] T12 (S4) Port `CoreAudioFocus`; add "becoming noisy" (headphones
       unplugged -> pause); play/next after the queue ended -> replay.
+      Partly done (worker; first run errored, resumed on its tree; Kotlin
+      only): `CoreAudioFocus` already paused on transient/permanent loss,
+      resumed only after its own pause, released on STOPPED; fixed: a
+      "can duck" loss now pauses and resumes (Android never ducks AAudio
+      streams; ducking through the core's volume would save it as the
+      user's setting), focus released on player release. New
+      `CoreBecomingNoisy` listens only while PLAYING and pauses through the
+      session's pause path. Play while the core is STOPPED sends the core's
+      `TogglePlayPause`, which replays `queue.current()` (player.rs:982-1000),
+      as the desktop play button does. Emulator: call -> pause/resume;
+      paused + call stays paused; notification sound -> brief pause;
+      another app's GAIN -> pause, no auto-resume; play after the end ->
+      PLAYING again. Not provable on the emulator: the noisy broadcast is
+      protected (permission denial, no root) -> T14. **Open: Next after the
+      queue ended stays stopped** -- core `Next` halts at the end with
+      repeat off (player.rs:1002-1015, queue.rs `on_next`); the desktop does
+      the same. Needs a decision (L5). Commit (partial):
+      `feat(android): audio focus, unplug pause and replay on play`.
 - [ ] T13 Full session metadata: title, artist, artwork from the cover
       store, duration, seek bar in the notification.
 - [ ] T14 Phone matrix: a call (transient focus), wired unplug, 15+ min

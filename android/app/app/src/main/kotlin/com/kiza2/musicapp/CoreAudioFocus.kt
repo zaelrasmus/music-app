@@ -26,11 +26,14 @@ class CoreAudioFocus(
 ) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
 
-    // No setWillPauseWhenDucked: a "duck" is then done by Android itself,
-    // which lowers this app's volume without the core changing its own
-    // (saved) volume setting.
+    // Pauses where a duck is asked for. Android ducks an app by itself only
+    // for players it can turn down, and the core plays through AAudio (cpal),
+    // which it never ducks ("not ducking player ... due to type:AAudio").
+    // Ducking through the core's volume would save the lowered volume as the
+    // listener's setting.
     private val request =
         AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setWillPauseWhenDucked(true)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -84,14 +87,12 @@ class CoreAudioFocus(
                 resumeOnGain = false
                 if (lastState == PlaybackState.PLAYING) pause()
             }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 if (lastState == PlaybackState.PLAYING) {
                     resumeOnGain = true
                     pause()
                 }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                // Android ducks this app itself (see the request above).
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 held = true

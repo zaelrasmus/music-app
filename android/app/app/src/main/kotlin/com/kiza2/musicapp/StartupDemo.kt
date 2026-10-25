@@ -2,7 +2,9 @@ package com.kiza2.musicapp
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.AudioManager
 import android.util.Log
+import android.view.KeyEvent
 import java.io.File
 import uniffi.music_ffi.Direction
 import uniffi.music_ffi.DownloadJobState
@@ -42,6 +44,8 @@ internal class StartupDemo(
      * for the image the playlist cover steps pick.
      */
     private val cacheRoot: File,
+    /** For the replay steps' media keys, which go through the system to the session. */
+    private val audioManager: AudioManager,
 ) {
     /** The radio steps' seed, a song of a few minutes; reused by the cache steps. */
     private var radioSeedId: Long? = null
@@ -64,6 +68,8 @@ internal class StartupDemo(
         if (saved != null) exerciseRadio()
         // Also before the long play: these play a short track.
         exerciseDownloads()?.let(::exerciseAudioCache)
+        // Also before the long play: a short queue has to end.
+        exerciseReplay(tracks)
         val longId = saved?.let(::playLongTrack)
         // After the YouTube play, so yt-dlp has been through its update check.
         exerciseCollections()
@@ -680,6 +686,68 @@ internal class StartupDemo(
         }
     }
 
+    /**
+     * T12: play and next after the queue ended, sent as media keys -- the
+     * path of the notification and a headset -- not as core calls. Each key
+     * waits [PRESS_WAIT_MS] for an outside press (`adb shell cmd
+     * media_session dispatch play|next`) before the demo presses it itself.
+     */
+    private fun exerciseReplay(tracks: List<Track>) {
+        val tones = tracks.filter { it.source == "local" && (it.durationSecs ?: 0L) > REPLAY_TAIL_SECS }.take(2)
+        if (tones.size < 2) {
+            Log.w(TAG, "demo: replay steps skipped, they need two local tracks")
+            return
+        }
+        val ids = tones.map { it.id }
+        val last = tones.last()
+        step("setRepeat(OFF)") { player.setRepeat(RepeatMode.OFF) }
+        if (events.lastStatus?.loopQueue == true) step("setLoopQueue(false)") { player.setLoopQueue(false) }
+
+        step("playQueue($ids, 1)") { player.playQueue(ids, 1u) }
+        if (!waitUntilPlaying(last.id) || !playToTheEnd(last)) return
+        Log.i(TAG, "demo: replay: queue ended on track ${last.id}")
+        press("play", KeyEvent.KEYCODE_MEDIA_PLAY)
+        Log.i(
+            TAG,
+            "demo: replay: play after the end -> " +
+                if (waitUntilPlaying(last.id)) "PLAYING track ${last.id} again" else "not playing: ${events.lastStatus?.state}",
+        )
+
+        if (events.lastStatus?.state != PlaybackState.PLAYING || !playToTheEnd(last)) return
+        Log.i(TAG, "demo: replay: queue ended on track ${last.id}")
+        press("next", KeyEvent.KEYCODE_MEDIA_NEXT)
+        Thread.sleep(NEXT_SETTLE_MS)
+        val status = events.lastStatus
+        Log.i(TAG, "demo: replay: next after the end -> state=${status?.state} trackId=${status?.trackId}")
+        if (status?.state != PlaybackState.STOPPED) step("stop()") { player.stop() }
+    }
+
+    /** Seeks [track] to its last seconds and waits for the queue to end. */
+    private fun playToTheEnd(track: Track): Boolean {
+        val ended = events.endedCount
+        val at = (track.durationSecs ?: return false) - REPLAY_TAIL_SECS.toDouble()
+        step("seek($at)") { player.seek(at) }
+        if (!waitFor(END_TIMEOUT_MS) { events.endedCount > ended }) {
+            Log.w(TAG, "demo: track ${track.id} did not end within ${END_TIMEOUT_MS / 1000} s, replay steps skipped")
+            return false
+        }
+        return true
+    }
+
+    /** Waits for an outside press of [key]; without one, dispatches it as a media key. */
+    private fun press(key: String, keyCode: Int) {
+        val before = events.lastStatus
+        Log.i(TAG, "demo: replay: waiting ${PRESS_WAIT_MS / 1000} s for `cmd media_session dispatch $key`")
+        // Every command the core gets ends with a state event.
+        if (waitFor(PRESS_WAIT_MS) { events.lastStatus !== before }) {
+            Log.i(TAG, "demo: replay: $key pressed outside the app")
+            return
+        }
+        Log.i(TAG, "demo: replay: dispatching $key as a media key")
+        audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
     /** Plays [id] alone; the milliseconds until it is PLAYING, or null. */
     private fun timedPlay(id: Long, call: String): Long? {
         Log.i(TAG, "demo: $call")
@@ -833,6 +901,12 @@ internal class StartupDemo(
         const val CACHE_FILL_TIMEOUT_MS = 120_000L
         const val SMALL_LIMIT_BYTES = 10_485_760UL // 10 MiB
         const val DEMO_CACHE_FOLDER = "audio-t10"
+
+        // Replay: tracks are sought this close to their end, and each key
+        // waits this long for a press from outside first.
+        const val REPLAY_TAIL_SECS = 3L
+        const val PRESS_WAIT_MS = 10_000L
+        const val NEXT_SETTLE_MS = 3_000L
 
         const val DEMO_COVER_PLAYLIST = "t11-demo"
         const val DEMO_COVER_FILE = "t11-cover.png"

@@ -28,6 +28,10 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
     private val audioFocus =
         CoreAudioFocus(context, mainHandler, pause = { call { it.pause() } }, resume = { call { it.resume() } })
 
+    // Pauses as the session's own pause does: through Player.pause, which
+    // lands in handleSetPlayWhenReady(false).
+    private val becomingNoisy = CoreBecomingNoisy(context, mainHandler, pause = { pause() })
+
     // Core calls block, so they leave the Looper; one thread keeps them in
     // the order the session sent them.
     private val coreCalls = Executors.newSingleThreadExecutor()
@@ -71,6 +75,7 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
             currentTrackId = trackId
             if (state != PlaybackState.STOPPED) ended = false
             audioFocus.onCoreState(state)
+            becomingNoisy.onCoreState(state)
             invalidateState()
         }
     }
@@ -140,12 +145,25 @@ class CorePlayer(context: Context, looper: Looper) : SimpleBasePlayer(looper) {
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-        Log.i(TAG, "handleSetPlayWhenReady($playWhenReady)")
-        call { if (playWhenReady) it.resume() else it.pause() }
+        Log.i(TAG, "handleSetPlayWhenReady($playWhenReady) coreState=$coreState ended=$ended")
+        // The core's Resume only continues a paused track. Once stopped --
+        // the queue ended, or Stop -- its play button is the toggle, which
+        // starts the current track again, as the desktop's play button does.
+        // Media3 sends play for both (Util.handlePlayButtonAction).
+        val stopped = coreState == PlaybackState.STOPPED
+        call {
+            when {
+                !playWhenReady -> it.pause()
+                stopped -> it.togglePlayPause()
+                else -> it.resume()
+            }
+        }
         return Futures.immediateVoidFuture()
     }
 
     override fun handleRelease(): ListenableFuture<*> {
+        audioFocus.release()
+        becomingNoisy.release()
         coreCalls.shutdown()
         return Futures.immediateVoidFuture()
     }
