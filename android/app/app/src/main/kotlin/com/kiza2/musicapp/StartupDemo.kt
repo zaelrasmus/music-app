@@ -70,7 +70,10 @@ internal class StartupDemo(
         exerciseDownloads()?.let(::exerciseAudioCache)
         // Also before the long play: a short queue has to end.
         exerciseReplay(tracks)
+        // Also before the long play: it plays two local tracks.
+        exerciseNowPlaying()
         val longId = saved?.let(::playLongTrack)
+        longId?.let(::keepForCover)
         // After the YouTube play, so yt-dlp has been through its update check.
         exerciseCollections()
         if (longId != null) {
@@ -706,7 +709,7 @@ internal class StartupDemo(
         step("playQueue($ids, 1)") { player.playQueue(ids, 1u) }
         if (!waitUntilPlaying(last.id) || !playToTheEnd(last)) return
         Log.i(TAG, "demo: replay: queue ended on track ${last.id}")
-        press("play", KeyEvent.KEYCODE_MEDIA_PLAY)
+        press("replay", "play", KeyEvent.KEYCODE_MEDIA_PLAY)
         Log.i(
             TAG,
             "demo: replay: play after the end -> " +
@@ -715,7 +718,7 @@ internal class StartupDemo(
 
         if (events.lastStatus?.state != PlaybackState.PLAYING || !playToTheEnd(last)) return
         Log.i(TAG, "demo: replay: queue ended on track ${last.id}")
-        press("next", KeyEvent.KEYCODE_MEDIA_NEXT)
+        press("replay", "next", KeyEvent.KEYCODE_MEDIA_NEXT)
         Thread.sleep(NEXT_SETTLE_MS)
         val status = events.lastStatus
         Log.i(TAG, "demo: replay: next after the end -> state=${status?.state} trackId=${status?.trackId}")
@@ -734,16 +737,70 @@ internal class StartupDemo(
         return true
     }
 
-    /** Waits for an outside press of [key]; without one, dispatches it as a media key. */
-    private fun press(key: String, keyCode: Int) {
-        val before = events.lastStatus
-        Log.i(TAG, "demo: replay: waiting ${PRESS_WAIT_MS / 1000} s for `cmd media_session dispatch $key`")
-        // Every command the core gets ends with a state event.
-        if (waitFor(PRESS_WAIT_MS) { events.lastStatus !== before }) {
-            Log.i(TAG, "demo: replay: $key pressed outside the app")
+    /**
+     * T13: what the media session shows for a local track with an embedded
+     * cover ([COVER_SEARCH]) and, after Next as a media key, for one without
+     * ([SHARED_SEARCH]). Each is held [NOW_PLAYING_HOLD_MS] for `adb shell
+     * dumpsys media_session`; CorePlayer logs the `session item` it built.
+     */
+    private fun exerciseNowPlaying() {
+        val covered = library.queryLibrary(COVER_SEARCH).firstOrNull { it.coverKey != null }
+        val plain = library.queryLibrary(SHARED_SEARCH).firstOrNull { it.coverKey == null }
+        if (covered == null || plain == null) {
+            Log.w(TAG, "demo: now playing steps skipped, they need \"$COVER_SEARCH\" (with a cover) and \"$SHARED_SEARCH\" (without)")
             return
         }
-        Log.i(TAG, "demo: replay: dispatching $key as a media key")
+        step("playQueue([${covered.id}, ${plain.id}], 0, \"Now playing\")") {
+            player.playQueue(listOf(covered.id, plain.id), 0u, "Now playing")
+        }
+        if (!waitUntilPlaying(covered.id)) {
+            Log.w(TAG, "demo: track ${covered.id} did not start within ${PLAY_TIMEOUT_MS / 1000} s, now playing steps skipped")
+            return
+        }
+        Log.i(TAG, "demo: now playing: holding ${describe(covered)} cover=${covered.coverKey} for ${NOW_PLAYING_HOLD_MS / 1000} s")
+        Thread.sleep(NOW_PLAYING_HOLD_MS)
+        press("now playing", "next", KeyEvent.KEYCODE_MEDIA_NEXT)
+        if (!waitUntilPlaying(plain.id)) {
+            Log.w(TAG, "demo: track ${plain.id} did not start after next")
+            return
+        }
+        Log.i(TAG, "demo: now playing: holding ${describe(plain)} cover=${plain.coverKey} for ${NOW_PLAYING_HOLD_MS / 1000} s")
+        Thread.sleep(NOW_PLAYING_HOLD_MS)
+        step("stop()") { player.stop() }
+    }
+
+    /**
+     * T13: a remote track gets artwork once it is kept: the core fetches its
+     * thumbnail into the cover store and announces CoverReady, and the
+     * session should follow while it plays. Puts the library flag back
+     * afterwards; the core keeps the cover.
+     */
+    private fun keepForCover(id: Long) {
+        val track = library.trackDetails(id) ?: return
+        if (track.coverKey != null) {
+            Log.i(TAG, "demo: now playing: track $id already has cover ${track.coverKey}")
+            return
+        }
+        step("setInLibrary($id, true)") { library.setInLibrary(id, true) }
+        val landed = waitFor(COVER_TIMEOUT_MS) { library.trackDetails(id)?.coverKey != null }
+        Log.i(
+            TAG,
+            "demo: now playing: cover of track $id " +
+                if (landed) "landed: ${library.trackDetails(id)?.coverKey}" else "not stored within ${COVER_TIMEOUT_MS / 1000} s",
+        )
+        if (!track.inLibrary) step("setInLibrary($id, false)") { library.setInLibrary(id, false) }
+    }
+
+    /** Waits for an outside press of [key]; without one, dispatches it as a media key. */
+    private fun press(label: String, key: String, keyCode: Int) {
+        val before = events.lastStatus
+        Log.i(TAG, "demo: $label: waiting ${PRESS_WAIT_MS / 1000} s for `cmd media_session dispatch $key`")
+        // Every command the core gets ends with a state event.
+        if (waitFor(PRESS_WAIT_MS) { events.lastStatus !== before }) {
+            Log.i(TAG, "demo: $label: $key pressed outside the app")
+            return
+        }
+        Log.i(TAG, "demo: $label: dispatching $key as a media key")
         audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
         audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
     }
@@ -910,5 +967,16 @@ internal class StartupDemo(
 
         const val DEMO_COVER_PLAYLIST = "t11-demo"
         const val DEMO_COVER_FILE = "t11-cover.png"
+
+        // Matches the fixture "T13 Cover Fixture" (artist "Fixture Artist C"),
+        // a tagged 30 s tone with an embedded cover made with the host's ffmpeg:
+        //   ffmpeg -f lavfi -i sine=frequency=523:duration=30 -i cover.png -map 0:a -map 1:v
+        //     -c:a libmp3lame -c:v mjpeg -id3v2_version 3 -disposition:v attached_pic
+        //     -metadata title="T13 Cover Fixture" -metadata artist="Fixture Artist C" t13-cover.mp3
+        // and pushed to /sdcard/Music.
+        const val COVER_SEARCH = "T13 Cover"
+        // Shorter than the fixture with PRESS_WAIT_MS, so Next lands before it ends.
+        const val NOW_PLAYING_HOLD_MS = 15_000L
+        const val COVER_TIMEOUT_MS = 60_000L
     }
 }

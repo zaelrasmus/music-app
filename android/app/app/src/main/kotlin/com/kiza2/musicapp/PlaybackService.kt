@@ -2,6 +2,9 @@ package com.kiza2.musicapp
 
 import android.content.Intent
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.media3.common.util.UnstableApi
@@ -29,6 +32,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var corePlayer: CorePlayer
     private lateinit var mediaSession: MediaSession
     private var core: Core? = null
+    private var metadataLog: Pair<MediaController, MediaController.Callback>? = null
 
     // Completed by the init thread; a music-access grant that arrives earlier
     // waits for it. Library calls block, so they run on their own thread.
@@ -44,6 +48,7 @@ class PlaybackService : MediaSessionService() {
         corePlayer = CorePlayer(this, Looper.getMainLooper())
         mediaSession = MediaSession.Builder(this, corePlayer).build()
         addSession(mediaSession)
+        logPlatformMetadata()
 
         Thread { initCoreAndLoadTracks() }.start()
     }
@@ -61,6 +66,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         libraryCalls.shutdown()
+        metadataLog?.let { (controller, callback) -> controller.unregisterCallback(callback) }
         corePlayer.release()
         mediaSession.release()
         core = null
@@ -89,6 +95,9 @@ class PlaybackService : MediaSessionService() {
             core = newCore
             val player = PlayerRepository(newCore)
             corePlayer.setPlayer(player)
+            // T13: queue rows name their artwork by cover key.
+            val app = AppRepository(newCore)
+            corePlayer.setCoverDir(File(app.coverDir()))
 
             // T6: Core() has already put back the last session (settings, then
             // the track and its position); ask for the result so it is logged
@@ -101,7 +110,6 @@ class PlaybackService : MediaSessionService() {
             // nothing. A cover the last run cleared and nothing points at is
             // gone by now if it ran; the scan below sweeps again and reports
             // what it removed as coversRemoved.
-            val app = AppRepository(newCore)
             Log.i(TAG, "cover files before the scan: ${File(app.coverDir()).list()?.sorted()}")
 
             // T7: the app's own test tones, plus the shared music folder once
@@ -123,7 +131,6 @@ class PlaybackService : MediaSessionService() {
             Log.i(TAG, "scan: ${library.rescanLibrary()}")
             val tracks = library.listTracks()
             Log.i(TAG, "tracks=${tracks.size}")
-            corePlayer.setTracks(tracks)
             libraryReady.complete(library)
 
             // T2: core HTTPS through rustls-platform-verifier. Its own thread
@@ -164,10 +171,39 @@ class PlaybackService : MediaSessionService() {
         try {
             addFolder(library, SharedMusic.folder())
             Log.i(TAG, "scan after grant: ${library.rescanLibrary()}")
-            corePlayer.setTracks(library.listTracks())
         } catch (e: Throwable) {
             Log.e(TAG, "shared music setup failed", e)
         }
+    }
+
+    /**
+     * T13: logs the metadata the platform session publishes -- what the
+     * notification, lock screen and Bluetooth/car controllers read -- as a
+     * controller outside the app would see it. Shell tools show only the title.
+     */
+    private fun logPlatformMetadata() {
+        val controller = MediaController(this, mediaSession.platformToken)
+        val callback =
+            object : MediaController.Callback() {
+                override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    if (metadata == null) {
+                        Log.i(TAG, "platform metadata: none")
+                        return
+                    }
+                    // Media3 puts the loaded bitmap here, not under METADATA_KEY_ART.
+                    val art = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                    Log.i(
+                        TAG,
+                        "platform metadata: title=${metadata.getString(MediaMetadata.METADATA_KEY_TITLE)} " +
+                            "artist=${metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)} " +
+                            "durationMs=${metadata.getLong(MediaMetadata.METADATA_KEY_DURATION)} " +
+                            "art=${art?.let { "${it.width}x${it.height}" }} " +
+                            "artUri=${metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)}",
+                    )
+                }
+            }
+        controller.registerCallback(callback, Handler(mainLooper))
+        metadataLog = controller to callback
     }
 
     private fun checkHttps(core: Core, trackId: Long) {
@@ -219,7 +255,7 @@ internal class CoreEvents(private val player: CorePlayer) : CoreListener {
                 "sleepIn=${status.sleepInSecs} sleepAfterTrack=${status.sleepAfterTrack} " +
                 "loop=${status.loopPoints?.let { "${it.startSecs}-${it.endSecs}" }}",
         )
-        player.onCoreState(status.state, status.trackId)
+        player.onCoreState(status.state)
     }
 
     override fun onProgress(progress: PlayerProgress) {
@@ -240,6 +276,7 @@ internal class CoreEvents(private val player: CorePlayer) : CoreListener {
                 "upNext=${queue.upNext.map { it.trackId }} context=${queue.contextName} " +
                 "remaining=${queue.contextRemaining}",
         )
+        player.onCoreQueue(queue)
     }
 
     override fun onEnded() {
@@ -250,6 +287,7 @@ internal class CoreEvents(private val player: CorePlayer) : CoreListener {
 
     override fun onAppEvent(event: AppEvent) {
         if (event is AppEvent.DownloadActivity) lastDownloads = event
+        if (event is AppEvent.CoverReady) player.onCoverReady(event.trackId)
         // ScanFinished is an object, whose toString is a hash.
         Log.i(TAG, "app event: ${if (event is AppEvent.ScanFinished) "ScanFinished" else event}")
     }

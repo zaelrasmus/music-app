@@ -318,8 +318,25 @@ Playback adapter (from the phone check)
       track`. Emulator, end to end through the media session after the
       queue ended: play -> PLAYING track 6 again; next -> PLAYING track 6
       (was STOPPED before T12b); 0 errors.
-- [ ] T13 Full session metadata: title, artist, artwork from the cover
+- [x] T13 Full session metadata: title, artist, artwork from the cover
       store, duration, seek bar in the notification.
+      Done (worker, Kotlin only): the session's playlist is now the core's
+      queue (`QueueState`: current, manual, up next), each item with title,
+      artist, duration, artwork URI `<coverDir>/<coverKey>`, seekable;
+      `CoverReady` refreshes the queue; per-track position. `now_playing.rs`
+      not reused: its lookup is private and Windows-specific (a placeholder
+      art rule would be a core change). Emulator: cover fixture -> art
+      320x320; uncovered track right after -> no art (nothing stale);
+      YouTube -> thumbnail art once kept; Next -> item changes; restore ->
+      metadata present; notification seek -> `handleSeek(command=5)` ->
+      core position 177.6; screenshot D:/Android/scratch/t13/
+      notification.png. Open: a restored, stopped track maps to IDLE, so no
+      card until play (decide in T14/T16); the system seek bar sends each
+      seek twice (core does both, ~1.4 s on a stream); no album in
+      `QueueEntry`. Core follow-up: re-saving a remote track never updates
+      its title/duration (old demo row shows "YouTube track"). Commit:
+      `feat(android): show the core's queue and track metadata in the media
+      session`.
 - [ ] T14 Phone matrix: a call (transient focus), wired unplug, 15+ min
       power saving, process death + restore.
 - [ ] T15 First-play latency (15-20 s on the phone): check whether yt-dlp's
@@ -342,7 +359,9 @@ Release (D4, D5)
 
 D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
 `feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
-done. Next: T13 (full session metadata).
+done. T13 done. Next: T14 (phone matrix; needs the user's phone, a real
+call, wired + Bluetooth headphones, 15+ min on battery) or T15 (latency)
+if the phone is not available.
 Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then
