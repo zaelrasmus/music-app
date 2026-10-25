@@ -590,6 +590,58 @@ async fn the_queue_says_when_it_ran_out_on_its_own() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// Next once the queue has run out plays the last track again, as Play does.
+///
+/// Without it, a media key or a notification's Next after the end does
+/// nothing at all, which reads as the app having hung (odd/tasks/
+/// android-app.md T12b, L5).
+#[tokio::test]
+async fn next_after_the_queue_ran_out_replays_the_last_track() {
+    let base = std::env::temp_dir().join("music-app-two-tier-next-after-end");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+
+    let (db, ids) = fixture(&base, 300).await;
+    let (a, b) = (ids[0], ids[1]);
+
+    let recorder = Recorder::default();
+    let handle = player::spawn(recorder.clone(), db.pool.clone(), ffmpeg(), None, None, Default::default());
+
+    handle
+        .send(PlayerCommand::PlayQueue {
+            track_ids: vec![a, b],
+            start_index: 0,
+            context_name: Some("Test context".into()),
+        })
+        .unwrap();
+
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    if recorder.no_audio_device() {
+        eprintln!("SKIP: no audio device on this machine");
+        return;
+    }
+
+    // Both 300ms tracks, plus the poll interval that notices each end.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(recorder.ended(), 1, "the queue should have run out first");
+    let before = recorder.0.states.lock().unwrap().len();
+
+    handle.send(PlayerCommand::Next).unwrap();
+    tokio::time::sleep(Duration::from_millis(250)).await;
+
+    let after: Vec<PlayerStatus> = recorder.0.states.lock().unwrap()[before..].to_vec();
+    assert!(
+        after
+            .iter()
+            .any(|s| s.track_id == Some(b) && matches!(s.state, PlaybackState::Playing)),
+        "Next after the end should play the last track again, got {:?}",
+        after.iter().map(|s| (s.track_id, s.state)).collect::<Vec<_>>(),
+    );
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// Pressing stop is not the queue running out.
 ///
 /// The distinction the whole event exists for. If this ever fires, autoplay

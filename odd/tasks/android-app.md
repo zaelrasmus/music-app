@@ -306,6 +306,16 @@ Playback adapter (from the phone check)
       repeat off (player.rs:1002-1015, queue.rs `on_next`); the desktop does
       the same. Needs a decision (L5). Commit (partial):
       `feat(android): audio focus, unplug pause and replay on play`.
+- [x] T12b (L5) Core: Next once the queue has run out replays the last
+      track, as Play does (desktop and Android).
+      Done: `PlayerCommand::Next` with nothing left and the player Stopped
+      starts `queue.current()` (the TogglePlayPause path); Next on the last
+      track while it plays still stops. RED `next_after_the_queue_ran_out_
+      replays_the_last_track` (got `(Some(2), Stopped)`) -> GREEN;
+      two_tier_queue 10/10 (incl. the deliberate-stop and ran-out tests);
+      music-core lib 643 passed / 66 ignored; desktop `cargo build` ok.
+      Commit: `feat(core): Next after the queue ran out replays the last
+      track`.
 - [ ] T13 Full session metadata: title, artist, artwork from the cover
       store, duration, seek bar in the notification.
 - [ ] T14 Phone matrix: a call (transient focus), wired unplug, 15+ min
@@ -371,3 +381,7 @@ YouTube track on repeat.
   convention, C defer. Chose B: S5 asks for explicit dependencies, A
   couples Kotlin to a private constant, C only moves the failure to
   T9-T11. Done as T8a, its own commit, test-first.
+- L5 (2026-10-24) User, asked what Next should do once the queue has
+  ended (stay stopped / replay the last track / restart the context):
+  "Replay the last track (recommended)". A core change, so the desktop's
+  Next after the end changes the same way. Done as T12b, test-first.

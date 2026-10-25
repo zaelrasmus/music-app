@@ -1012,6 +1012,15 @@ impl<E: PlayerEvents> Coordinator<E> {
                     .or_else(|| self.queue.promote_loop_to_repeat())
                 {
                     Some(track_id) => self.start(Some(track_id)),
+                    // Nothing left, and nothing playing: the queue has already
+                    // run out (or was stopped on its last track). Play the
+                    // last track again, as Play does here, rather than do
+                    // nothing -- a media key or a notification's Next that
+                    // answers with silence reads as the app having hung.
+                    None if matches!(self.state, PlaybackState::Stopped) => {
+                        let target = self.queue.current();
+                        self.start(target);
+                    }
                     None => self.halt(),
                 }
             }
