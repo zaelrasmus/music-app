@@ -513,15 +513,37 @@ Release (D4, D5)
       decision; not done). Commit: `feat(android): check GitHub releases for
       app updates`.
 - [ ] T22 Final phone pass of T14 on the release APK.
+      Automated part done (worker, 2026-10-26, HONOR WDY-LX3, Android 14):
+      debug build (CN=Android Debug) uninstalled per L11, signed arm64
+      release 0.1.0 (1) installed (SHA-256 d616...40a1). PASS: first launch
+      (prompt, first yt-dlp update wait 24.8 s, 0 E/W/FATAL, no R8 errors),
+      cold first play 40.2 / 23.5 / 18.4 s (resolve 38.4 / 19.2 / 16.4 s),
+      Next to a prefetched track 77 ms, HTTPS (YT Music 3.0 s, SoundCloud
+      18.7 s, collections 14.2 s, update check HTTP 200), download 15.6 s
+      and play from file 0.72 s, notification + lock-screen metadata, 10 min
+      screen off on USB (same pid, position kept advancing), force-stop +
+      restore (303 s of 307 s), media_session play/pause/next. Findings:
+      (1) the phone's 4 Music files are MP4 named .mp3 and lofty picks the
+      parser by extension, so the scan rejects all of them (`scanned=4
+      errors=4`, Library looks empty; also desktop): scanner.rs:642 should
+      guess the type from content, and unreadable paths are not reported
+      (scanner.rs ~396); (2) phone YouTube waits are 2-3x the emulator's,
+      first update wait close to its 30 s cap; (3) no app icon (launcher and
+      artwork fall back to the robot); (4) YouTube-search tracks never got
+      artwork (probably no thumbnail saved; unverified); (5) restore 4 s
+      early. Left for the user: incoming call, wired + Bluetooth unplug,
+      15+ min on battery with power saving, lock-screen controls.
 
 ## Resume here
 
 D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
 `feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
 done. T13, T15, T15a done. T14 waits for the user (phone, a real call,
-wired + Bluetooth headphones, 15+ min on battery). T16-T19 done (UI
-complete). Next (L9): T20 release build (key generated, L10), T21 update
-check, T22 phone pass on the release APK.
+wired + Bluetooth headphones, 15+ min on battery). T16-T21 done; the
+release 0.1.0 (1) is on the phone (T22 automated part done). Next: the
+user's manual phone checks, the T22 findings (scanner MP4-as-.mp3, app
+icon, YouTube artwork), and the licence gaps (no repo LICENSE, GPL build
+sources) before anything is published.
 Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then
