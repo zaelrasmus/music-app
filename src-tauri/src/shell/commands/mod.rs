@@ -24,6 +24,7 @@ pub mod settings;
 pub mod sidecar;
 pub mod tags;
 pub mod tracks;
+pub mod transfer;
 pub mod updater;
 pub mod waveform;
 pub mod youtube;

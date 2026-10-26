@@ -63,9 +63,13 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
       worker mvpn76qa-1-knkr + parent fix (L6). RED: stub, 6 failed; GREEN:
       `--test transfer` 9 passed, bindings ok, desktop build ok. Commit: see
       `git log` (feat(core): export and import the library as a file)
-- [ ] T4 (S1, S7) Desktop: Tauri commands, TS api, UI (export library,
-      import file, export playlist). Route: worker (parallel with T5).
-      Commit: -
+- [x] T4 (S1, S7) Desktop: Tauri commands, TS api, UI (export library,
+      import file, export playlist). Route: worker mvpnxxnr-2-vklg (run before
+      T5, not in parallel: one long build at a time). No frontend test runner,
+      so no RED (adapters/UI only). Checks: `bun run check` 0 errors / 4
+      warnings (same as baseline); `cargo build -j 2` ok;
+      `--test frontend_boundary --test architecture` 4+5 passed. Not tried in
+      the running app. Commit: see `git log` (feat(desktop): ...)
 - [ ] T5 (S1, S7) Android: FFI, repository, UI with SAF pickers. Route:
       worker (parallel with T4). Commit: -
 - [ ] T6 (S1-S8) Close: full core suite, desktop build, Android build,

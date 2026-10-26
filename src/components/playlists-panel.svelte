@@ -20,6 +20,7 @@
     import { PLAYLIST_SORT_OPTIONS } from "$lib/sorting";
     import { playlistStore } from "$lib/playlists.svelte";
     import { downloads } from "$lib/downloads.svelte";
+    import { transferStore } from "$lib/transfer.svelte";
     import { player } from "$lib/player.svelte";
     import { nav } from "$lib/nav.svelte";
     import { promptFor } from "$lib/prompt.svelte";
@@ -37,6 +38,7 @@
     import ImageIcon from "@lucide/svelte/icons/image";
     import ImageOffIcon from "@lucide/svelte/icons/image-off";
     import DownloadIcon from "@lucide/svelte/icons/download";
+    import FileOutputIcon from "@lucide/svelte/icons/file-output";
 
     /** Index currently being dragged, and the index it is hovering over. */
     let dragFrom = $state<number | null>(null);
@@ -475,6 +477,19 @@
                             >
                                 <DownloadIcon />
                                 Download for offline
+                            </DropdownMenu.Item>
+                            <!-- The whole playlist, whatever filter is on:
+                                 the file is for another device, not a view. -->
+                            <DropdownMenu.Item
+                                disabled={transferStore.busy}
+                                onSelect={() =>
+                                    transferStore.exportPlaylist(
+                                        detail.playlist.id,
+                                        detail.playlist.name,
+                                    )}
+                            >
+                                <FileOutputIcon />
+                                Export playlist…
                             </DropdownMenu.Item>
 
                             <!--

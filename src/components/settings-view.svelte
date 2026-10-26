@@ -14,6 +14,7 @@
     import ExtractorSettings from "$components/extractor-settings.svelte";
     import TagManager from "$components/tag-manager.svelte";
     import DetailsSettings from "$components/details-settings.svelte";
+    import TransferSettings from "$components/transfer-settings.svelte";
     import { library } from "$lib/library.svelte";
     import { trackStore } from "$lib/tracks.svelte";
     import { sidebar, type SidebarMode } from "$lib/sidebar.svelte";
@@ -218,6 +219,10 @@
                 {/if}
             {/if}
         </SettingsSection>
+
+        <!-- Under the folders, because both answer "what is in my library and
+             where does it come from". -->
+        <TransferSettings />
 
         <SettingsSection
             icon={PaletteIcon}
