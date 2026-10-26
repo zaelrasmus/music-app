@@ -533,21 +533,77 @@ Release (D4, D5)
       artwork (probably no thumbnail saved; unverified); (5) restore 4 s
       early. Left for the user: incoming call, wired + Bluetooth unplug,
       15+ min on battery with power saving, lock-screen controls.
+- [x] T23 (L12) Core: the scanner reads a file whose content does not match
+      its extension (MP4 named .mp3) by detecting the type from content.
+      Desktop gets the same fix. Test-first. (Naming unreadable files in the
+      summary is not part of it: the scanner deliberately names only
+      abandoned reads, scanner.rs `enum Read`.)
+      Done (worker): `scanner::read_metadata` uses `Probe::open ->
+      guess_file_type -> read` instead of `read_from_path`; an unrecognised
+      content keeps the extension's type, so correctly named files read as
+      before. RED `an_mp4_named_mp3_is_read_by_its_content` (scanned=1
+      added=0 errors=1, the phone's shape) -> GREEN; baseline test
+      `correctly_named_files_read_the_same_tags` (.m4a, .flac); scanner 20
+      passed; music-core lib 648 passed / 66 ignored; library_query 10/10;
+      desktop `cargo build` ok. Emulator (x86_64 release-like): two MP4s
+      named .mp3 added with their tags, one played to PLAYING. Open: (a)
+      `lyrics.rs:691` (embedded lyrics) still reads by extension, same
+      one-line fix, was outside the allowed files; (b) **decide**: the
+      known 245 MB MP4 video named .mp3 used to be Abandoned by the time
+      limit (named in `skippedFiles`); now lofty's MP4 parser rejects it
+      fast, so it is Unreadable (counted in `errors`, not named). Faster,
+      but the summary no longer names it (desktop too). Commit:
+      `fix(core): read audio files by their content, not their extension`.
+- [ ] T24 (L12) App icon (adaptive launcher icon + notification small
+      icon), replacing the default robot.
+- [ ] T25 (L12) Tracks saved from a YouTube search get artwork, as YouTube
+      Music results already do. Then rebuild and reinstall the release on
+      the phone (0.1.0, same key: `install -r`, data kept). Per L13 the
+      phone step is install only: no live checks on the phone; verify on
+      the emulator, then `install -r` and confirm the installed version.
 
 ## Resume here
 
-D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
-`feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
-done. T13, T15, T15a done. T14 waits for the user (phone, a real call,
-wired + Bluetooth headphones, 15+ min on battery). T16-T21 done; the
-release 0.1.0 (1) is on the phone (T22 automated part done). Next: the
-user's manual phone checks, the T22 findings (scanner MP4-as-.mp3, app
-icon, YouTube artwork), and the licence gaps (no repo LICENSE, GPL build
-sources) before anything is published.
-Earlier note: T10 (downloads; now possible because AppPaths carries tool
-paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
-per group, parent spot-checks diff + src-tauri untouched + evidence, then
-commits with the Done note.
+Handoff 2026-10-26 (terminal closed; nothing running, no background job
+or worker left). Branch `feature/android-app`, nothing pushed, nothing
+published on GitHub.
+
+Done and committed: T1-T13, T15, T15a, T16-T21, T22 automated part, T23.
+The phone has release 0.1.0 (1) from before T23 (signed with the L10 key).
+
+Pending, in this order:
+1. T24 app icon (adaptive launcher + notification small icon). Android
+   only; verify on the emulator.
+2. T25 YouTube-search tracks get artwork (check what the YouTube search
+   mapping saves as thumbnail vs YouTube Music; covers.rs
+   `ensure_for_track` needs `remote_thumbnail_url`). Then build the arm64
+   release and `install -r` on the phone. **L13: install only, no live
+   checks on the phone.**
+3. T23 follow-ups: same content-based read in `lyrics.rs:691`; and the
+   user decides whether the 245 MB file moving from Abandoned (named) to
+   Unreadable (only counted) is acceptable.
+4. User decisions before any public release: add a repo LICENSE file (MIT
+   per package.json; needs the copyright holder's name), and how to give
+   the GPL source for the exact ffmpeg/python builds (T19 note).
+5. T14/T22 manual checks, by the user on the phone when they want: an
+   incoming call (pause, resume; paused stays paused), wired and Bluetooth
+   unplug (pause), 15+ min on battery with power saving, lock-screen
+   pause/play/next.
+Known follow-ups (not scheduled): chosen library/playlist sort is not kept
+(no bridged generic settings command); download jobs have no percentage;
+phone YouTube waits are 2-3x the emulator's (L8: quickjs stays off);
+restore comes back ~4 s early; re-saving a remote track never updates its
+title/duration.
+
+Pattern that worked: one worker per task with a self-contained brief
+(spec by reference, allowed edit surfaces, verification list); the
+parent spot-checks the diff, that src-tauri/android/rust are untouched
+when they should be, and the evidence, then commits with the Done note.
+Workers sometimes die with a provider error: `subagent_continue` the
+same task on its tree instead of starting over. Never run a doc edit and
+a `git add` in the same parallel batch (05ce41c recorded an empty doc).
+Signing secrets live only in D:/Android/gradle/gradle.properties and
+D:/Android/keys/music-app-release.jks; never print them.
 Emulator and phone commands are in hexagonal-core.md "Resume here"
 (emulator needs `ANDROID_AVD_HOME`; the phone is `adb -s ALWSCP4119401870`,
 needs USB debugging allowed and the screen unlocked to launch the app).
@@ -565,7 +621,10 @@ Gradle upgrade. x86_64 debug Rust ~20 s incremental,
 arm64 release ~2.5 min, Gradle ~40 s. The app's startup demo (in
 `PlaybackService`) scans `files/music` (two test tones copied from the
 emulator's `/data/local/tmp`), runs the T2 lyrics check, then plays a
-YouTube track on repeat.
+YouTube track on repeat. Since T16 the demo only runs in debug builds with
+`am start -n com.kiza2.musicapp/.MainActivity --ez demo true`. The emulator
+has the release-signed x86_64 app: build with `assembleRelease
+-PappAbi=x86_64` + `install -r`, or uninstall before a debug install.
 
 ## Log
 
@@ -619,3 +678,12 @@ YouTube track on repeat.
 - L11 (2026-10-26) User, asked whether to uninstall the debug build on the
   phone (different signature; wipes its app data, not the Music folder) to
   install the release: "Yes, uninstall and install the release".
+- L12 (2026-10-26) User, asked whether to fix the T22 findings (scanner
+  rejects MP4 files named .mp3; no app icon; no artwork for YouTube-search
+  tracks) now and reinstall on the phone: "Fix all three (recommended)".
+  Done as T23-T25; the version stays 0.1.0 (nothing published).
+- L13 (2026-10-26) User: "tell to the worker its not neccesary doing the
+  test in live in my phone, when its done installing the app in my phone.
+  Thats enough" and "the terminal was closed, the fixed and pending task
+  write down so we can resume in another session". The phone step of T25
+  is install only.
