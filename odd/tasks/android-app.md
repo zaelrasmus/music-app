@@ -471,8 +471,27 @@ UI (D2)
       `feat(android): settings and credits screens`.
 
 Release (D4, D5)
-- [ ] T20 Release build type: signing key (user-owned), R8, versioning,
+- [x] T20 Release build type: signing key (user-owned), R8, versioning,
       arm64-v8a only.
+      Done (keystore by the parent per L10; build by a worker): release
+      signingConfig from `MUSIC_APP_RELEASE_*` in Gradle's user home; a
+      `checkReleaseSigning` task fails release builds naming any missing
+      property, debug unaffected. R8 + resource shrinking; keep rules, each
+      added after a failure on the emulator: JNA (+ UniFFI bindings, which
+      implement JNA types; `UnsatisfiedLinkError ... Pointer`), `-dontwarn
+      java.awt.**`, commons-compress ZipExtraField ctors (youtubedl-android
+      init), rustls-platform-verifier (README rule; `ClassNotFoundException
+      CertificateVerifier` on a YouTube Music search), NativeInit natives
+      (explicit). Version once in android/app/gradle.properties
+      (`appVersionName=0.1.0`, `appVersionCode=1`; bump the code every
+      release). Release ABI arm64-v8a (debug x86_64; `-PappAbi` overrides).
+      arm64 release APK 62.8 MB (debug 77.9 MB), apksigner: v2, SHA-256
+      d616...40a1 = the L10 key; badging 0.1.0 (1), not debuggable. x86_64
+      release-like APK on the emulator: 0 E, library, YouTube + YT Music
+      play, download, About, Credits; `--ez demo true` ignored (StartupDemo
+      stripped). Note: the emulator now has the release-signed app (uninstall
+      before a debug install there). Commit: `build(android): signed,
+      shrunk arm64 release build`.
 - [ ] T21 Update channel per D4 (e.g. GitHub releases + in-app check).
 - [ ] T22 Final phone pass of T14 on the release APK.
 

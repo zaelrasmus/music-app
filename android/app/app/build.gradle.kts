@@ -7,6 +7,28 @@ plugins {
 
 // Set in gradle.properties; also the version RuntimeSetup's layout check names.
 val youtubedlAndroidVersion = providers.gradleProperty("youtubedlAndroidVersion").get()
+// T20: the app's version, set once in gradle.properties; Settings > About
+// shows it through BuildConfig.
+val appVersionName = providers.gradleProperty("appVersionName").get()
+val appVersionCode = providers.gradleProperty("appVersionCode").get().toInt()
+// One ABI per APK. Debug defaults to the emulator (x86_64), release to the
+// phone (arm64-v8a, after `build-rust.sh arm64 release`). `-PappAbi=...`
+// overrides both: `-PappAbi=arm64-v8a` for a debug build on the phone,
+// `-PappAbi=x86_64` for a release-like APK (R8, release signing) for the
+// emulator smoke test (after `build-rust.sh x86_64 ...`).
+val appAbi = providers.gradleProperty("appAbi").orNull
+
+// T20: the user-owned release key (L10) lives outside the repo, as these
+// Gradle properties in Gradle's user home (GRADLE_USER_HOME/gradle.properties).
+// A missing one fails only release tasks (checkReleaseSigning below), so a
+// machine without the key still configures and builds debug.
+val releaseSigningProperties = listOf(
+    "MUSIC_APP_RELEASE_STORE_FILE",
+    "MUSIC_APP_RELEASE_STORE_PASSWORD",
+    "MUSIC_APP_RELEASE_KEY_ALIAS",
+    "MUSIC_APP_RELEASE_KEY_PASSWORD",
+).associateWith { providers.gradleProperty(it).orNull?.takeIf(String::isNotBlank) }
+val missingReleaseSigning = releaseSigningProperties.filterValues { it == null }.keys.toList()
 
 android {
     namespace = "com.kiza2.musicapp"
@@ -17,13 +39,32 @@ android {
         // AAudio, which cpal's Android backend uses.
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = appVersionCode
+        versionName = appVersionName
         buildConfigField("String", "YOUTUBEDL_ANDROID_VERSION", "\"$youtubedlAndroidVersion\"")
-        ndk {
-            // One ABI per APK: the emulator by default, a phone with
-            // `-PappAbi=arm64-v8a` (after `build-rust.sh arm64 release`).
-            abiFilters += listOf(project.findProperty("appAbi")?.toString() ?: "x86_64")
+    }
+
+    signingConfigs {
+        create("release") {
+            if (missingReleaseSigning.isEmpty()) {
+                storeFile = file(releaseSigningProperties.getValue("MUSIC_APP_RELEASE_STORE_FILE")!!)
+                storePassword = releaseSigningProperties.getValue("MUSIC_APP_RELEASE_STORE_PASSWORD")
+                keyAlias = releaseSigningProperties.getValue("MUSIC_APP_RELEASE_KEY_ALIAS")
+                keyPassword = releaseSigningProperties.getValue("MUSIC_APP_RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            ndk { abiFilters += appAbi ?: "x86_64" }
+        }
+        release {
+            ndk { abiFilters += appAbi ?: "arm64-v8a" }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -43,6 +84,21 @@ android {
     }
 }
 
+val checkReleaseSigning = tasks.register("checkReleaseSigning") {
+    val missing = missingReleaseSigning
+    doLast {
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Release signing: missing Gradle properties ${missing.joinToString()}. " +
+                    "Set them in GRADLE_USER_HOME/gradle.properties (the key is user-owned, never in the repo).",
+            )
+        }
+    }
+}
+tasks.configureEach {
+    if (name == "preReleaseBuild") dependsOn(checkReleaseSigning)
+}
+
 fun rustlsPlatformVerifierVersion(): String {
     val crate = "rustls-platform-verifier-android"
     val lines = file("../../rust/Cargo.lock").readLines()
@@ -58,8 +114,8 @@ dependencies {
     // the repository is set up in settings.gradle.kts. Must be the exact
     // version of the `rustls-platform-verifier-android` crate the Rust side
     // linked, so it is read from the lock file. Its manifest permits the
-    // cleartext CRL fetches revocation checks need (upstream #221). R8 must
-    // keep org.rustls.platformverifier.** once minification is on (T20).
+    // cleartext CRL fetches revocation checks need (upstream #221). Only
+    // reached over JNI, so proguard-rules.pro keeps it from R8.
     implementation("org.rustls:rustls-platform-verifier:${rustlsPlatformVerifierVersion()}")
     // ffmpeg does not ship a complete dependency closure to exec standalone
     // (missing libcrypto/libssl/libexpat/libandroid-posix-semaphore); the
