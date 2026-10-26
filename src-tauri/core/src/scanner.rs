@@ -639,7 +639,16 @@ enum Read {
 }
 
 fn read_metadata(path: &str, covers: Option<&CoverStore>) -> Option<Metadata> {
-    let tagged = lofty::read_from_path(path).ok()?;
+    // The content picks the parser, not the extension: `read_from_path` trusts
+    // the extension, and MP4s named `.mp3` are common enough to empty a whole
+    // library. When the content says nothing recognisable, the guess keeps
+    // the extension's type, so such a file is read exactly as before.
+    let tagged = lofty::probe::Probe::open(path)
+        .ok()?
+        .guess_file_type()
+        .ok()?
+        .read()
+        .ok()?;
 
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag());
 
@@ -664,7 +673,7 @@ fn read_metadata(path: &str, covers: Option<&CoverStore>) -> Option<Metadata> {
 
 /// Stores the file's embedded artwork, returning its key.
 ///
-/// The picture bytes are already in memory -- `read_from_path` parsed the whole
+/// The picture bytes are already in memory -- `read_metadata` parsed the whole
 /// tag to get the title -- so the only cost here is the store's, and that is
 /// skipped entirely for a cover already seen. An album therefore pays one
 /// decode for twelve tracks.
@@ -711,7 +720,7 @@ fn preferred_picture(tag: &lofty::tag::Tag) -> Option<&lofty::picture::Picture> 
 
 /// Reads an MP4's cover art from the concrete tag.
 ///
-/// `read_from_path` returns lofty's *unified* tag, and MP4 artwork does not
+/// lofty's `TaggedFile` holds its *unified* tag, and MP4 artwork does not
 /// survive the conversion into it: `Ilst::split_tag` looks up an `ItemKey` for
 /// each atom before it inspects the atom's data, and `covr` has no `ItemKey`,
 /// so the atom is skipped before the picture branch is ever reached. The
@@ -940,7 +949,7 @@ mod tests {
     /// Nearly every file this app downloads is an `.m4a`, and every one of them
     /// lost its artwork silently: lofty parses the `covr` atom correctly, but
     /// the picture does not survive the conversion into the unified tag that
-    /// `read_from_path` returns (see `mp4_cover`). Nothing errored -- the
+    /// `read_metadata` reads (see `mp4_cover`). Nothing errored -- the
     /// library simply had no covers, which looks exactly like untagged files.
     ///
     /// Built with ffmpeg rather than checked in as a fixture so the atom layout
@@ -1001,6 +1010,99 @@ mod tests {
             base.join("covers").join(&key).is_file(),
             "the stored cover {key} should exist on disk"
         );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// Encodes a tagged three-second tone with the staged ffmpeg.
+    ///
+    /// `format` is ffmpeg's muxer name, given explicitly so the container is
+    /// chosen independently of the file name -- which is the whole point of
+    /// the mislabelled-file test. `None` when there is no ffmpeg to build
+    /// with; the caller skips.
+    fn encode_tagged(out: &Path, format: &str, codec: &str) -> Option<()> {
+        let ffmpeg = crate::sidecar::staged_for_tests(crate::sidecar::Tool::Ffmpeg)?;
+
+        let status = std::process::Command::new(ffmpeg)
+            .args(["-hide_banner", "-loglevel", "error", "-y"])
+            .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=3"])
+            .args(["-c:a", codec])
+            .args(["-metadata", "title=Tone Title"])
+            .args(["-metadata", "artist=Tone Artist"])
+            .args(["-metadata", "album=Tone Album"])
+            .args(["-f", format])
+            .arg(out)
+            .status()
+            .ok()?;
+
+        assert!(status.success(), "ffmpeg should build {}", out.display());
+        Some(())
+    }
+
+    /// The phone's library.
+    ///
+    /// Every file in a real Music folder was an MP4 named `.mp3`, and lofty
+    /// picks its parser from the extension when opened by path, so the MPEG
+    /// parser rejected each one and the library came up empty. Players read
+    /// these files without complaint, so the scanner must too: the content
+    /// decides the format, the extension only decides that a file is audio.
+    #[tokio::test]
+    async fn an_mp4_named_mp3_is_read_by_its_content() {
+        let (db, music, base) = fixture("mislabelled-mp4").await;
+        if encode_tagged(&music.join("Mislabelled.mp3"), "mp4", "aac").is_none() {
+            eprintln!("SKIP: no staged ffmpeg to build the fixture");
+            return;
+        }
+
+        let summary = scan_all(&db.pool, &ScanLock::new(), None, &None)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (summary.scanned, summary.added, summary.errors),
+            (1, 1, 0),
+            "the file must be read, not counted as an error"
+        );
+
+        let (title, artist, album, duration): (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<i64>,
+        ) = sqlx::query_as("SELECT title, artist, album, duration_secs FROM tracks")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+        assert_eq!(title, "Tone Title");
+        assert_eq!(artist.as_deref(), Some("Tone Artist"));
+        assert_eq!(album.as_deref(), Some("Tone Album"));
+        assert_eq!(duration, Some(3));
+
+        db.pool.close().await;
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    /// And reading by content changes nothing for files named honestly.
+    #[test]
+    fn correctly_named_files_read_the_same_tags() {
+        let base = std::env::temp_dir().join(format!("music-app-named-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        for (name, format, codec) in [("tone.m4a", "mp4", "aac"), ("tone.flac", "flac", "flac")] {
+            let path = base.join(name);
+            if encode_tagged(&path, format, codec).is_none() {
+                eprintln!("SKIP: no staged ffmpeg to build the fixture");
+                return;
+            }
+
+            let metadata =
+                read_metadata(path.to_str().unwrap(), None).expect("the file should parse");
+            assert_eq!(metadata.title, "Tone Title", "{name}");
+            assert_eq!(metadata.artist.as_deref(), Some("Tone Artist"), "{name}");
+            assert_eq!(metadata.album.as_deref(), Some("Tone Album"), "{name}");
+            assert_eq!(metadata.duration_secs, Some(3), "{name}");
+        }
 
         let _ = std::fs::remove_dir_all(&base);
     }
