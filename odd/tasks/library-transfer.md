@@ -77,9 +77,14 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
       snackbar (`host.ask`), not a Toast; a failed export deletes the empty
       picked document. Not run: emulator (none attached) and the phone.
       Commit: see `git log` (feat(android): ...)
-- [ ] T6 (S1-S8) Close: full core suite, desktop build, Android build,
+- [x] T6 (S1-S8) Close: full core suite, desktop build, Android build,
       independent verify (risk: migration item 1, new dependency item 5).
-      Route: verify subagent. Commit: -
+      Route: gentle-ai-verify mvpop27h-4-1c3l. S1-S6, S8 met; S7 met in
+      code, apps not run. Full core suite: first run failed only
+      `player_progress::gapless_measurably_shortens_the_handover` (audio
+      device timing, no player code changed), unchanged rerun all green (649
+      lib + every suite incl. transfer 9). Boundary tests 4+5 passed. Commit:
+      this doc update.
 
 ## Log
 
@@ -123,3 +128,14 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
   churn in src/lib/bindings/*.ts (no content diff); not committed.
   Rollback on a mid-transaction DB error is not directly tested (all
   rejections fail in validation) -- for T6 verify.
+- L7 (2026-10-26) T4 `cba0276`, T5 `507ef05`, T6 verify: no blocking
+  defects. Open, non-blocking follow-ups: (1) covers stored before the
+  transaction can be orphaned until the next library scan's sweep;
+  (2) a hostile 64 MB manifest or huge cover can use a lot of memory (app
+  may be killed, nothing saved); (3) remote_url is not checked to match
+  remote_id (same provider host only); (4) `"version": 0` is accepted as 1;
+  (5) Android deletes the picked document when an export fails, safe only
+  if the picker created it; (6) rollback after a DB error mid-transaction is
+  reasoned, not tested; (7) gapless timing test failed once, passed on
+  rerun. Not run by anyone: desktop app, Android app on a device. Native
+  RDD review unavailable for every commit (binary missing).
