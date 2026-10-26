@@ -8,6 +8,8 @@ import android.provider.Settings as AndroidSettings
 import android.text.format.DateFormat
 import android.util.Log
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +73,9 @@ private val MIB = 1024UL * 1024UL
 /** The desktop's cache sizes (src/lib/cache.svelte.ts); Other… sends any number. */
 private val CACHE_LIMITS = listOf(256UL * MIB, 1024UL * MIB, 4096UL * MIB, 16384UL * MIB)
 
+/** The desktop's suggested name for a library export. */
+private const val LIBRARY_EXPORT_NAME = "music-library.musicapp"
+
 /** The desktop's volume ceiling steps (loudness-settings.svelte). */
 private val CEILINGS = listOf(
     0f to R.string.ceiling_full,
@@ -92,7 +97,8 @@ private val TARGETS = listOf(
  * and the decoder, and About with the credits. What each control shows is
  * the core's latest answer ([SettingsViewModel]); left out are the settings
  * the bridge has no command for (the library sort, the desktop's generic
- * UI settings) and the equaliser (D1). [showAbout] (the update banner's
+ * UI settings) and the equaliser (D1). Library transfer exports to and
+ * imports from documents picked with Android's file picker. [showAbout] (the update banner's
  * Details, T21) scrolls to About, then [onAboutShown] clears it.
  */
 @Composable
@@ -132,6 +138,7 @@ private fun SettingsContent(
         item { DownloadsSection(model) }
         item { CacheSection(model) }
         item { MusicAccessSection(host, onRequestMusicAccess) }
+        item { TransferSection(model) }
         item { YtDlpSection(model) }
         item { AboutSection(onCredits) }
     }
@@ -244,6 +251,31 @@ private fun MusicAccessSection(host: CoreHost, onRequestMusicAccess: () -> Unit)
             if (!granted) Button(onClick = onRequestMusicAccess) { Text(stringResource(R.string.library_access_allow)) }
             // Revoking, or granting after two refusals, is only possible there.
             OutlinedButton(onClick = { context.openAppSettings() }) { Text(stringResource(R.string.library_access_settings)) }
+        }
+    }
+}
+
+/**
+ * Export and import of the library file (library-transfer T5). A cancelled
+ * picker answers null, which does nothing. `.musicapp` has no registered
+ * type, so the import picker offers every file.
+ */
+@Composable
+private fun TransferSection(model: SettingsViewModel) {
+    val pickExport =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MUSICAPP_MIME)) { uri -> uri?.let(model::exportLibrary) }
+    val pickImport =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::importLibraryFile) }
+    Section(R.string.settings_transfer) {
+        Detail(stringResource(R.string.transfer_detail))
+        FlowRow(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { pickExport.launch(LIBRARY_EXPORT_NAME) }, enabled = !model.transferring) {
+                Text(stringResource(R.string.transfer_export_library))
+            }
+            OutlinedButton(onClick = { pickImport.launch(arrayOf("*/*")) }, enabled = !model.transferring) {
+                Text(stringResource(R.string.transfer_import))
+            }
+            if (model.transferring) CircularProgressIndicator(Modifier.size(20.dp).align(Alignment.CenterVertically), strokeWidth = 2.dp)
         }
     }
 }

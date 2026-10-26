@@ -152,6 +152,7 @@
     <string name="playlist_move_up">Move up</string>
     <string name="playlist_move_down">Move down</string>
     <string name="playlist_remove_track">Remove from playlist</string>
+    <string name="playlist_export">Export playlist…</string>
 
     <!-- Import a playlist (T18) -->
     <string name="import_title">Import a playlist</string>
@@ -205,6 +206,7 @@
     <string name="settings_downloads">Download folder</string>
     <string name="settings_cache">Streaming cache</string>
     <string name="settings_music_access">Music access</string>
+    <string name="settings_transfer">Library transfer</string>
     <string name="settings_ytdlp">yt-dlp and decoder</string>
     <string name="settings_about">About</string>
 
@@ -248,6 +250,35 @@
     <string name="cache_folder">Cache folder</string>
     <string name="cache_folder_default">Default (private)</string>
     <string name="cache_move_report">Moved %1$d cached files, dropped %2$d</string>
+
+    <!-- Library transfer (library-transfer T5): the desktop's words -->
+    <string name="transfer_detail">Move your YouTube and SoundCloud library and playlists to another device. Local files are not included.</string>
+    <string name="transfer_export_library">Export library…</string>
+    <string name="transfer_import">Import from file…</string>
+    <string name="transfer_exported">Exported %1$s and %2$s.</string>
+    <plurals name="transfer_tracks">
+        <item quantity="one">%1$d track</item>
+        <item quantity="other">%1$d tracks</item>
+    </plurals>
+    <plurals name="transfer_playlists">
+        <item quantity="one">%1$d playlist</item>
+        <item quantity="other">%1$d playlists</item>
+    </plurals>
+    <plurals name="transfer_local_left_out">
+        <item quantity="one">%1$d local file was left out.</item>
+        <item quantity="other">%1$d local files were left out.</item>
+    </plurals>
+    <string name="transfer_imported">Imported %1$s (%2$d already here) and %3$s (%4$d replaced).</string>
+    <plurals name="transfer_new_tracks">
+        <item quantity="one">%1$d new track</item>
+        <item quantity="other">%1$d new tracks</item>
+    </plurals>
+    <plurals name="transfer_new_playlists">
+        <item quantity="one">%1$d new playlist</item>
+        <item quantity="other">%1$d new playlists</item>
+    </plurals>
+    <string name="transfer_unreadable">That file could not be read.</string>
+    <string name="transfer_unwritable">The export could not be saved there.</string>
 
     <string name="music_access_on">Allowed</string>
     <string name="music_access_off">Not allowed</string>

@@ -30,7 +30,9 @@ import uniffi.music_ffi.Track
  * read. Playing is the core's `playQueue` from the tapped row with the
  * playlist's name as the context, then `markPlaylistPlayed`, as on desktop.
  * Reordering sends the target position (one up or down) to
- * `reorderPlaylistTrack`; the core moves and shifts the rest.
+ * `reorderPlaylistTrack`; the core moves and shifts the rest. Export is
+ * the core's `exportPlaylist` into a document the user created
+ * ([exportTo], shared with Settings).
  */
 internal class PlaylistViewModel(application: Application, saved: SavedStateHandle) : AndroidViewModel(application) {
     private val host = (application as MusicApp).coreHost
@@ -43,6 +45,7 @@ internal class PlaylistViewModel(application: Application, saved: SavedStateHand
         private set
 
     private var load: Job? = null
+    private var exporting = false
 
     init {
         viewModelScope.launch {
@@ -133,6 +136,19 @@ internal class PlaylistViewModel(application: Application, saved: SavedStateHand
             }
             withContext(Dispatchers.IO) { copy.delete() }
             refresh()
+        }
+    }
+
+    /** [target] is the document the user created for it; one export at a time. */
+    fun export(target: Uri) {
+        if (exporting) return
+        exporting = true
+        viewModelScope.launch {
+            val summary = host.exportTo(app, target) { core, path -> core.app.exportPlaylist(playlistId, path) }
+            exporting = false
+            summary ?: return@launch
+            Log.i(TAG, "playlist $playlistId exported to $target: tracks=${summary.tracks} skippedLocal=${summary.skippedLocal}")
+            app.toast(app.exportedMessage(summary))
         }
     }
 

@@ -70,8 +70,13 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
       warnings (same as baseline); `cargo build -j 2` ok;
       `--test frontend_boundary --test architecture` 4+5 passed. Not tried in
       the running app. Commit: see `git log` (feat(desktop): ...)
-- [ ] T5 (S1, S7) Android: FFI, repository, UI with SAF pickers. Route:
-      worker (parallel with T4). Commit: -
+- [x] T5 (S1, S7) Android: FFI, repository, UI with SAF pickers. Route:
+      worker mvpo61n7-3-le6u (after T4). No RED (pass-through + UI, no UI
+      test setup). Checks: `build-rust.sh x86_64 debug` ok; `assembleDebug`
+      BUILD SUCCESSFUL; `testDebugUnitTest` 10/10. Errors use the app's
+      snackbar (`host.ask`), not a Toast; a failed export deletes the empty
+      picked document. Not run: emulator (none attached) and the phone.
+      Commit: see `git log` (feat(android): ...)
 - [ ] T6 (S1-S8) Close: full core suite, desktop build, Android build,
       independent verify (risk: migration item 1, new dependency item 5).
       Route: verify subagent. Commit: -

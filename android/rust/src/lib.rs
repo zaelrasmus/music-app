@@ -8,8 +8,9 @@
 //! group (`discover`: provider search, saving results, radio), the
 //! downloads group (`downloads`: the download queue, its folders and the
 //! audio cache) and the app-wide group (`app`: cover folder and playlist
-//! covers, settings, decoder status). Lyrics, loudness, waveform and
-//! inference wait for later (odd/tasks/android-app.md D1).
+//! covers, settings, decoder status) and the transfer group (`transfer`:
+//! exporting and importing the library as a file). Lyrics, loudness,
+//! waveform and inference wait for later (odd/tasks/android-app.md D1).
 
 use std::fmt;
 use std::path::PathBuf;
@@ -25,6 +26,7 @@ mod library;
 mod native_init;
 mod player;
 mod playlists;
+mod transfer;
 
 use events::Listener;
 

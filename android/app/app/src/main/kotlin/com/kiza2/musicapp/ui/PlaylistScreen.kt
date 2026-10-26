@@ -43,8 +43,9 @@ import uniffi.music_ffi.PlaylistDetail
  * One playlist (T18): its cover from the cover store, name and tracks in
  * the core's order. Play from a row; the row menu adds Move up / Move down
  * (reorder by one step) and Remove; the header plays, downloads the whole
- * playlist, renames, sets or clears the cover (Android's photo picker) and
- * deletes after a confirm.
+ * playlist, renames, sets or clears the cover (Android's photo picker),
+ * exports it to a `.musicapp` file (Android's file picker) and deletes after
+ * a confirm.
  */
 @Composable
 internal fun PlaylistScreen(host: CoreHost, menu: TrackMenu, onBack: () -> Unit) {
@@ -59,6 +60,9 @@ private fun PlaylistContent(services: CoreServices, menu: TrackMenu, onBack: () 
     var dialog by remember { mutableStateOf<PlaylistDialog?>(null) }
     val pickCover =
         rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(model::setCover) }
+    // A cancelled picker answers null, which does nothing.
+    val pickExport =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(MUSICAPP_MIME)) { uri -> uri?.let(model::export) }
     val list = rememberLazyListState()
     val detail = model.detail
 
@@ -85,6 +89,7 @@ private fun PlaylistContent(services: CoreServices, menu: TrackMenu, onBack: () 
                         pickCover.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
                     onClearCover = model::clearCover,
+                    onExport = { pickExport.launch(exportFileName(detail.playlist.name)) },
                     onDelete = { dialog = PlaylistDialog.DELETE },
                 )
             }
@@ -173,6 +178,7 @@ private fun PlaylistMenu(
     onRename: () -> Unit,
     onSetCover: () -> Unit,
     onClearCover: () -> Unit,
+    onExport: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -185,6 +191,7 @@ private fun PlaylistMenu(
                 add(R.string.playlist_rename to onRename)
                 add(R.string.playlist_set_cover to onSetCover)
                 if (hasCover) add(R.string.playlist_clear_cover to onClearCover)
+                add(R.string.playlist_export to onExport)
                 add(R.string.playlist_delete to onDelete)
             }
             entries.forEach { (label, action) ->
@@ -198,4 +205,13 @@ private fun PlaylistMenu(
             }
         }
     }
+}
+
+/**
+ * The playlist's name as the suggested file name, as on desktop: only the
+ * characters no file system accepts, and control characters, become `-`.
+ */
+private fun exportFileName(name: String): String {
+    val safe = name.replace(Regex("""[<>:"/\\|?*\x00-\x1f]"""), "-").trim()
+    return "${safe.ifEmpty { "playlist" }}.musicapp"
 }
