@@ -381,4 +381,76 @@ mod tests {
         db.pool.close().await;
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Every playlist gets a `sync_id`, the identity an export carries between
+    /// devices: the rows already there when 0028 runs, and every row inserted
+    /// afterwards by any path, without that path having to know about it.
+    #[tokio::test]
+    async fn every_playlist_gets_a_distinct_sync_id_before_and_after_0028() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory database");
+
+        let mut earlier: Vec<String> = std::fs::read_dir("./migrations")
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+            .filter(|name| name.as_str() < "0028")
+            .collect();
+        earlier.sort();
+        for file in earlier {
+            let sql = std::fs::read_to_string(format!("./migrations/{file}")).unwrap();
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+                .execute(&pool)
+                .await
+                .unwrap_or_else(|e| panic!("applying {file}: {e}"));
+        }
+
+        sqlx::raw_sql("INSERT INTO playlists (name) VALUES ('Chill'), ('Chill');")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let sql = std::fs::read_to_string("./migrations/0028_playlist_sync_id.sql").unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&pool)
+            .await
+            .expect("0028 should apply to a populated database");
+
+        sqlx::query("INSERT INTO playlists (name) VALUES ('After')")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let ids: Vec<Option<String>> =
+            sqlx::query_scalar("SELECT sync_id FROM playlists ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(ids.len(), 3);
+        for id in &ids {
+            let id = id.as_deref().expect("a playlist was left without a sync_id");
+            assert_eq!(id.len(), 32, "{id}");
+            assert!(id.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()), "{id}");
+        }
+        let distinct: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(distinct.len(), 3, "two playlists share a sync_id: {ids:?}");
+
+        // An id given explicitly is kept, which is what import relies on.
+        sqlx::query("INSERT INTO playlists (name, sync_id) VALUES ('Given', 'abc')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let kept: String = sqlx::query_scalar("SELECT sync_id FROM playlists WHERE name = 'Given'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, "abc");
+
+        let duplicate = sqlx::query("INSERT INTO playlists (name, sync_id) VALUES ('Twin', 'abc')")
+            .execute(&pool)
+            .await;
+        assert!(duplicate.is_err(), "a sync_id must identify one playlist");
+    }
 }

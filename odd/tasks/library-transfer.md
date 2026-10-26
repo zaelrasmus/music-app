@@ -1,0 +1,96 @@
+# Feature: library-transfer
+
+Export the library or one playlist to a `.musicapp` file on one device and
+import it on the other (desktop <-> Android), so both land the same.
+Branch: `feature/library-transfer` from `main` (`e072e5e`). Delivery: work-unit
+commits on the branch; merge/push are the user's decisions (project practice:
+local fast-forward, see android-app.md). Runner: `cargo test -p music-core -j 2`
+in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
+"Resume here" build loop.
+
+## Specs
+
+- S1 Export and import. User: "For now i can say a way to export my music,
+  like my entire library or a playlist and then, this app can import it and
+  add all the songs, it should be possible with the data and ytdlp."
+  Accepted design: export carries identity (`source`, `remote_id`,
+  `remote_url`) plus metadata; import recreates rows without calling yt-dlp
+  (playback resolves streams as today).
+- S2 Scope of sources. User: "for now the youtube and souncloud, later we add
+  local files." Local tracks are left out of an export and counted, never
+  written.
+- S3 Playlists keep order and cover. User: "exporting the playlist needs store
+  the manual order and the cover art." Manual order = `playlist_tracks`
+  positions (both `by_rule` 0 and 1 rows); cover = the user-picked playlist
+  image, carried as bytes in the file. Track covers are not carried (they are
+  re-fetchable from `remote_thumbnail_url`).
+- S4 Fidelity. User: "And then with the same archive, importing that file in
+  the android version should land everything how it is in the desktop".
+  Carried: tracks with their edited title/artist/album and remote metadata,
+  `in_library`, `date_added`; playlists with name, cover, order, source,
+  artist rules, excluded tracks. Not carried (accepted): play counts and last
+  played, which are per-device history. Assumption: tags and lyrics are out
+  of v1 (not discussed).
+- S5 Conflicts. User: "A smart way, the app should notice a playlist with the
+  same ID or Name, and the user can choose if merge or make a second copy or
+  replace. Or you think thats overeenginer? For now replace". Accepted design:
+  playlists get a stable `sync_id`; a playlist with the same `sync_id` is
+  replaced; no match creates one; a same-name playlist with another `sync_id`
+  is never touched. The importer takes the decision as a parameter so the
+  merge/copy choice can be added later without a format change.
+- S6 File format (accepted proposal): a zip named `*.musicapp` holding
+  `manifest.json` (versioned, `"version": 1`) and `covers/<key>.jpg`. Database
+  ids never appear in the file; tracks are referenced by `source:remote_id`.
+- S7 Both apps (L1: "My phone version and desktop version i wanna found a way
+  for sync both"): desktop and Android can each export (library and one
+  playlist) and import.
+- S8 Import is a merge that never deletes: importing the same file twice
+  creates no duplicates; tracks are upserted by `(source, remote_id)`; it
+  only ever sets `in_library` to 1, never to 0. A rejected file (bad zip, wrong
+  format or version) leaves the database unchanged.
+
+## Tasks
+
+- [x] T1 (S5) Migration 0028: `playlists.sync_id` (unique, backfilled,
+      filled by trigger on insert). Route: inline. RED: db test failed
+      (0028 file missing); GREEN: db:: 7 passed; full core suite 649 lib +
+      all integration suites passed. Commit: see `git log` (feat(core): give
+      playlists a sync_id)
+- [ ] T2 (S1-S4, S6) Core `transfer.rs`: manifest model and export of library
+      or one playlist to a path. Route: inline. Commit: -
+- [ ] T3 (S1-S5, S8) Core import from a path, with outcome summary. Route:
+      inline. Commit: -
+- [ ] T4 (S1, S7) Desktop: Tauri commands, TS api, UI (export library,
+      import file, export playlist). Route: worker (parallel with T5).
+      Commit: -
+- [ ] T5 (S1, S7) Android: FFI, repository, UI with SAF pickers. Route:
+      worker (parallel with T4). Commit: -
+- [ ] T6 (S1-S8) Close: full core suite, desktop build, Android build,
+      independent verify (risk: migration item 1, new dependency item 5).
+      Route: verify subagent. Commit: -
+
+## Log
+
+- L1 (2026-10-26) User: "Hey, i have a problem. My phone version and desktop
+  version i wanna found a way for sync both. For my use for now, and see how
+  escalate to a app. For now i can say a way to export my music, like my
+  entire library or a playlist and then, this app can import it and add all
+  the songs, it should be possible with the data and ytdlp. What you think?"
+- L2 (2026-10-26) User: "for now the youtube and souncloud, later we add local
+  files. Since this archive its majorly metadata the size should be cheap
+  right? Importing local files make it harder for the syncing in a shared
+  folder like google drive. Its hard to make this feature? The feature im
+  visualizing, exporting the library or a playlist, exporting the playlist
+  needs store the manual order and the cover art. And then with the same
+  archive, importing that file in the android version should land everything
+  how it is in the desktop"
+- L3 (2026-10-26) User: "A smart way, the app should notice a playlist with
+  the same ID or Name, and the user can choose if merge or make a second copy
+  or replace. Or you think thats overeenginer? For now replace"
+- L4 (2026-10-26) User: "yes, start the implementing". Branch created.
+  Findings: artist-rule membership needs `in_library = 1` on matched tracks,
+  so import must keep that flag (S4/S8); `playlist_excluded_tracks` must
+  travel too; existing upsert `youtube::SAVE_REMOTE_TRACK` is the model for
+  track import; Android passes files to the core as absolute paths of copies
+  (PlaylistViewModel cover picker), so import/export use paths on both sides.
+  flate2/miniz_oxide are already in both lockfiles; `zip` is new.
