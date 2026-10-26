@@ -2,6 +2,8 @@
 
 Phase 4 of `odd/tasks/hexagonal-core.md`: the real Android app on top of
 music-core, built from what the Phase 0 spike (`spike/android/`) proved.
+**Status: closed 2026-10-26 (L14), merged into `main` by fast-forward
+(not pushed).** Open items are deferred, not done: see "Resume here".
 Branch: `feature/android-app`, created from `spike/android-playback` (tip
 `82f74d4`, the plan commit on top of `7a12b92`). Nothing pushed; push, PR and
 merge are the user's decisions.
@@ -564,14 +566,15 @@ Release (D4, D5)
 
 ## Resume here
 
-Handoff 2026-10-26 (terminal closed; nothing running, no background job
-or worker left). Branch `feature/android-app`, nothing pushed, nothing
-published on GitHub.
+Feature closed 2026-10-26 (L14): `feature/android-app` fast-forwarded into
+local `main` (with Phases 0-3, which it is built on). Nothing pushed,
+nothing published on GitHub.
 
 Done and committed: T1-T13, T15, T15a, T16-T21, T22 automated part, T23.
 The phone has release 0.1.0 (1) from before T23 (signed with the L10 key).
 
-Pending, in this order:
+Deferred (open, not done), in the order to pick them up in a follow-up
+feature:
 1. T24 app icon (adaptive launcher + notification small icon). Android
    only; verify on the emulator.
 2. T25 YouTube-search tracks get artwork (check what the YouTube search
@@ -682,6 +685,12 @@ has the release-signed x86_64 app: build with `assembleRelease
   rejects MP4 files named .mp3; no app icon; no artwork for YouTube-search
   tracks) now and reinstall on the phone: "Fix all three (recommended)".
   Done as T23-T25; the version stays 0.1.0 (nothing published).
+- L14 (2026-10-26) User: "ok, for now you can close the feature actually.
+  Merge to main". Asked to confirm that the merge brings 82 commits
+  (Phase 1 core split, Phases 2-3 desktop UI adapter, Phase 0 spike,
+  Phase 4 Android), a fast-forward with no push: "Yes, merge everything
+  (fast-forward)". T14, T22 manual part, T24, T25, the T23 follow-ups and
+  the licence decisions are deferred.
 - L13 (2026-10-26) User: "tell to the worker its not neccesary doing the
   test in live in my phone, when its done installing the app in my phone.
   Thats enough" and "the terminal was closed, the fixed and pending task
