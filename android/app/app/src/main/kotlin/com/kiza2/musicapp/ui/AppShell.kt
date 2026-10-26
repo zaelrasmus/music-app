@@ -1,5 +1,6 @@
 package com.kiza2.musicapp.ui
 
+import android.net.Uri
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
@@ -37,21 +38,19 @@ import com.kiza2.musicapp.R
 
 /**
  * The bottom navigation's tabs, each a destination with its own back stack
- * (T17). T19 replaces the last placeholder ([comingIn]) with its screen in
- * [AppShell]'s graph. Playlists (T18) is a nested graph, so the tab stays
- * selected on the screens it opens.
+ * (T17). Playlists (T18) and Settings (T19) are nested graphs, so the tab
+ * stays selected on the screens they open.
  */
 internal enum class Destination(
     val route: String,
     @StringRes val label: Int,
     @DrawableRes val icon: Int,
-    @StringRes val comingIn: Int?,
 ) {
-    HOME("home", R.string.nav_home, R.drawable.ic_home, null),
-    LIBRARY("library", R.string.nav_library, R.drawable.ic_library, null),
-    SEARCH("search", R.string.nav_search, R.drawable.ic_search, null),
-    PLAYLISTS("playlists", R.string.nav_playlists, R.drawable.ic_playlists, null),
-    SETTINGS("settings", R.string.nav_settings, R.drawable.ic_settings, R.string.coming_settings),
+    HOME("home", R.string.nav_home, R.drawable.ic_home),
+    LIBRARY("library", R.string.nav_library, R.drawable.ic_library),
+    SEARCH("search", R.string.nav_search, R.drawable.ic_search),
+    PLAYLISTS("playlists", R.string.nav_playlists, R.drawable.ic_playlists),
+    SETTINGS("settings", R.string.nav_settings, R.drawable.ic_settings),
 }
 
 /** The full player: above whichever tab opened it, which back returns to as it was. */
@@ -67,6 +66,14 @@ private const val IMPORT_ROUTE = "playlists/import"
 private const val DOWNLOADS_ROUTE = "playlists/downloads"
 
 private fun playlistRoute(id: Long) = "playlist/$id"
+
+// The settings tab's screens (T19), inside its nested graph.
+private const val SETTINGS_MAIN = "settings/main"
+private const val CREDITS_ROUTE = "settings/credits"
+private const val LICENCE_FILE_ARG = "file"
+private const val LICENCE_ROUTE = "settings/licence/{$LICENCE_FILE_ARG}"
+
+private fun licenceRoute(file: String) = "settings/licence/${Uri.encode(file)}"
 
 /**
  * The app shell (T16, navigation T17): the tabs above the now-playing bar
@@ -163,7 +170,20 @@ fun AppShell(host: CoreHost, onRequestMusicAccess: () -> Unit) {
                 }
                 composable(DOWNLOADS_ROUTE) { DownloadsScreen(host, onBack = { navController.popBackStack() }) }
             }
-            composable(Destination.SETTINGS.route) { Destination.SETTINGS.comingIn?.let { Message(stringResource(it)) } }
+            navigation(startDestination = SETTINGS_MAIN, route = Destination.SETTINGS.route) {
+                composable(SETTINGS_MAIN) {
+                    SettingsScreen(host, onRequestMusicAccess, onCredits = { navController.navigate(CREDITS_ROUTE) })
+                }
+                composable(CREDITS_ROUTE) {
+                    CreditsScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenText = { file -> navController.navigate(licenceRoute(file)) },
+                    )
+                }
+                composable(LICENCE_ROUTE, arguments = listOf(navArgument(LICENCE_FILE_ARG) { type = NavType.StringType })) { entry ->
+                    LicenceTextScreen(entry.arguments?.getString(LICENCE_FILE_ARG) ?: "", onBack = { navController.popBackStack() })
+                }
+            }
             composable(PLAYER_ROUTE) {
                 PlayerDestination(
                     host,

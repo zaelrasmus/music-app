@@ -447,7 +447,28 @@ UI (D2)
       left: remote tracks 177-193 (no delete-track command), a picker image
       in /sdcard/Pictures. Commit: `feat(android): playlists, queue and
       downloads screens`.
-- [ ] T19 Settings (incl. yt-dlp status) and credits/licences (D5).
+- [x] T19 Settings (incl. yt-dlp status) and credits/licences (D5).
+      Done (worker; first run errored, resumed on its tree; Kotlin, res,
+      assets only): Settings shows `settings()` re-read after each state
+      report and changes only through bridged commands (gapless, trim
+      silence, normalize + target, volume ceiling, keep abandoned, autoplay
+      radio, download folder + move, cache limit/clear/folder, decoder
+      status); folders offered are only the app's own per-volume dirs
+      (`getExternalFilesDirs`), no SAF writer. yt-dlp: version, last update,
+      Update now through one guarded `RuntimeSetup.updateYtDlp` (no two
+      updates at once), "JS runtime: off" (L8). Credits: 14 entries, each
+      traced to a POM, Cargo metadata, LICENSE or `ffmpeg -L`; 12 licence
+      texts as assets with Source/Retrieved headers; rust-crates.txt (226
+      crates) from `cargo tree`. Emulator (D:/Android/scratch/t19/): every
+      item; normal launch 0 E / 0 W, restore in the bar. Left out: library
+      sort persistence (no bridged settings command), equaliser (D1), output
+      device. **Release blockers to decide (T21/T22):** the repo has no
+      LICENSE file (MIT claim only from package.json); GPL source for the
+      exact ffmpeg/python builds is linked to upstream, not the build's own
+      source, and their bundled libs (OpenSSL, x264, ...) are not credited
+      one by one; QuickJS identity inferred from its version string; the
+      arm64 ffmpeg was not run (`-L` read on x86_64). Commit:
+      `feat(android): settings and credits screens`.
 
 Release (D4, D5)
 - [ ] T20 Release build type: signing key (user-owned), R8, versioning,
@@ -460,9 +481,9 @@ Release (D4, D5)
 D1-D7 decided (L3). T1-T11 (+T8a, T10a) done and committed on
 `feature/android-app`: the bridge is complete for D1's v1. T12 + T12b
 done. T13, T15, T15a done. T14 waits for the user (phone, a real call,
-wired + Bluetooth headphones, 15+ min on battery). T16-T18 done; next
-(L7): T19 settings (incl. download folder, audio cache, yt-dlp status)
-and credits/licences (D5).
+wired + Bluetooth headphones, 15+ min on battery). T16-T19 done (UI
+complete). Next (L9): T20 release build (key generated, L10), T21 update
+check, T22 phone pass on the release APK.
 Earlier note: T10 (downloads; now possible because AppPaths carries tool
 paths, T8a), T11, T12-T15, UI, release. Pattern that worked: one worker
 per group, parent spot-checks diff + src-tauri untouched + evidence, then
@@ -528,3 +549,10 @@ YouTube track on repeat.
   (recommended)". The core plumbing ships; Android passes no runtime until
   yt-dlp stops extracting YouTube without one (one-line switch in
   PlaybackService).
+- L9 (2026-10-26) User: "when you are done, do t20-t22 for the release and
+  try it in my phone". Authorizes T20-T22 after T19 and installing on the
+  phone; publishing a GitHub release stays a separate confirmation.
+- L10 (2026-10-26) User, on the T20 signing key: "Generate one for me
+  (recommended)": a new keystore at D:/Android/keys/music-app-release.jks
+  with a random password in D:/Android/gradle/gradle.properties (Gradle's
+  user home), both outside the repo; the user backs them up.

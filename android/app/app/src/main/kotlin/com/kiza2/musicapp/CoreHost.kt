@@ -17,6 +17,13 @@ import uniffi.music_ffi.Core
 import uniffi.music_ffi.FfiException
 import uniffi.music_ffi.coreVersion
 
+/**
+ * T15a (L8): whether yt-dlp gets a JS runtime. Off: with quickjs every
+ * YouTube extraction took ~20 s instead of ~5 s on the emulator; turn it on
+ * once yt-dlp stops extracting YouTube without one. Settings shows it.
+ */
+internal const val YTDLP_JS_RUNTIME_ON = false
+
 /** The core and its repositories, once [CoreHost] has built them. */
 class CoreServices(
     val player: PlayerRepository,
@@ -214,11 +221,8 @@ class CoreHost(context: Context) {
                 context.filesDir.absolutePath,
                 runtime.ffmpeg.absolutePath,
                 runtime.ytdlpShim.absolutePath,
-                // T15a (L8): no JS runtime for yt-dlp yet. With quickjs every
-                // YouTube extraction took ~20 s instead of ~5 s on the
-                // emulator; pass runtime.quickjs.absolutePath once yt-dlp
-                // stops extracting YouTube without one.
-                null,
+                // T15a (L8): see YTDLP_JS_RUNTIME_ON.
+                if (YTDLP_JS_RUNTIME_ON) runtime.quickjs.absolutePath else null,
                 DownloadStorage.folder(context)?.absolutePath,
                 events,
             )

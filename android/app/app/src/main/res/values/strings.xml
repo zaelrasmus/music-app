@@ -8,8 +8,6 @@
     <string name="nav_search">Search</string>
     <string name="nav_playlists">Playlists</string>
     <string name="nav_settings">Settings</string>
-    <!-- Destinations not built yet: the task that builds each -->
-    <string name="coming_settings">Settings and credits are coming in T19.</string>
 
     <!-- Before the core is ready (every screen) -->
     <string name="core_starting">Starting the player…</string>
@@ -199,4 +197,97 @@
     <string name="download_state_running">Downloading…</string>
     <string name="download_state_done">Done</string>
     <string name="download_state_failed">Failed</string>
+
+    <!-- Settings (T19): every value is the core's answer -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_playback">Playback</string>
+    <string name="settings_radio">Radio</string>
+    <string name="settings_downloads">Download folder</string>
+    <string name="settings_cache">Streaming cache</string>
+    <string name="settings_music_access">Music access</string>
+    <string name="settings_ytdlp">yt-dlp and decoder</string>
+    <string name="settings_about">About</string>
+
+    <string name="setting_gapless">Gapless playback</string>
+    <string name="setting_gapless_detail">The next track starts without a pause between them.</string>
+    <string name="setting_trim_silence">Trim silence</string>
+    <string name="setting_trim_silence_detail">Skips the silence at the end of a track.</string>
+    <string name="setting_normalize">Even out track volume</string>
+    <string name="setting_normalize_detail">Corrects each measured track towards a common loudness.</string>
+    <string name="target_quiet">−18 Quiet</string>
+    <string name="target_standard">−14 Standard</string>
+    <string name="target_loud">−11 Loud</string>
+    <string name="target_loudest">−9 Loudest</string>
+    <string name="setting_ceiling">Maximum volume</string>
+    <string name="setting_ceiling_detail">How loud the app gets with the volume all the way up.</string>
+    <string name="ceiling_full">Full</string>
+    <string name="ceiling_3">−3 dB</string>
+    <string name="ceiling_6">−6 dB</string>
+    <string name="ceiling_12">−12 dB</string>
+    <string name="setting_keep_abandoned">Keep tracks left part-way</string>
+    <string name="setting_keep_abandoned_detail">Fetches the rest of a streamed track you skipped into the cache. Uses data.</string>
+
+    <string name="setting_autoplay">Autoplay radio</string>
+    <string name="setting_autoplay_detail">When the queue ends, keep playing similar tracks.</string>
+    <string name="radio_busy">Finding a station…</string>
+    <string name="radio_seeded_by">Station from “%1$s”</string>
+
+    <string name="folder_default">Default</string>
+    <string name="folder_only_app_folders">Only the app’s own folders are offered: downloads are written by path, which other folders do not allow.</string>
+    <string name="folder_move_downloads">Move downloads here</string>
+    <string name="folder_move_report">Moved %1$d, skipped %2$d, failed %3$d</string>
+
+    <string name="cache_usage">%1$s used of %2$s</string>
+    <string name="cache_limit">Cache size</string>
+    <string name="cache_limit_other">Other…</string>
+    <string name="cache_limit_answer">Asked for %1$s; the player keeps at least %2$s.</string>
+    <string name="cache_limit_dialog_title">Cache size</string>
+    <string name="cache_limit_dialog_field">Size in MB</string>
+    <string name="cache_limit_dialog_set">Set</string>
+    <string name="cache_clear">Clear the cache</string>
+    <string name="cache_folder">Cache folder</string>
+    <string name="cache_folder_default">Default (private)</string>
+    <string name="cache_move_report">Moved %1$d cached files, dropped %2$d</string>
+
+    <string name="music_access_on">Allowed</string>
+    <string name="music_access_off">Not allowed</string>
+    <string name="music_access_detail">Reads %1$s (%2$s).</string>
+
+    <string name="ytdlp_version">yt-dlp %1$s</string>
+    <string name="ytdlp_version_bundled">yt-dlp: the bundled copy (not updated yet)</string>
+    <string name="ytdlp_update_now">Update now</string>
+    <string name="ytdlp_updating">Updating…</string>
+    <string name="ytdlp_trigger_startup">at start-up</string>
+    <string name="ytdlp_trigger_manual">by hand</string>
+    <string name="ytdlp_update_done">Updated to %1$s %2$s, %3$s</string>
+    <string name="ytdlp_update_current">Already up to date (checked %1$s, %2$s)</string>
+    <string name="ytdlp_update_failed">Update failed %2$s, %3$s: %1$s</string>
+    <string name="ytdlp_js_runtime_off">JS runtime: off</string>
+    <string name="ytdlp_js_runtime_on">JS runtime: QuickJS</string>
+    <string name="decoder_title">Decoder (ffmpeg)</string>
+    <string name="decoder_present">Found at %1$s</string>
+    <string name="decoder_missing">ffmpeg is missing: nothing will play.</string>
+
+    <string name="about_app_version">Music %1$s (build %2$d)</string>
+    <string name="about_core_version">music-core %1$s</string>
+    <string name="about_youtubedl_android_version">youtubedl-android %1$s</string>
+
+    <!-- Credits and licences (T19, D5) -->
+    <string name="credits_title">Credits and licences</string>
+    <string name="credits_intro">This app is built from the components below. youtubedl-android, its Python and its ffmpeg run as separate programs. Each entry links to its source and to the full licence texts shipped with the app.</string>
+    <string name="credits_source">Source</string>
+    <string name="credit_app">This app, its Android bridge and the music core it runs.</string>
+    <string name="credit_youtubedl_android">Packages Python, yt-dlp, ffmpeg and QuickJS for Android, and updates yt-dlp.</string>
+    <string name="credit_ytdlp">Finds and streams YouTube and SoundCloud audio. Downloaded and updated by youtubedl-android.</string>
+    <string name="credit_python">Runs yt-dlp. Shipped by youtubedl-android.</string>
+    <string name="credit_ffmpeg">Decodes every track. Shipped by youtubedl-android, built from Termux packages with --enable-gpl --enable-version3 (includes libx264, libx265 and librubberband).</string>
+    <string name="credit_quickjs">JavaScript engine shipped by youtubedl-android. Not used for now.</string>
+    <string name="credit_media3">The media session: notification, lock screen and headset buttons.</string>
+    <string name="credit_androidx">The screens and the Android support libraries.</string>
+    <string name="credit_kotlin">The language runtime of the Android side.</string>
+    <string name="credit_guava">Used by Media3.</string>
+    <string name="credit_jna">Loads the music core’s native library.</string>
+    <string name="credit_uniffi">Generates the bridge between Kotlin and the Rust core.</string>
+    <string name="credit_rustls_verifier">Checks HTTPS certificates against Android’s trust store.</string>
+    <string name="credit_rust_crates">The Rust libraries linked into the music core, each with its licence and repository, from the core’s Cargo.lock.</string>
 </resources>

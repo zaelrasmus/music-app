@@ -6,6 +6,9 @@ import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * The runtime music-core's ffmpeg and yt-dlp calls need, as laid out by
@@ -39,6 +42,24 @@ data class RuntimePaths(
  * bump moved one of its upstream-private paths. Names every missing path and
  * the version the layout was taken from.
  */
+/**
+ * One run of youtubedl-android's yt-dlp updater, as it answered: its
+ * `UpdateStatus` (`DONE`, `ALREADY_UP_TO_DATE`) or the failure's message.
+ */
+data class YtDlpUpdate(
+    /** What started it: the start-up update or Settings' Update now (T19). */
+    val trigger: String,
+    /** Null when the update threw: then [error] is its message. */
+    val status: YoutubeDL.UpdateStatus?,
+    val error: String?,
+    val durationMs: Long,
+    /** Wall-clock time it finished, for Settings. */
+    val finishedAtMs: Long,
+    /** youtubedl-android's recorded version before and after; null is the bundled copy. */
+    val versionBefore: String?,
+    val versionAfter: String?,
+)
+
 class RuntimeLayoutException(version: String, missing: List<String>) : IllegalStateException(
     "youtubedl-android $version runtime layout changed, missing: ${missing.joinToString("; ")}. " +
         "These paths are upstream-private conventions of youtubedl-android $version " +
@@ -80,9 +101,22 @@ class RuntimeLayoutException(version: String, missing: List<String>) : IllegalSt
  * touched), which is every start except the first after a yt-dlp release.
  * The env is set once here, before the core and the updater thread start,
  * and never changed afterwards.
+ *
+ * Settings' Update now (T19) runs the same updater through [updateYtDlp],
+ * which runs one update at a time: a second request while one runs is
+ * refused, not queued. The start-up run and a manual one never overlap.
  */
 object RuntimeSetup {
     private const val TAG = "MusicApp"
+
+    private val updatingFlow = MutableStateFlow(false)
+    private val lastUpdateFlow = MutableStateFlow<YtDlpUpdate?>(null)
+
+    /** True while [updateYtDlp] runs, whichever started it. */
+    val ytDlpUpdating: StateFlow<Boolean> = updatingFlow.asStateFlow()
+
+    /** The last finished update of this process (the start-up one runs every start). */
+    val lastYtDlpUpdate: StateFlow<YtDlpUpdate?> = lastUpdateFlow.asStateFlow()
 
     /**
      * The first launch's bound on waiting for the update: the emulator's took
@@ -122,7 +156,7 @@ object RuntimeSetup {
         )
 
         val versionBefore = YoutubeDL.getInstance().version(context)
-        val update = startYtDlpUpdate(context, paths, versionBefore)
+        val update = Thread({ updateYtDlp(context, "startup") }, "yt-dlp-update").apply { start() }
         if (versionBefore == null) {
             Log.i(TAG, "yt-dlp is the bundled copy: waiting up to $FIRST_UPDATE_WAIT_MS ms for its first update")
             val start = System.currentTimeMillis()
@@ -175,26 +209,54 @@ object RuntimeSetup {
         }
     }
 
-    /** Bundled yt-dlp is stale (YouTube answers 403), so this runs every start. */
-    private fun startYtDlpUpdate(context: Context, paths: RuntimePaths, versionBefore: String?): Thread =
-        Thread({
+    /**
+     * youtubedl-android's `updateYoutubeDL(STABLE)` on the calling thread
+     * (network and disk: never the main thread). Bundled yt-dlp is stale
+     * (YouTube answers 403), so [setUp] runs this every start. Null, and
+     * nothing run, while another update is still running.
+     */
+    fun updateYtDlp(context: Context, trigger: String): YtDlpUpdate? {
+        if (!updatingFlow.compareAndSet(expect = false, update = true)) {
+            Log.i(TAG, "yt-dlp update ($trigger): refused, one is already running")
+            return null
+        }
+        try {
             val youtubeDL = YoutubeDL.getInstance()
-            Log.i(TAG, "yt-dlp update: started versionBefore=$versionBefore")
+            val versionBefore = youtubeDL.version(context)
+            Log.i(TAG, "yt-dlp update: started trigger=$trigger versionBefore=$versionBefore")
             val start = System.currentTimeMillis()
-            val result = try {
-                youtubeDL.updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE).toString()
+            var error: String? = null
+            val status = try {
+                youtubeDL.updateYoutubeDL(context, YoutubeDL.UpdateChannel.STABLE)
             } catch (e: Throwable) {
-                "failed: ${e.message}"
+                error = e.message ?: e.toString()
+                null
             }
-            val durationMs = System.currentTimeMillis() - start
+            val result = status?.toString() ?: "failed: $error"
+            val finishedAt = System.currentTimeMillis()
+            val update = YtDlpUpdate(
+                trigger = trigger,
+                status = status,
+                error = error,
+                durationMs = finishedAt - start,
+                finishedAtMs = finishedAt,
+                versionBefore = versionBefore,
+                versionAfter = youtubeDL.version(context),
+            )
             Log.i(
                 TAG,
-                "yt-dlp update: result=$result durationMs=$durationMs " +
-                    "versionBefore=$versionBefore versionAfter=${youtubeDL.version(context)}",
+                "yt-dlp update: result=$result durationMs=${update.durationMs} trigger=$trigger " +
+                    "versionBefore=$versionBefore versionAfter=${update.versionAfter}",
             )
             // A failed copy after the updater deleted yt-dlp/ leaves no script.
-            if (!paths.ytdlpScript.isFile) {
-                Log.e(TAG, "yt-dlp update left no script at ${paths.ytdlpScript.absolutePath}; YouTube resolves will fail")
+            val script = expectedPaths(context).ytdlpScript
+            if (!script.isFile) {
+                Log.e(TAG, "yt-dlp update left no script at ${script.absolutePath}; YouTube resolves will fail")
             }
-        }, "yt-dlp-update").apply { start() }
+            lastUpdateFlow.value = update
+            return update
+        } finally {
+            updatingFlow.value = false
+        }
+    }
 }

@@ -1,0 +1,687 @@
+Rust crates linked into the app's native libraries (libmusic_ffi.so, libytdlpshim.so)
+Generated 2026-10-25 from android/rust/Cargo.lock with
+  cargo tree --locked --offline -e normal --target aarch64-linux-android -p music-ffi -p ytdlp-shim -f "{p}|{l}|{r}"
+The licence and repository of each line are that crate's own Cargo.toml metadata.
+"(proc-macro)" crates run at build time only. The workspace's own crates
+(music-ffi, ytdlp-shim) and music-core are this app's code (MIT).
+226 crates.
+--------------------------------------------------------------------------------
+
+adler2 v2.0.1
+    0BSD OR MIT OR Apache-2.0
+    https://github.com/oyvindln/adler2
+allocator-api2 v0.2.21
+    MIT OR Apache-2.0
+    https://github.com/zakarumych/allocator-api2
+anyhow v1.0.104
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/anyhow
+atoi v2.0.0
+    MIT
+    https://github.com/pacman82/atoi-rs
+atomic-waker v1.1.2
+    Apache-2.0 OR MIT
+    https://github.com/smol-rs/atomic-waker
+aws-lc-rs v1.18.1
+    ISC AND (Apache-2.0 OR ISC)
+    https://github.com/aws/aws-lc-rs
+aws-lc-sys v0.45.0
+    ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)
+    https://github.com/aws/aws-lc-rs
+base64 v0.22.1
+    MIT OR Apache-2.0
+    https://github.com/marshallpierce/rust-base64
+bitflags v2.13.1
+    MIT OR Apache-2.0
+    https://github.com/bitflags/bitflags
+block-buffer v0.10.4
+    MIT OR Apache-2.0
+    https://github.com/RustCrypto/utils
+bytemuck v1.25.2
+    Zlib OR Apache-2.0 OR MIT
+    https://github.com/Lokathor/bytemuck
+byteorder v1.5.0
+    Unlicense OR MIT
+    https://github.com/BurntSushi/byteorder
+byteorder-lite v0.1.0
+    Unlicense OR MIT
+    https://github.com/image-rs/byteorder-lite
+bytes v1.12.1
+    MIT
+    https://github.com/tokio-rs/bytes
+camino v1.2.6
+    MIT OR Apache-2.0
+    https://github.com/camino-rs/camino
+cargo-platform v0.3.3
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/cargo
+cargo_metadata v0.23.1
+    MIT
+    https://github.com/oli-obk/cargo_metadata
+cesu8 v1.1.0
+    Apache-2.0/MIT
+    https://github.com/emk/cesu8-rs
+cfg-if v1.0.4
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/cfg-if
+chacha20 v0.10.1
+    MIT OR Apache-2.0
+    https://github.com/RustCrypto/stream-ciphers
+color_quant v1.1.0
+    MIT
+    https://github.com/image-rs/color_quant.git
+combine v4.6.7
+    MIT
+    https://github.com/Marwes/combine
+cpal v0.17.3
+    Apache-2.0
+    https://github.com/RustAudio/cpal
+cpufeatures v0.2.17
+    MIT OR Apache-2.0
+    https://github.com/RustCrypto/utils
+crc v3.4.0
+    MIT OR Apache-2.0
+    https://github.com/mrhooray/crc-rs.git
+crc-catalog v2.5.0
+    MIT OR Apache-2.0
+    https://github.com/akhilles/crc-catalog.git
+crc32fast v1.5.0
+    MIT OR Apache-2.0
+    https://github.com/srijs/rust-crc32fast
+crossbeam-queue v0.3.13
+    MIT OR Apache-2.0
+    https://github.com/crossbeam-rs/crossbeam
+crossbeam-utils v0.8.22
+    MIT OR Apache-2.0
+    https://github.com/crossbeam-rs/crossbeam
+crypto-common v0.1.7
+    MIT OR Apache-2.0
+    https://github.com/RustCrypto/traits
+dasp_sample v0.11.0
+    MIT OR Apache-2.0
+    https://github.com/rustaudio/sample.git
+data-encoding v2.11.1
+    MIT
+    https://github.com/ia0/data-encoding
+digest v0.10.7
+    MIT OR Apache-2.0
+    https://github.com/RustCrypto/traits
+displaydoc v0.2.7 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/yaahc/displaydoc
+dotenvy v0.15.7
+    MIT
+    https://github.com/allan2/dotenvy
+dunce v1.0.5
+    CC0-1.0 OR MIT-0 OR Apache-2.0
+    https://gitlab.com/kornelski/dunce
+either v1.17.0
+    MIT OR Apache-2.0
+    https://github.com/rayon-rs/either
+equivalent v1.0.2
+    Apache-2.0 OR MIT
+    https://github.com/indexmap-rs/equivalent
+errno v0.3.14
+    MIT OR Apache-2.0
+    https://github.com/lambda-fairy/rust-errno
+event-listener v5.4.2
+    Apache-2.0 OR MIT
+    https://github.com/smol-rs/event-listener
+fastrand v2.5.0
+    Apache-2.0 OR MIT
+    https://github.com/smol-rs/fastrand
+fdeflate v0.3.7
+    MIT OR Apache-2.0
+    https://github.com/image-rs/fdeflate
+flate2 v1.1.9
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/flate2-rs
+flume v0.12.0
+    Apache-2.0/MIT
+    https://github.com/zesterer/flume
+foldhash v0.2.0
+    Zlib
+    https://github.com/orlp/foldhash
+form_urlencoded v1.2.2
+    MIT OR Apache-2.0
+    https://github.com/servo/rust-url
+fs-err v3.3.2
+    MIT OR Apache-2.0
+    https://github.com/andrewhickman/fs-err
+futures-channel v0.3.33
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/futures-rs
+futures-core v0.3.33
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/futures-rs
+futures-executor v0.3.33
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/futures-rs
+futures-intrusive v0.5.0
+    MIT OR Apache-2.0
+    https://github.com/Matthias247/futures-intrusive
+futures-io v0.3.33
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/futures-rs
+futures-sink v0.3.33
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/futures-rs
+futures-task v0.3.33
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/futures-rs
+futures-util v0.3.33
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/futures-rs
+generic-array v0.14.7
+    MIT
+    https://github.com/fizyk20/generic-array.git
+getrandom v0.4.3
+    MIT OR Apache-2.0
+    https://github.com/rust-random/getrandom
+gif v0.14.2
+    MIT OR Apache-2.0
+    https://github.com/image-rs/image-gif
+hashbrown v0.16.1
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/hashbrown
+hashbrown v0.17.1
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/hashbrown
+hashlink v0.11.1
+    MIT OR Apache-2.0
+    https://github.com/djc/hashlink
+heck v0.5.0
+    MIT OR Apache-2.0
+    https://github.com/withoutboats/heck
+hex v0.4.3
+    MIT OR Apache-2.0
+    https://github.com/KokaKiwi/rust-hex
+http v1.5.0
+    MIT OR Apache-2.0
+    https://github.com/hyperium/http
+http-body v1.1.0
+    MIT
+    https://github.com/hyperium/http-body
+http-body-util v0.1.4
+    MIT
+    https://github.com/hyperium/http-body
+httparse v1.10.1
+    MIT OR Apache-2.0
+    https://github.com/seanmonstar/httparse
+hyper v1.11.0
+    MIT
+    https://github.com/hyperium/hyper
+hyper-rustls v0.27.10
+    Apache-2.0 OR ISC OR MIT
+    https://github.com/rustls/hyper-rustls
+hyper-util v0.1.20
+    MIT
+    https://github.com/hyperium/hyper-util
+icu_collections v2.2.0
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+icu_locale_core v2.2.0
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+icu_normalizer v2.2.0
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+icu_normalizer_data v2.2.0
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+icu_properties v2.2.0
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+icu_properties_data v2.2.0
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+icu_provider v2.2.0
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+idna v1.1.0
+    MIT OR Apache-2.0
+    https://github.com/servo/rust-url/
+idna_adapter v1.2.2
+    Apache-2.0 OR MIT
+    https://github.com/hsivonen/idna_adapter
+image v0.25.10
+    MIT OR Apache-2.0
+    https://github.com/image-rs/image
+image-webp v0.2.4
+    MIT OR Apache-2.0
+    https://github.com/image-rs/image-webp
+indexmap v2.14.0
+    Apache-2.0 OR MIT
+    https://github.com/indexmap-rs/indexmap
+ipnet v2.12.0
+    MIT OR Apache-2.0
+    https://github.com/krisprice/ipnet
+itoa v1.0.18
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/itoa
+jni v0.21.1
+    MIT/Apache-2.0
+    https://github.com/jni-rs/jni-rs
+jni v0.22.4
+    MIT OR Apache-2.0
+    https://github.com/jni-rs/jni-rs
+jni-macros v0.22.4 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/jni-rs/jni-rs
+jni-sys v0.3.1
+    MIT OR Apache-2.0
+    https://github.com/jni-rs/jni-sys
+jni-sys v0.4.1
+    MIT OR Apache-2.0
+    https://github.com/jni-rs/jni-sys
+jni-sys-macros v0.4.1 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/jni-rs/jni-sys
+libc v0.2.189
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/libc
+libm v0.2.16
+    MIT
+    https://github.com/rust-lang/compiler-builtins
+libsqlite3-sys v0.37.0
+    MIT
+    https://github.com/rusqlite/rusqlite
+linux-raw-sys v0.12.1
+    Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+    https://github.com/sunfishcode/linux-raw-sys
+litemap v0.8.2
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+lock_api v0.4.14
+    MIT OR Apache-2.0
+    https://github.com/Amanieu/parking_lot
+lofty v0.25.0
+    MIT OR Apache-2.0
+    https://github.com/Serial-ATA/lofty-rs
+lofty_attr v0.13.0 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/Serial-ATA/lofty-rs
+log v0.4.33
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/log
+memchr v2.8.3
+    Unlicense OR MIT
+    https://github.com/BurntSushi/memchr
+miniz_oxide v0.8.9
+    MIT OR Zlib OR Apache-2.0
+    https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
+mio v1.2.2
+    MIT
+    https://github.com/tokio-rs/mio
+moxcms v0.8.1
+    BSD-3-Clause OR Apache-2.0
+    https://github.com/awxkee/moxcms.git
+ndk v0.9.0
+    MIT OR Apache-2.0
+    https://github.com/rust-mobile/ndk
+ndk-context v0.1.1
+    MIT OR Apache-2.0
+    https://github.com/rust-windowing/android-ndk-rs
+ndk-sys v0.6.0+11769913
+    MIT OR Apache-2.0
+    https://github.com/rust-mobile/ndk
+num-bigint v0.4.8
+    MIT OR Apache-2.0
+    https://github.com/rust-num/num-bigint
+num-derive v0.4.2 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/rust-num/num-derive
+num-integer v0.1.47
+    MIT OR Apache-2.0
+    https://github.com/rust-num/num-integer
+num-rational v0.4.2
+    MIT OR Apache-2.0
+    https://github.com/rust-num/num-rational
+num-traits v0.2.19
+    MIT OR Apache-2.0
+    https://github.com/rust-num/num-traits
+num_enum v0.7.6
+    BSD-3-Clause OR MIT OR Apache-2.0
+    https://github.com/illicitonion/num_enum
+num_enum_derive v0.7.6 (proc-macro)
+    BSD-3-Clause OR MIT OR Apache-2.0
+    https://github.com/illicitonion/num_enum
+ogg_pager v0.7.2
+    MIT OR Apache-2.0
+    https://github.com/Serial-ATA/lofty-rs
+once_cell v1.21.4
+    MIT OR Apache-2.0
+    https://github.com/matklad/once_cell
+parking v2.2.1
+    Apache-2.0 OR MIT
+    https://github.com/smol-rs/parking
+parking_lot v0.12.5
+    MIT OR Apache-2.0
+    https://github.com/Amanieu/parking_lot
+parking_lot_core v0.9.12
+    MIT OR Apache-2.0
+    https://github.com/Amanieu/parking_lot
+paste v1.0.15 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/paste
+percent-encoding v2.3.2
+    MIT OR Apache-2.0
+    https://github.com/servo/rust-url/
+pin-project-lite v0.2.17
+    Apache-2.0 OR MIT
+    https://github.com/taiki-e/pin-project-lite
+png v0.18.1
+    MIT OR Apache-2.0
+    https://github.com/image-rs/image-png
+potential_utf v0.1.5
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+proc-macro-crate v3.5.0
+    MIT OR Apache-2.0
+    https://github.com/bkchr/proc-macro-crate
+proc-macro2 v1.0.107
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/proc-macro2
+pxfm v0.1.30
+    BSD-3-Clause OR Apache-2.0
+    https://github.com/awxkee/pxfm
+quick-error v2.0.1
+    MIT/Apache-2.0
+    http://github.com/tailhook/quick-error
+quote v1.0.47
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/quote
+rand v0.10.2
+    MIT OR Apache-2.0
+    https://github.com/rust-random/rand
+rand_core v0.10.1
+    MIT OR Apache-2.0
+    https://github.com/rust-random/rand_core
+rand_distr v0.6.0
+    MIT OR Apache-2.0
+    https://github.com/rust-random/rand_distr
+reqwest v0.13.4
+    MIT OR Apache-2.0
+    https://github.com/seanmonstar/reqwest
+rodio v0.22.2
+    MIT OR Apache-2.0
+    https://github.com/RustAudio/rodio
+rtrb v0.3.4
+    MIT OR Apache-2.0
+    https://github.com/mgeier/rtrb
+rustix v1.1.4
+    Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+    https://github.com/bytecodealliance/rustix
+rustls v0.23.45
+    Apache-2.0 OR ISC OR MIT
+    https://github.com/rustls/rustls
+rustls-pki-types v1.15.1
+    MIT OR Apache-2.0
+    https://github.com/rustls/pki-types
+rustls-platform-verifier v0.7.1
+    MIT OR Apache-2.0
+    https://github.com/rustls/rustls-platform-verifier
+rustls-platform-verifier-android v0.2.0
+    MIT OR Apache-2.0
+    https://github.com/rustls/rustls-platform-verifier
+rustls-webpki v0.103.15
+    ISC
+    https://github.com/rustls/webpki
+rustversion v1.0.23 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/rustversion
+same-file v1.0.6
+    Unlicense/MIT
+    https://github.com/BurntSushi/same-file
+scopeguard v1.2.0
+    MIT OR Apache-2.0
+    https://github.com/bluss/scopeguard
+semver v1.0.28
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/semver
+serde v1.0.229
+    MIT OR Apache-2.0
+    https://github.com/serde-rs/serde
+serde_core v1.0.229
+    MIT OR Apache-2.0
+    https://github.com/serde-rs/serde
+serde_derive v1.0.229 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/serde-rs/serde
+serde_json v1.0.151
+    MIT OR Apache-2.0
+    https://github.com/serde-rs/json
+serde_spanned v1.1.2
+    MIT OR Apache-2.0
+    https://github.com/toml-rs/toml
+sha2 v0.10.9
+    MIT OR Apache-2.0
+    https://github.com/RustCrypto/hashes
+simd-adler32 v0.3.10
+    MIT
+    https://github.com/mcountryman/simd-adler32
+simd_cesu8 v1.2.0
+    Apache-2.0 OR MIT
+    https://github.com/seancroach/simd_cesu8
+simdutf8 v0.1.5
+    MIT OR Apache-2.0
+    https://github.com/rusticstuff/simdutf8
+siphasher v1.0.4
+    MIT OR Apache-2.0
+    https://github.com/jedisct1/rust-siphash
+slab v0.4.12
+    MIT
+    https://github.com/tokio-rs/slab
+smallvec v1.15.2
+    MIT OR Apache-2.0
+    https://github.com/servo/rust-smallvec
+socket2 v0.6.5
+    MIT OR Apache-2.0
+    https://github.com/rust-lang/socket2
+spin v0.9.9
+    MIT
+    https://github.com/mvdnes/spin-rs.git
+sqlx v0.9.0
+    MIT OR Apache-2.0
+    https://github.com/launchbadge/sqlx
+sqlx-core v0.9.0
+    MIT OR Apache-2.0
+    https://github.com/launchbadge/sqlx
+sqlx-macros v0.9.0 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/launchbadge/sqlx
+sqlx-macros-core v0.9.0
+    MIT OR Apache-2.0
+    https://github.com/launchbadge/sqlx
+sqlx-sqlite v0.9.0
+    MIT OR Apache-2.0
+    https://github.com/launchbadge/sqlx
+stable_deref_trait v1.2.1
+    MIT OR Apache-2.0
+    https://github.com/storyyeller/stable_deref_trait
+static_assertions v1.1.0
+    MIT OR Apache-2.0
+    https://github.com/nvzqz/static-assertions-rs
+subtle v2.6.1
+    BSD-3-Clause
+    https://github.com/dalek-cryptography/subtle
+syn v2.0.119
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/syn
+syn v3.0.3
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/syn
+sync_wrapper v1.0.2
+    Apache-2.0
+    https://github.com/Actyx/sync_wrapper
+synstructure v0.13.2
+    MIT
+    https://github.com/mystor/synstructure
+tempfile v3.27.0
+    MIT OR Apache-2.0
+    https://github.com/Stebalien/tempfile
+termcolor v1.4.1
+    Unlicense OR MIT
+    https://github.com/BurntSushi/termcolor
+thiserror v1.0.69
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/thiserror
+thiserror v2.0.19
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/thiserror
+thiserror-impl v1.0.69 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/thiserror
+thiserror-impl v2.0.19 (proc-macro)
+    MIT OR Apache-2.0
+    https://github.com/dtolnay/thiserror
+tinystr v0.8.3
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+tokio v1.53.1
+    MIT
+    https://github.com/tokio-rs/tokio
+tokio-macros v2.7.2 (proc-macro)
+    MIT
+    https://github.com/tokio-rs/tokio
+tokio-rustls v0.26.6
+    MIT OR Apache-2.0
+    https://github.com/rustls/tokio-rustls
+tokio-stream v0.1.19
+    MIT
+    https://github.com/tokio-rs/tokio
+toml v1.1.6+spec-1.1.0
+    MIT OR Apache-2.0
+    https://github.com/toml-rs/toml
+toml_datetime v1.1.1+spec-1.1.0
+    MIT OR Apache-2.0
+    https://github.com/toml-rs/toml
+toml_edit v0.25.13+spec-1.1.0
+    MIT OR Apache-2.0
+    https://github.com/toml-rs/toml
+toml_parser v1.1.3+spec-1.1.0
+    MIT OR Apache-2.0
+    https://github.com/toml-rs/toml
+toml_writer v1.1.3+spec-1.1.0
+    MIT OR Apache-2.0
+    https://github.com/toml-rs/toml
+tower v0.5.3
+    MIT
+    https://github.com/tower-rs/tower
+tower-http v0.6.11
+    MIT
+    https://github.com/tower-rs/tower-http
+tower-layer v0.3.3
+    MIT
+    https://github.com/tower-rs/tower
+tower-service v0.3.3
+    MIT
+    https://github.com/tower-rs/tower
+tracing v0.1.44
+    MIT
+    https://github.com/tokio-rs/tracing
+tracing-attributes v0.1.31 (proc-macro)
+    MIT
+    https://github.com/tokio-rs/tracing
+tracing-core v0.1.36
+    MIT
+    https://github.com/tokio-rs/tracing
+try-lock v0.2.5
+    MIT
+    https://github.com/seanmonstar/try-lock
+ts-rs v12.0.1
+    MIT
+    https://github.com/Aleph-Alpha/ts-rs
+ts-rs-macros v12.0.1 (proc-macro)
+    MIT
+    https://github.com/Aleph-Alpha/ts-rs
+typenum v1.20.1
+    MIT OR Apache-2.0
+    https://github.com/paholg/typenum
+unicode-ident v1.0.24
+    (MIT OR Apache-2.0) AND Unicode-3.0
+    https://github.com/dtolnay/unicode-ident
+uniffi v0.32.2
+    MPL-2.0
+    https://github.com/mozilla/uniffi-rs
+uniffi_core v0.32.2
+    MPL-2.0
+    https://github.com/mozilla/uniffi-rs
+uniffi_internal_macros v0.32.2 (proc-macro)
+    MPL-2.0
+    https://github.com/mozilla/uniffi-rs
+uniffi_macros v0.32.2 (proc-macro)
+    MPL-2.0
+    https://github.com/mozilla/uniffi-rs
+uniffi_meta v0.32.2
+    MPL-2.0
+    https://github.com/mozilla/uniffi-rs
+uniffi_pipeline v0.32.2
+    MPL-2.0
+    https://github.com/mozilla/uniffi-rs
+untrusted v0.9.0
+    ISC
+    https://github.com/briansmith/untrusted
+url v2.5.8
+    MIT OR Apache-2.0
+    https://github.com/servo/rust-url
+utf8_iter v1.0.4
+    Apache-2.0 OR MIT
+    https://github.com/hsivonen/utf8_iter
+walkdir v2.5.0
+    Unlicense/MIT
+    https://github.com/BurntSushi/walkdir
+want v0.3.1
+    MIT
+    https://github.com/seanmonstar/want
+weezl v0.1.12
+    MIT OR Apache-2.0
+    https://github.com/image-rs/weezl
+winapi-util v0.1.11
+    Unlicense OR MIT
+    https://github.com/BurntSushi/winapi-util
+windows-link v0.2.1
+    MIT OR Apache-2.0
+    https://github.com/microsoft/windows-rs
+windows-sys v0.61.2
+    MIT OR Apache-2.0
+    https://github.com/microsoft/windows-rs
+winnow v1.0.4
+    MIT
+    https://github.com/winnow-rs/winnow
+writeable v0.6.3
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+yoke v0.8.3
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+yoke-derive v0.8.2 (proc-macro)
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+zerofrom v0.1.8
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+zerofrom-derive v0.1.7 (proc-macro)
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+zeroize v1.9.0
+    Apache-2.0 OR MIT
+    https://github.com/RustCrypto/utils
+zerotrie v0.2.4
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+zerovec v0.11.6
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+zerovec-derive v0.11.3 (proc-macro)
+    Unicode-3.0
+    https://github.com/unicode-org/icu4x
+zmij v1.0.23
+    MIT
+    https://github.com/dtolnay/zmij
+zune-core v0.5.3
+    MIT OR Apache-2.0 OR Zlib
+    https://github.com/etemesi254/zune-image
+zune-jpeg v0.5.15
+    MIT OR Apache-2.0 OR Zlib
+    https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg

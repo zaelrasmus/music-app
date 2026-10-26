@@ -36,6 +36,8 @@ internal class CoreEvents : Listener {
         MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val appEventFlow =
         MutableSharedFlow<AppEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val stateReportFlow =
+        MutableSharedFlow<PlayerStatus>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Null until the core reports its first state. */
     val status: StateFlow<PlayerStatus?> = statusFlow.asStateFlow()
@@ -50,6 +52,14 @@ internal class CoreEvents : Listener {
     val errors: SharedFlow<String> = errorFlow.asSharedFlow()
 
     val appEvents: SharedFlow<AppEvent> = appEventFlow.asSharedFlow()
+
+    /**
+     * Every state the core reports, equal ones included ([status] drops a
+     * repeat). Settings (T19) reads `settings()` again on each: a player
+     * setter followed by `requestPlayerState` is answered here once the
+     * player has applied it.
+     */
+    val stateReports: SharedFlow<PlayerStatus> = stateReportFlow.asSharedFlow()
 
     // The session's player while a PlaybackService is alive; the core
     // outlives it (CoreHost), so it comes and goes.
@@ -83,6 +93,7 @@ internal class CoreEvents : Listener {
 
     override fun onState(status: PlayerStatus) {
         statusFlow.value = status
+        stateReportFlow.tryEmit(status)
         Log.i(
             TAG,
             "state=${status.state} trackId=${status.trackId} repeat=${status.repeat} " +
