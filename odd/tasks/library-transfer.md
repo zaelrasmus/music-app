@@ -86,6 +86,16 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
       lib + every suite incl. transfer 9). Boundary tests 4+5 passed. Commit:
       this doc update.
 
+- [x] T7 (L8) Startup accepts a migration whose recorded checksum differs
+      only by line endings (`db::accept_line_ending_checksums`); a really
+      changed migration is still refused. `.gitattributes` pins migrations to
+      LF; `core/build.rs` reruns on migration changes; test pins LF. Route:
+      inline. RED: LF test listed 27 CRLF files; init failed with "migration
+      24 was previously applied but has been modified". GREEN: db:: 10
+      passed; real-library copy opens at 28 (8 playlists, 8 sync_ids, 3741
+      tracks, integrity ok). Full core suite 652 lib + all suites ok; desktop
+      build ok. Commit: see `git log` (fix(core): ...)
+
 ## Log
 
 - L1 (2026-10-26) User: "Hey, i have a problem. My phone version and desktop
@@ -139,3 +149,12 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
   reasoned, not tested; (7) gapless timing test failed once, passed on
   rerun. Not run by anyone: desktop app, Android app on a device. Native
   RDD review unavailable for every commit (binary missing).
+- L8 (2026-10-26) User: "ok so, i try opening the app after the build. But
+  its not opening. I know this is happening for the database sqlite. You can
+  check?" Diagnosis on copies of the real library (never the original):
+  healthy (integrity ok, still at migration 27); sqlx refused it because
+  the checkout of `main` at 14:28 (before this feature) rewrote every
+  migration to CRLF (core.autocrlf) while the library recorded LF
+  checksums -- except migration 24, recorded from a CRLF copy on Aug 27.
+  The phone's recorded checksums are unknown. User: "yeah apply the fix",
+  then chose option B: "b, its better". Added T7.

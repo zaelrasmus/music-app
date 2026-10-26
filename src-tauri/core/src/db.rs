@@ -37,9 +37,74 @@ pub async fn init(app_data_dir: &Path) -> Result<Db, Box<dyn std::error::Error>>
         .connect_with(options)
         .await?;
 
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    let migrator = sqlx::migrate!("./migrations");
+    accept_line_ending_checksums(&pool, &migrator).await?;
+    migrator.run(&pool).await?;
 
     Ok(Db { pool })
+}
+
+/// Updates the recorded checksum of any applied migration whose SQL differs
+/// from the built-in copy only in its line endings.
+///
+/// sqlx checksums each migration file byte for byte and refuses to open a
+/// library whose applied migrations no longer match. Git on Windows rewrites
+/// line endings on checkout (`core.autocrlf`), so which bytes a build carried
+/// -- and so which checksum a library recorded -- depended on the checkout,
+/// file by file: one real library had migration 24 recorded from a CRLF copy
+/// and the rest from LF ones, and a build with the SQL unchanged locked it out.
+///
+/// Only a recorded checksum that equals the built-in SQL with LF or with CRLF
+/// line endings is updated. Anything else is a migration that really changed,
+/// and is left for `run` to refuse exactly as before.
+async fn accept_line_ending_checksums(
+    pool: &SqlitePool,
+    migrator: &sqlx::migrate::Migrator,
+) -> Result<(), sqlx::Error> {
+    use sha2::{Digest, Sha384};
+
+    let tracked: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_master
+                        WHERE type = 'table' AND name = '_sqlx_migrations')",
+    )
+    .fetch_one(pool)
+    .await?;
+    if !tracked {
+        return Ok(());
+    }
+
+    let applied: Vec<(i64, Vec<u8>)> =
+        sqlx::query_as("SELECT version, checksum FROM _sqlx_migrations")
+            .fetch_all(pool)
+            .await?;
+
+    for (version, recorded) in applied {
+        let Some(migration) = migrator
+            .iter()
+            .find(|m| m.version == version && !m.migration_type.is_down_migration())
+        else {
+            continue;
+        };
+        if *migration.checksum == *recorded {
+            continue;
+        }
+
+        let lf = migration.sql.as_str().replace("\r\n", "\n");
+        let crlf = lf.replace('\n', "\r\n");
+        let same_sql = [lf, crlf]
+            .iter()
+            .any(|variant| Sha384::digest(variant).as_slice() == recorded.as_slice());
+
+        if same_sql {
+            sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+                .bind(migration.checksum.as_ref())
+                .bind(version)
+                .execute(pool)
+                .await?;
+        }
+    }
+
+    Ok(())
 }
 
 /// Writes a consistent copy of the library at `source` to a new file at
@@ -452,5 +517,88 @@ mod tests {
             .execute(&pool)
             .await;
         assert!(duplicate.is_err(), "a sync_id must identify one playlist");
+    }
+
+    /// Migration files are checksummed byte for byte, and an existing library
+    /// refuses to open when an applied one no longer matches. Git on Windows
+    /// rewrites line endings on checkout (`core.autocrlf`), which turned every
+    /// file to CRLF and locked the installed app out of its own library while
+    /// the SQL was unchanged. `.gitattributes` pins them to LF; this is the
+    /// alarm if that ever stops holding.
+    #[test]
+    fn migration_files_keep_lf_line_endings() {
+        let mut crlf: Vec<String> = std::fs::read_dir("./migrations")
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| std::fs::read(path).unwrap().contains(&b'\r'))
+            .map(|path| path.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        crlf.sort();
+        assert!(crlf.is_empty(), "migrations with CRLF line endings: {crlf:?}");
+    }
+
+    fn sha384(text: &str) -> Vec<u8> {
+        use sha2::{Digest, Sha384};
+        Sha384::digest(text).to_vec()
+    }
+
+    async fn record_checksum(dir: &Path, version: i64, checksum: Vec<u8>) {
+        let db = init(dir).await.unwrap();
+        sqlx::query("UPDATE _sqlx_migrations SET checksum = ? WHERE version = ?")
+            .bind(checksum)
+            .bind(version)
+            .execute(&db.pool)
+            .await
+            .unwrap();
+        db.pool.close().await;
+    }
+
+    /// The library that locked the installed app out: migration 24 had been
+    /// applied from a CRLF copy of the file, and the build carried the LF one.
+    /// Same SQL, different bytes -- so it opens, and the record is corrected.
+    #[tokio::test]
+    async fn a_migration_recorded_with_other_line_endings_still_opens() {
+        let dir = std::env::temp_dir().join("music-app-db-line-endings");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let lf = std::fs::read_to_string("./migrations/0024_file_tags.sql").unwrap();
+        record_checksum(&dir, 24, sha384(&lf.replace('\n', "\r\n"))).await;
+
+        let db = init(&dir).await.expect("a line-ending difference must not lock the library");
+        let recorded: Vec<u8> =
+            sqlx::query_scalar("SELECT checksum FROM _sqlx_migrations WHERE version = 24")
+                .fetch_one(&db.pool)
+                .await
+                .unwrap();
+        assert_eq!(recorded, sha384(&lf));
+
+        db.pool.close().await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The guard the repair must keep: a migration whose SQL really changed
+    /// after it was applied is still refused, and its record left alone.
+    #[tokio::test]
+    async fn a_migration_that_really_changed_is_still_refused() {
+        let dir = std::env::temp_dir().join("music-app-db-changed-migration");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let other = sha384("ALTER TABLE tracks ADD COLUMN something_else TEXT;\n");
+        record_checksum(&dir, 24, other.clone()).await;
+
+        let refused = init(&dir).await.err().expect("a changed migration must be refused");
+        assert!(refused.to_string().contains("migration 24"), "{refused}");
+
+        let options = SqliteConnectOptions::new().filename(dir.join("library.db"));
+        let pool = SqlitePoolOptions::new().connect_with(options).await.unwrap();
+        let recorded: Vec<u8> =
+            sqlx::query_scalar("SELECT checksum FROM _sqlx_migrations WHERE version = 24")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(recorded, other, "the record of a real change must not be rewritten");
+
+        pool.close().await;
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

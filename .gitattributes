@@ -1,0 +1,4 @@
+# Migrations are checksummed byte for byte by sqlx, and a library refuses to
+# open when an applied migration no longer matches. Pinned to LF so a Windows
+# checkout (core.autocrlf) cannot change those bytes behind the SQL's back.
+src-tauri/core/migrations/*.sql text eol=lf
