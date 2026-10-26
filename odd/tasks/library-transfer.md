@@ -56,10 +56,13 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
       (0028 file missing); GREEN: db:: 7 passed; full core suite 649 lib +
       all integration suites passed. Commit: see `git log` (feat(core): give
       playlists a sync_id)
-- [ ] T2 (S1-S4, S6) Core `transfer.rs`: manifest model and export of library
-      or one playlist to a path. Route: inline. Commit: -
-- [ ] T3 (S1-S5, S8) Core import from a path, with outcome summary. Route:
-      inline. Commit: -
+- [x] T2 (S1-S4, S6) Core `transfer.rs`: manifest model and export of library
+      or one playlist to a path. Route: parent draft + worker mvpn76qa-1-knkr.
+      RED: unresolved import; GREEN: 3 export tests. Commit: with T3.
+- [x] T3 (S1-S5, S8) Core import from a path, with outcome summary. Route:
+      worker mvpn76qa-1-knkr + parent fix (L6). RED: stub, 6 failed; GREEN:
+      `--test transfer` 9 passed, bindings ok, desktop build ok. Commit: see
+      `git log` (feat(core): export and import the library as a file)
 - [ ] T4 (S1, S7) Desktop: Tauri commands, TS api, UI (export library,
       import file, export playlist). Route: worker (parallel with T5).
       Commit: -
@@ -94,3 +97,20 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
   track import; Android passes files to the core as absolute paths of copies
   (PlaylistViewModel cover picker), so import/export use paths on both sides.
   flate2/miniz_oxide are already in both lockfiles; `zip` is new.
+- L5 (2026-10-26) T1 committed `db431cb`. RDD on; native assess for it was
+  unavailable (`package-local-binary-missing`), not retried; the independent
+  verify in T6 covers the migration. Parent context passed the 150k
+  backstop: T2+T3 go to one gentle-ai-worker (same files, sequential),
+  starting from the parent's export draft already in
+  `src-tauri/core/src/transfer.rs` (not yet in lib.rs, no tests).
+- L6 (2026-10-26) Worker done (T2+T3, 8 tests). Parent review: the worker's
+  extra rule rejected a whole file for one non-https thumbnail/channel/avatar
+  link; changed to drop such optional links (`drop_unsafe_links`) so they
+  never reach ffmpeg but an old `http://` thumbnail cannot make a library
+  unimportable. RED: new test failed with "damaged"; GREEN: 9 passed. Also
+  noted: zip 9.1.2 (deflate-flate2 + flate2 rust_backend) adds nix and
+  typed-path; resolving it moved quinn-udp/rustls-platform-verifier to
+  windows-sys 0.61.2 (already in the lock). Regenerating bindings left LF-only
+  churn in src/lib/bindings/*.ts (no content diff); not committed.
+  Rollback on a mid-transaction DB error is not directly tested (all
+  rejections fail in validation) -- for T6 verify.

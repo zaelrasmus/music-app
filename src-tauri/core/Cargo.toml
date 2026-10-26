@@ -89,6 +89,13 @@ url = "2.5.8"
 # app so every shell reads one source of truth. The default `serde-compat`
 # feature is what makes `rename_all` and `default` show up in the output.
 ts-rs = "12.0.1"
+# The `.musicapp` export file (`transfer.rs`): a zip of a JSON manifest and
+# playlist covers. default-features = false drops bzip2, zstd, lzma, AES and
+# the rest; Deflate is the only method this app writes or reads.
+zip = { version = "9.1.2", default-features = false, features = ["deflate-flate2"] }
+# Named only to pick zip's Deflate backend: miniz_oxide, pure Rust and already
+# in the tree, rather than zlib-rs or a C zlib.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

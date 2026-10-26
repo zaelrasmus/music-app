@@ -55,6 +55,7 @@ mod stream_urls;
 pub mod tags;
 mod transcode;
 pub mod tracks;
+pub mod transfer;
 pub mod updater;
 pub mod waveform;
 pub mod youtube;

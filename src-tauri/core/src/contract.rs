@@ -35,6 +35,7 @@ use crate::settings::{Resume, Settings};
 use crate::sidecar::DecoderStatus;
 use crate::tags::{Tag, TrackTag};
 use crate::tracks::{ArtistLink, FileTags, Track};
+use crate::transfer::{ExportSummary, ImportSummary};
 use crate::updater::Status;
 use crate::youtube::{Artist, SearchResult};
 
@@ -58,7 +59,7 @@ pub fn export_bindings(dir: &Path) -> io::Result<()> {
         FolderGroup, TrackProposal, LibraryFolder, Candidate, Lookup, TrackLyrics, OutputStatus,
         Playlist, PlaylistDetail, AddOutcome, LibraryArtist, ProviderInfo, Station, ArtistGroup,
         Track, DecoderStatus, Tag, TrackTag, ArtistLink, FileTags, ScanSummary, Status, Artist,
-        SearchResult, Settings, Resume,
+        SearchResult, Settings, Resume, ExportSummary, ImportSummary,
         // Command arguments.
         Provider, SearchKind, TrackEdit, RepeatMode, Sleep, PlaylistSort, TagMode, Sort,
         Direction,
