@@ -272,6 +272,25 @@
     <string name="about_core_version">music-core %1$s</string>
     <string name="about_youtubedl_android_version">youtubedl-android %1$s</string>
 
+    <!-- App updates from GitHub releases (T21, D4) -->
+    <string name="updates_check_now">Check for updates</string>
+    <string name="updates_checking">Checking…</string>
+    <string name="updates_available">Version %1$s (build %2$d) is available</string>
+    <string name="updates_notes">What\'s new</string>
+    <string name="updates_download">Download</string>
+    <string name="updates_download_detail">Opens %1$s in the browser; open the downloaded file to update. Android installs it over this app only if it is signed with the same key.</string>
+    <string name="updates_up_to_date">Up to date: %1$s is the newest Android release (checked %2$s)</string>
+    <string name="updates_no_release">Up to date: no Android release published yet (checked %1$s)</string>
+    <string name="updates_failed_network">Could not check for updates: GitHub is not reachable (%1$s)</string>
+    <string name="updates_failed_timeout">Could not check for updates: GitHub did not answer in time (%1$s)</string>
+    <string name="updates_failed_rate_limit">Could not check for updates: GitHub\'s request limit was reached, try again later (%1$s)</string>
+    <string name="updates_failed_http">Could not check for updates: GitHub answered HTTP %1$d (%2$s)</string>
+    <string name="updates_failed_answer">Could not check for updates: GitHub\'s answer was not a release list (%1$s)</string>
+    <string name="updates_no_browser">No app on this device opens web links.</string>
+    <string name="updates_banner">Version %1$s is available</string>
+    <string name="updates_banner_details">Details</string>
+    <string name="updates_banner_dismiss">Dismiss</string>
+
     <!-- Credits and licences (T19, D5) -->
     <string name="credits_title">Credits and licences</string>
     <string name="credits_intro">This app is built from the components below. youtubedl-android, its Python and its ffmpeg run as separate programs. Each entry links to its source and to the full licence texts shipped with the app.</string>

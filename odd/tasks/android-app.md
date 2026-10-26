@@ -492,7 +492,26 @@ Release (D4, D5)
       stripped). Note: the emulator now has the release-signed app (uninstall
       before a debug install there). Commit: `build(android): signed,
       shrunk arm64 release build`.
-- [ ] T21 Update channel per D4 (e.g. GitHub releases + in-app check).
+- [x] T21 Update channel per D4 (e.g. GitHub releases + in-app check).
+      Done (worker, Kotlin + tests; nothing published): `AppUpdates.kt`
+      reads `api.github.com/repos/zaelrasmus/music-app/releases`; an
+      Android release is a published (not draft/pre-release) release with an
+      asset `music-app-android-<versionName>-<versionCode>.apk`, compared
+      by versionCode with `BuildConfig.VERSION_CODE`; desktop releases are
+      skipped. Checked at start at most every 24 h (app-private
+      SharedPreferences `app_updates/last_check_ms`, written only when
+      GitHub answered) and on demand in Settings > About; banner + notes +
+      Download opens the browser (no in-app install, no
+      REQUEST_INSTALL_PACKAGES). Pure parts unit-tested: RED 10/10 failed ->
+      GREEN 10/10 (`testDebugUnitTest`). Emulator (release x86_64): HTTP 200,
+      0 releases -> "no Android release yet"; second start throttled;
+      offline -> short error in Settings, no dialog; debug-only fixture
+      (`--es update_feed`, stripped from release dex) -> banner, notes,
+      Download opens Chrome at the asset URL. To publish the first Android
+      release: bump appVersionCode (e.g. 0.2.0 / 2), build, attach
+      `music-app-android-0.2.0-2.apk` to a normal GitHub release (user's
+      decision; not done). Commit: `feat(android): check GitHub releases for
+      app updates`.
 - [ ] T22 Final phone pass of T14 on the release APK.
 
 ## Resume here
@@ -575,3 +594,6 @@ YouTube track on repeat.
   (recommended)": a new keystore at D:/Android/keys/music-app-release.jks
   with a random password in D:/Android/gradle/gradle.properties (Gradle's
   user home), both outside the repo; the user backs them up.
+- L11 (2026-10-26) User, asked whether to uninstall the debug build on the
+  phone (different signature; wipes its app data, not the Music folder) to
+  install the release: "Yes, uninstall and install the release".

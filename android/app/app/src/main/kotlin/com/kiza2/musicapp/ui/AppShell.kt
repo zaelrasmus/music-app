@@ -16,8 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -33,8 +35,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kiza2.musicapp.AppUpdates
 import com.kiza2.musicapp.CoreHost
 import com.kiza2.musicapp.R
+import com.kiza2.musicapp.UpdateOutcome
 
 /**
  * The bottom navigation's tabs, each a destination with its own back stack
@@ -80,7 +84,8 @@ private fun licenceRoute(file: String) = "settings/licence/${Uri.encode(file)}"
  * and the bottom navigation. Switching tabs saves the one left (its scroll,
  * its loaded list) and restores the one chosen; the bar opens the full
  * player as a destination on top, and back closes it. The core's error
- * messages show as a snackbar on every screen.
+ * messages show as a snackbar on every screen. A newer build (T21) shows as
+ * a banner above the now-playing bar until closed.
  */
 @Composable
 fun AppShell(host: CoreHost, onRequestMusicAccess: () -> Unit) {
@@ -99,6 +104,11 @@ fun AppShell(host: CoreHost, onRequestMusicAccess: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val trackMenu = remember(host) { TrackMenu(host, context.applicationContext, scope) }
+    val updateCheck by AppUpdates.last.collectAsStateWithLifecycle()
+    val dismissedUpdate by AppUpdates.dismissed.collectAsStateWithLifecycle()
+    val offeredUpdate = (updateCheck?.outcome as? UpdateOutcome.Available)?.release?.takeIf { it.versionCode != dismissedUpdate }
+    // The banner's Details: Settings scrolls to About once it is shown.
+    var showAbout by remember { mutableStateOf(false) }
 
     LaunchedEffect(host) {
         host.events.errors.collect { snackbar.showSnackbar(it) }
@@ -110,6 +120,17 @@ fun AppShell(host: CoreHost, onRequestMusicAccess: () -> Unit) {
         bottomBar = {
             if (!overlay) {
                 Column {
+                    offeredUpdate?.let { release ->
+                        UpdateBanner(
+                            release,
+                            onDetails = {
+                                AppUpdates.dismiss(release.versionCode)
+                                showAbout = true
+                                navController.showTab(Destination.SETTINGS)
+                            },
+                            onDismiss = { AppUpdates.dismiss(release.versionCode) },
+                        )
+                    }
                     nowPlaying?.let {
                         NowPlayingBar(
                             it,
@@ -172,7 +193,13 @@ fun AppShell(host: CoreHost, onRequestMusicAccess: () -> Unit) {
             }
             navigation(startDestination = SETTINGS_MAIN, route = Destination.SETTINGS.route) {
                 composable(SETTINGS_MAIN) {
-                    SettingsScreen(host, onRequestMusicAccess, onCredits = { navController.navigate(CREDITS_ROUTE) })
+                    SettingsScreen(
+                        host,
+                        onRequestMusicAccess,
+                        onCredits = { navController.navigate(CREDITS_ROUTE) },
+                        showAbout = showAbout,
+                        onAboutShown = { showAbout = false },
+                    )
                 }
                 composable(CREDITS_ROUTE) {
                     CreditsScreen(

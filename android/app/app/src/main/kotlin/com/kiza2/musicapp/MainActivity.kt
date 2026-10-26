@@ -19,6 +19,11 @@ import com.kiza2.musicapp.ui.MusicTheme
  * Debug builds only: `--ez demo true` runs the scripted startup demo
  * (StartupDemo), which plays by itself; a normal launch never does:
  * `adb shell am start -n com.kiza2.musicapp/.MainActivity --ez demo true`.
+ *
+ * T21: a first launch runs the throttled update check ([AppUpdates]) on its
+ * own thread. Debug builds only: `--es update_feed <url>` checks that feed
+ * instead of GitHub (e.g. a fixture `file:` URL), to see the update UI
+ * without publishing a release.
  */
 class MainActivity : ComponentActivity() {
     private val host: CoreHost get() = (application as MusicApp).coreHost
@@ -37,6 +42,9 @@ class MainActivity : ComponentActivity() {
         host.start()
         startService(Intent(this, PlaybackService::class.java))
         startDemoIfAsked(intent)
+        if (BuildConfig.DEBUG) intent?.getStringExtra(EXTRA_UPDATE_FEED)?.let(AppUpdates::useDebugFeed)
+        // Not again on a configuration change; never waits, never shows a dialog.
+        if (savedInstanceState == null) AppUpdates.checkOnStart(this)
 
         setContent {
             MusicTheme {
@@ -77,5 +85,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val TAG = "MusicApp"
         const val EXTRA_DEMO = "demo"
+        const val EXTRA_UPDATE_FEED = "update_feed"
     }
 }

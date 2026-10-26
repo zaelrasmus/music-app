@@ -140,4 +140,10 @@ dependencies {
     // (the loaded list), and the full player is a destination above them.
     implementation("androidx.navigation:navigation-compose:2.10.2")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+
+    // T21: JVM unit tests (`testDebugUnitTest`) of the update check's pure
+    // half. android.jar's org.json is a stub off the device, so the tests get
+    // the reference implementation; the app uses the platform's.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }

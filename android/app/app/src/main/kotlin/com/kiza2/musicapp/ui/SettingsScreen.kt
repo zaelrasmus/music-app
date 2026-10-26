@@ -1,10 +1,13 @@
 package com.kiza2.musicapp.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
 import android.text.format.DateFormat
+import android.util.Log
+import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -43,11 +47,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kiza2.musicapp.AppUpdates
 import com.kiza2.musicapp.BuildConfig
 import com.kiza2.musicapp.CoreHost
 import com.kiza2.musicapp.R
 import com.kiza2.musicapp.SharedMusic
 import com.kiza2.musicapp.StorageFolder
+import com.kiza2.musicapp.UpdateCheck
+import com.kiza2.musicapp.UpdateFailure
+import com.kiza2.musicapp.UpdateOutcome
 import com.kiza2.musicapp.YTDLP_JS_RUNTIME_ON
 import com.kiza2.musicapp.YtDlpUpdate
 import com.yausername.youtubedl_android.YoutubeDL
@@ -84,20 +92,40 @@ private val TARGETS = listOf(
  * and the decoder, and About with the credits. What each control shows is
  * the core's latest answer ([SettingsViewModel]); left out are the settings
  * the bridge has no command for (the library sort, the desktop's generic
- * UI settings) and the equaliser (D1).
+ * UI settings) and the equaliser (D1). [showAbout] (the update banner's
+ * Details, T21) scrolls to About, then [onAboutShown] clears it.
  */
 @Composable
-internal fun SettingsScreen(host: CoreHost, onRequestMusicAccess: () -> Unit, onCredits: () -> Unit) {
-    CoreGate(host) { SettingsContent(host, onRequestMusicAccess, onCredits) }
+internal fun SettingsScreen(
+    host: CoreHost,
+    onRequestMusicAccess: () -> Unit,
+    onCredits: () -> Unit,
+    showAbout: Boolean,
+    onAboutShown: () -> Unit,
+) {
+    CoreGate(host) { SettingsContent(host, onRequestMusicAccess, onCredits, showAbout, onAboutShown) }
 }
 
 @Composable
-private fun SettingsContent(host: CoreHost, onRequestMusicAccess: () -> Unit, onCredits: () -> Unit) {
+private fun SettingsContent(
+    host: CoreHost,
+    onRequestMusicAccess: () -> Unit,
+    onCredits: () -> Unit,
+    showAbout: Boolean,
+    onAboutShown: () -> Unit,
+) {
     val model: SettingsViewModel = viewModel()
+    val listState = rememberLazyListState()
     // Each time the tab is shown: folders and the grant change while away.
     LaunchedEffect(model) { model.refresh() }
     val settings = model.settings ?: return Loading()
-    LazyColumn(Modifier.fillMaxSize()) {
+    LaunchedEffect(showAbout) {
+        if (showAbout) {
+            listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1)
+            onAboutShown()
+        }
+    }
+    LazyColumn(Modifier.fillMaxSize(), state = listState) {
         item { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp)) }
         item { PlaybackSection(model, settings) }
         item { RadioSection(model, settings, model.radio) }
@@ -252,10 +280,22 @@ private fun YtDlpSection(model: SettingsViewModel) {
     }
 }
 
+/** About, with the update check (T21): its button, its last answer, a newer build's notes and Download. */
 @Composable
 private fun AboutSection(onCredits: () -> Unit) {
+    val context = LocalContext.current
+    val checking by AppUpdates.checking.collectAsStateWithLifecycle()
+    val check by AppUpdates.last.collectAsStateWithLifecycle()
     Section(R.string.settings_about) {
         Detail(stringResource(R.string.about_app_version, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { AppUpdates.checkNow(context) }, enabled = !checking) { Text(stringResource(R.string.updates_check_now)) }
+            if (checking) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text(stringResource(R.string.updates_checking), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        check?.let { UpdateLines(it) }
         Detail(stringResource(R.string.about_core_version, coreVersion()))
         Detail(stringResource(R.string.about_youtubedl_android_version, BuildConfig.YOUTUBEDL_ANDROID_VERSION))
         OutlinedButton(onClick = onCredits) { Text(stringResource(R.string.credits_title)) }
@@ -350,6 +390,53 @@ private fun CacheLimitDialog(stats: CacheStats?, onDismiss: () -> Unit, onSet: (
         confirmButton = { TextButton(onClick = { megabytes?.let { onSet(it * MIB) } }, enabled = megabytes != null) { Text(stringResource(R.string.cache_limit_dialog_set)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.edit_cancel)) } },
     )
+}
+
+@Composable
+private fun UpdateLines(check: UpdateCheck) {
+    val context = LocalContext.current
+    val time = DateFormat.getTimeFormat(context).format(Date(check.finishedAtMs))
+    when (val outcome = check.outcome) {
+        is UpdateOutcome.Available -> {
+            val release = outcome.release
+            Text(stringResource(R.string.updates_available, release.versionName, release.versionCode), style = MaterialTheme.typography.bodyLarge)
+            if (release.notes.isNotBlank()) {
+                Label(R.string.updates_notes, null)
+                // GitHub's text is Markdown; shown as it is.
+                Detail(release.notes.trim())
+            }
+            Button(onClick = { context.openInBrowser(release.downloadUrl) }) { Text(stringResource(R.string.updates_download)) }
+            Detail(stringResource(R.string.updates_download_detail, release.apkName))
+        }
+        is UpdateOutcome.UpToDate -> Detail(
+            outcome.newest?.let { stringResource(R.string.updates_up_to_date, it.versionName, time) }
+                ?: stringResource(R.string.updates_no_release, time),
+        )
+        is UpdateOutcome.Failed -> Detail(
+            when (outcome.reason) {
+                UpdateFailure.NETWORK -> stringResource(R.string.updates_failed_network, time)
+                UpdateFailure.TIMEOUT -> stringResource(R.string.updates_failed_timeout, time)
+                // GitHub's unauthenticated limit answers 403 or 429.
+                UpdateFailure.HTTP -> if (outcome.httpStatus == 403 || outcome.httpStatus == 429) {
+                    stringResource(R.string.updates_failed_rate_limit, time)
+                } else {
+                    stringResource(R.string.updates_failed_http, outcome.httpStatus ?: 0, time)
+                }
+                UpdateFailure.BAD_ANSWER -> stringResource(R.string.updates_failed_answer, time)
+            },
+            error = true,
+        )
+    }
+}
+
+/** The browser (or whatever handles the link) at [url]; the APK download and install are Android's. */
+private fun Context.openInBrowser(url: String) {
+    try {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    } catch (e: ActivityNotFoundException) {
+        Log.w("MusicApp", "update: no app opens $url: $e")
+        Toast.makeText(this, getString(R.string.updates_no_browser), Toast.LENGTH_LONG).show()
+    }
 }
 
 private fun updateLine(context: Context, update: YtDlpUpdate): String {
