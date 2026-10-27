@@ -26,9 +26,15 @@ default stays 1.94.1 for Tauri and Android).
       build ok (13m 33s, rustc 1.95.0); window renders (PrintWindow capture);
       empty window idle 96.8 MB working set, 64.8 MB private. Commit: see
       `git log` (build(prototype): scaffold the gpui-ce prototype)
-- [ ] T2 (S2) Player bar, 10k-row track list with `uniform_list`, hover
-      transitions. Route: inline.
-- [ ] T3 (S2) Backdrop-blur panel over the list. Route: inline.
+- [x] T2 (S2) Player bar, 10k-row track list with `uniform_list`, hover
+      transitions. Route: worker mvr4qcn2-1-32ev (context backstop). Check:
+      release build 0 warnings; captures `target/t2-layout.png`,
+      `target/t2-playing.png` (parent viewed). Hover motion not verifiable from
+      stills. Commit: with T3.
+- [x] T3 (S2) Backdrop-blur panel over the list. Route: same worker. Check:
+      `target/t3-queue-open.png` (parent viewed), blur confirmed by pixel
+      sampling; list runs under a frosted player bar. Commit: see `git log`
+      (feat(prototype): player bar, track list and frosted queue panel)
 - [ ] T4 (S2) Measure frame times (gpui-ce frame overlay) and memory against
       the Tauri release build; record results here. Route: inline.
 
@@ -48,3 +54,15 @@ default stays 1.94.1 for Tauri and Android).
 - L4 Evidence: the real play button uses `hover:scale-105`
   (`src/components/player-bar.svelte:294`), a transform; gpui-ce has no
   paint-only transforms, so the prototype must show what replaces it.
+- L5 Evidence (worker, T2-T3):
+  - Opacity < 1 on a `backdrop_blur` element disables the blur for the whole
+    fade (`gpui-ce-0.3.0/src/style.rs:1002`, `:1055`). Workaround: animate the
+    blur radius and tint with `with_animation`, fade content separately.
+  - `backdrop_filter` is not transitionable (`gpui_ce_macros-0.3.0/src/styles.rs:320-450`).
+  - Unset opacity transitions from 0.0 (`style_transitions.rs:369`); a newly
+    mounted element cannot fade in with `.transitions()` alone.
+  - Play button `hover:scale-105` replaced by a size transition in a fixed
+    40px slot; circle and glyph resize separately, not as one image. Needs a
+    live look.
+  - Windows renders several media glyphs as colour emoji or missing boxes;
+    real icons will need SVG assets.
