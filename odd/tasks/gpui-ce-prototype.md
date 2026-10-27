@@ -56,8 +56,39 @@ default stays 1.94.1 for Tauri and Android).
       differences: Segoe UI not Inter, glyph icons not lucide SVGs, no
       scrollbar thumb, OS titlebar. Commit: see `git log` (feat(prototype):
       match the real library view and add T4 tooling)
-- [ ] T4 (S2) Measure frame times (gpui-ce frame overlay) and memory against
-      the Tauri release build; record results here. Route: inline.
+- [x] T4 (S2) Measure frame times (gpui-ce frame overlay) and memory against
+      the Tauri release build; record results here. Route: inline. Run
+      2026-10-27 with the user's go-ahead (L10); results in `## Results`.
+      Commit: see `git log` (docs(odd): record the gpui-ce measurements)
+
+## Results (T4, 2026-10-27, Windows 11, 12 logical CPUs)
+
+Same 10,000 synthetic tracks and matched views (T4a). Release builds. Each
+app measured once: 10 s idle (paused), then 10 s of identical synthetic
+wheel input over the list (`scripts/measure.ps1`). Scrolling verified by
+captures (`target/t4-proto-overlay-scrolled.png`, `target/t4-tauri-scrolled.png`).
+
+| | gpui-ce, opaque bar | gpui-ce, frosted bar | Tauri |
+| --- | --- | --- | --- |
+| Processes | 1 | 1 | 7 (1 app + 6 WebView2) |
+| Private memory, idle | 66.3 MB | 79.1 MB | 256.8 MB |
+| Private memory, after scroll | 70.6 MB | 83.1 MB | 527.4 MB |
+| Working set, idle | 63.6 MB | 63.7 MB | 480.2 MB (sum overcounts shared pages) |
+| CPU, idle (of all CPUs) | 0.29 % | 0.30 % | 0.12 % |
+| CPU, scrolling (of all CPUs) | 3.42 % | 3.78 % | 12.27 % |
+
+- gpui-ce frame draw time while scrolling (overlay build): p90 3.7 ms,
+  p99 4.5 ms, max 6.9 ms over 1,015 frames; budget at 60 Hz is 16.7 ms.
+- Tauri frame times: not measured. `--show-fps-counter` through
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` had no visible effect.
+- Tauri breakdown at idle (private): app process (Rust core, audio, db)
+  16.6 MB; WebView2 browser 37.3, GPU 99.7, renderer 77.1, utilities 21.0,
+  crashpad 3.4 MB. The prototype has no core, so a real gpui-ce app would
+  add roughly the 16.6 MB the core costs.
+- Limits: one run per app (no variance); the two lists scroll different
+  distances per wheel step; the Tauri app has a paused track loaded; the
+  prototype uses Segoe UI and glyph icons (cheaper than Inter and SVGs);
+  hover and transition smoothness are not captured by these numbers.
 
 ## Log
 
@@ -110,3 +141,4 @@ default stays 1.94.1 for Tauri and Android).
   (`src/components/library-view.svelte:10`). The prototype's 50 px plain rows
   would flatter gpui-ce, so it is being matched to the real view first
   (worker mvr6e7o1-2-y8ll), covers ported from `core/src/placeholder_art.rs`.
+- L10 User (2026-10-27): "Yes, run it now" for the T4 measurement run.
