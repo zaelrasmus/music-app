@@ -45,6 +45,17 @@ default stays 1.94.1 for Tauri and Android).
       `settings.json` unchanged (size, mtime, SHA-256). Not run: release with
       the variable unset (it would open the real library). Commit: see
       `git log` (feat(shell): let MUSIC_APP_DATA_DIR choose the data folder)
+- [x] T4a (S2, L9) Match the prototype to the real library view and add the
+      measurement tooling. Route: worker mvr6e7o1-2-y8ll (view), parent
+      (opaque bar by default, `PROTO_FROST_BAR`, `frame-overlay` feature,
+      `scripts/measure.ps1`, `scripts/seed-tauri-library.py`). Check: release
+      build 0 warnings; `target/t4-proto-matched.png` vs `t4-tauri-bench.png`
+      line up within a few px (parent viewed); covers within +-3 per channel
+      except out-of-gamut tiles (up to ~50, gpui-ce stops are sRGB `Hsla`);
+      `target/t4-bar-frost0.png` opaque bar (parent viewed). Remaining
+      differences: Segoe UI not Inter, glyph icons not lucide SVGs, no
+      scrollbar thumb, OS titlebar. Commit: see `git log` (feat(prototype):
+      match the real library view and add T4 tooling)
 - [ ] T4 (S2) Measure frame times (gpui-ce frame overlay) and memory against
       the Tauri release build; record results here. Route: inline.
 
@@ -93,3 +104,9 @@ default stays 1.94.1 for Tauri and Android).
     because the session was locked. `scripts/measure.ps1` now makes the app
     topmost and refuses to send input unless the cursor is over the measured
     window. Scroll and idle measurements need an unlocked session.
+- L9 Evidence (T4 fairness): the bench Tauri app (`target/t4-tauri-bench.png`)
+  shows an icon rail, ~80 px rows with per-track gradient covers, title over
+  artist, no # or Album columns, newest first. Its list is virtualized too
+  (`src/components/library-view.svelte:10`). The prototype's 50 px plain rows
+  would flatter gpui-ce, so it is being matched to the real view first
+  (worker mvr6e7o1-2-y8ll), covers ported from `core/src/placeholder_art.rs`.

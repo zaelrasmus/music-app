@@ -2,12 +2,12 @@
 
 use gpui::{
     Context, Div, FontWeight, Pixels, SharedString, Stateful, div, millis, prelude::*, px,
-    relative,
+    relative, rgba,
 };
 
 use crate::{
     app::{Prototype, QueuePhase},
-    theme,
+    cover, theme,
     tracks::{format_time, track},
 };
 
@@ -25,16 +25,21 @@ pub fn render(app: &Prototype, cx: &mut Context<Prototype>) -> Div {
         0.
     };
 
-    // Frosted: the list continues underneath and shows through, blurred.
-    div()
+    let surface = div()
         .flex()
         .items_center()
         .gap_4()
         .px_4()
         .border_t_1()
-        .border_color(theme::border())
-        .bg(theme::frosted())
-        .backdrop_blur(px(theme::FROST_BLUR))
+        .border_color(theme::border());
+    // Frosted only with `PROTO_FROST_BAR`: the list continues underneath and
+    // shows through, blurred. Otherwise opaque, as in the real app.
+    let surface = if app.frost_bar {
+        surface.bg(theme::frosted()).backdrop_blur(px(theme::FROST_BLUR))
+    } else {
+        surface.bg(theme::background())
+    };
+    surface
         // Left: what is playing.
         .child(
             div()
@@ -47,14 +52,21 @@ pub fn render(app: &Prototype, cx: &mut Context<Prototype>) -> Div {
                     div()
                         .size(px(52.))
                         .flex_none()
-                        .rounded_lg()
-                        .bg(theme::muted())
+                        .rounded(px(10.))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(20.))
-                        .text_color(theme::muted_foreground())
-                        .child("♪"),
+                        .text_size(px(22.))
+                        .map(|tile| match &now_playing {
+                            // `CoverArt` with its glyph: the gradient under a white/45 note.
+                            Some(t) => tile
+                                .bg(cover::gradient(&cover::seed(&t.title, t.artist)))
+                                .text_color(rgba(0xffffff73)),
+                            None => tile
+                                .bg(theme::muted())
+                                .text_color(theme::muted_foreground()),
+                        })
+                        .child("♫"),
                 )
                 .child(match &now_playing {
                     Some(t) => div()

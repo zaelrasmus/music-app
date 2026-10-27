@@ -34,9 +34,79 @@ pub fn foreground() -> Rgba {
     rgb(0xf5f5f5)
 }
 
-/// `--accent`: white at 7%, the hover wash on rows, nav items and ghost buttons.
+/// `--accent`: white at 7%, the hover wash on ghost and outline buttons.
 pub fn accent() -> Rgba {
     rgba(0xffffff12)
+}
+
+/// `--primary`: the filled pill.
+pub fn primary() -> Rgba {
+    rgb(0xf8f8f8)
+}
+
+/// `--primary` at 90%, the filled pill's `hover:opacity-90` over the background.
+pub fn primary_hover() -> Rgba {
+    rgba(0xf8f8f8e6)
+}
+
+/// `--primary-foreground`.
+pub fn primary_foreground() -> Rgba {
+    rgb(0x090909)
+}
+
+/// `--input`: white at 14%, the border of inputs and outline buttons.
+pub fn input() -> Rgba {
+    rgba(0xffffff24)
+}
+
+/// `bg-input/30`, the fill of inputs and outline buttons.
+pub fn input_fill() -> Rgba {
+    rgba(0xffffff0b)
+}
+
+/// `hover:bg-input/50`.
+pub fn input_fill_hover() -> Rgba {
+    rgba(0xffffff12)
+}
+
+/// Track rows: `hover:bg-foreground/[0.04]`.
+pub fn row_hover() -> Rgba {
+    rgba(0xf5f5f50a)
+}
+
+/// Track rows: the current track, `bg-foreground/[0.055]`.
+pub fn row_current() -> Rgba {
+    rgba(0xf5f5f50e)
+}
+
+/// Track rows: `bg-primary/10`, the selection.
+pub fn row_selected() -> Rgba {
+    rgba(0xf8f8f81a)
+}
+
+/// The cover overlay on a hovered or current row, `bg-black/55`.
+pub fn cover_overlay() -> Rgba {
+    rgba(0x0000008c)
+}
+
+/// Sidebar rail: the active item, `bg-foreground/[0.09]`.
+pub fn rail_active() -> Rgba {
+    rgba(0xf5f5f517)
+}
+
+/// Sidebar rail: `hover:bg-foreground/[0.05]`.
+pub fn rail_hover() -> Rgba {
+    rgba(0xf5f5f50d)
+}
+
+/// `color` at zero alpha: the hidden end of a colour transition, so the
+/// in-between frames fade the colour rather than pass through black.
+///
+/// Used instead of `opacity(0.)` for things revealed on hover, because any
+/// opacity below 1 paints the element through an offscreen group, even at 0.
+pub fn hidden(mut color: Rgba) -> Rgba {
+    color.alpha = 0.;
+    color
 }
 
 /// `--border`: white at 10%.

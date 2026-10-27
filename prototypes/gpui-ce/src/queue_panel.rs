@@ -11,7 +11,7 @@ use crate::{
     app::{Prototype, QueuePhase},
     player_bar::PLAYER_BAR_HEIGHT,
     theme,
-    tracks::{TRACK_COUNT, format_time, track},
+    tracks::{TRACK_COUNT, format_time, row_of_track, track, track_at_row},
 };
 
 pub const QUEUE_FADE: Duration = millis(180);
@@ -95,14 +95,19 @@ pub fn render(app: &Prototype, cx: &mut Context<Prototype>) -> Option<Stateful<D
 }
 
 fn rows(app: &Prototype, interactive: bool, cx: &mut Context<Prototype>) -> Div {
-    let first = app.player.track.or(app.selected).map_or(0, |ix| ix + 1);
+    // The rows after the current one, in list order (newest first).
+    let first = app
+        .player
+        .track
+        .or(app.selected)
+        .map_or(0, |ix| row_of_track(ix) + 1);
     div()
         .flex()
         .flex_col()
         .px_2()
         .overflow_hidden()
         .children((0..UP_NEXT).map(|offset| {
-            let ix = (first + offset) % TRACK_COUNT;
+            let ix = track_at_row((first + offset) % TRACK_COUNT);
             let data = track(ix);
             div()
                 .id(("queue-row", offset))

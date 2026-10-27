@@ -3,14 +3,15 @@
 use std::time::Duration;
 
 use gpui::{
-    Context, IntoElement, Render, Task, UniformListScrollHandle, Window, div, prelude::*, px,
+    Context, IntoElement, Render, SharedString, Task, UniformListScrollHandle, Window, div,
+    prelude::*, px,
 };
 
 use crate::{
     player_bar::{self, PLAYER_BAR_HEIGHT},
     queue_panel::{self, QUEUE_FADE},
     sidebar, theme,
-    tracks::{TRACK_COUNT, track},
+    tracks::{TRACK_COUNT, row_of_track, total_duration_label, track, track_at_row},
     track_list,
 };
 
@@ -43,13 +44,19 @@ pub struct Prototype {
     /// Capture aid: a fixed opacity for the open panel (`PROTO_QUEUE_OPACITY`).
     pub queue_opacity: f32,
     pub scroll: UniformListScrollHandle,
+    /// The header's "665 hr 13 min", summed once rather than per frame.
+    pub total_label: SharedString,
+    /// Frosted player bar with the list running underneath (`PROTO_FROST_BAR`).
+    /// Off by default: the real bar is opaque and below the list, and a frosted
+    /// one costs gpui-ce a blur pass the real app does not pay (T4).
+    pub frost_bar: bool,
     ticker: Option<Task<()>>,
 }
 
 impl Prototype {
     pub fn new(queue_open: bool, queue_opacity: f32) -> Self {
         Self {
-            nav: 1,
+            nav: 0,
             selected: None,
             player: Player {
                 track: None,
@@ -67,6 +74,8 @@ impl Prototype {
             queue_generation: 0,
             queue_opacity,
             scroll: UniformListScrollHandle::new(),
+            total_label: total_duration_label().into(),
+            frost_bar: false,
             ticker: None,
         }
     }
@@ -107,12 +116,14 @@ impl Prototype {
             cx.notify();
             return;
         }
+        // In list order, which is newest first.
+        let row = row_of_track(current);
         let next = if forward {
-            (current + 1) % TRACK_COUNT
+            (row + 1) % TRACK_COUNT
         } else {
-            (current + TRACK_COUNT - 1) % TRACK_COUNT
+            (row + TRACK_COUNT - 1) % TRACK_COUNT
         };
-        self.play(next, cx);
+        self.play(track_at_row(next), cx);
     }
 
     pub fn toggle_shuffle(&mut self, cx: &mut Context<Self>) {
@@ -191,15 +202,9 @@ impl Prototype {
 
 impl Render for Prototype {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // The list runs to the bottom of the window, under the frosted player bar,
-        // which is absolutely positioned over it.
-        div()
+        let body = div()
             .relative()
-            .size_full()
             .flex()
-            .bg(theme::background())
-            .text_color(theme::foreground())
-            .text_size(px(13.))
             .child(sidebar::render(self, cx))
             .child(
                 div()
@@ -211,14 +216,25 @@ impl Render for Prototype {
                     .flex_col()
                     .child(track_list::render(self, cx))
                     .children(queue_panel::render(self, cx)),
-            )
-            .child(
-                player_bar::render(self, cx)
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .h(PLAYER_BAR_HEIGHT),
-            )
+            );
+        let bar = player_bar::render(self, cx).h(PLAYER_BAR_HEIGHT);
+        let root = div()
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme::background())
+            .text_color(theme::foreground())
+            .text_size(px(13.));
+
+        if self.frost_bar {
+            // The list runs to the bottom of the window, under the frosted player
+            // bar, which is absolutely positioned over it.
+            root.child(body.size_full())
+                .child(bar.absolute().left_0().right_0().bottom_0())
+        } else {
+            // As in the real app: the bar is opaque and below the list.
+            root.child(body.flex_1().min_h_0()).child(bar.flex_none())
+        }
     }
 }

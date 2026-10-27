@@ -45,6 +45,9 @@ const ALBUM_WORDS: [&str; 12] = [
 pub struct Track {
     pub title: String,
     pub artist: &'static str,
+    /// Not shown: the real library row has no album column. Kept because
+    /// `scripts/seed-tauri-library.py` mirrors this function, album included.
+    #[allow(dead_code)]
     pub album: String,
     pub duration_secs: u32,
 }
@@ -66,6 +69,29 @@ pub fn track(ix: usize) -> Track {
         artist,
         album: format!("{album} ({})", 1990 + album_ix % 35),
         duration_secs: 120 + (mix(ix, 5) % 240) as u32,
+    }
+}
+
+/// The track shown at `row`. The real view sorts by date added, newest first,
+/// and track `ix` is the `ix`-th inserted, so the list runs from 9999 down.
+pub fn track_at_row(row: usize) -> usize {
+    TRACK_COUNT - 1 - row
+}
+
+/// The inverse of [`track_at_row`].
+pub fn row_of_track(ix: usize) -> usize {
+    TRACK_COUNT - 1 - ix
+}
+
+/// "665 hr 13 min", as `formatTotal` in `src/lib/duration.ts` writes it.
+pub fn total_duration_label() -> String {
+    let total: u32 = (0..TRACK_COUNT).map(|ix| track(ix).duration_secs).sum();
+    let hours = total / 3600;
+    let minutes = ((total % 3600) as f32 / 60.).round() as u32;
+    match (hours, minutes) {
+        (0, minutes) => format!("{minutes} min"),
+        (hours, 0) => format!("{hours} hr"),
+        (hours, minutes) => format!("{hours} hr {minutes} min"),
     }
 }
 
