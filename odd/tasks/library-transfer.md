@@ -158,3 +158,8 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
   checksums -- except migration 24, recorded from a CRLF copy on Aug 27.
   The phone's recorded checksums are unknown. User: "yeah apply the fix",
   then chose option B: "b, its better". Added T7.
+- L9 (2026-10-26) User asked to build and install on the phone. arm64
+  release from `f390d35`: `build-rust.sh arm64 release` ok, `assembleRelease`
+  BUILD SUCCESSFUL, `adb -s ALWSCP4119401870 install -r` Success
+  (0.1.0 / versionCode 1, lastUpdateTime 2026-10-26 20:00:08). Install only,
+  no live checks on the phone (android-app.md L13).
