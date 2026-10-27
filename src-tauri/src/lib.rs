@@ -34,13 +34,26 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
+            let overridden =
+                shell::data_override::from_env(std::env::var_os(shell::data_override::VAR));
+            let data_dir = match &overridden {
+                // Taken as given, in any build, and never seeded: whoever set
+                // it decides what the folder holds. See the module.
+                Some(dir) => {
+                    eprintln!("data folder from {}: {}", shell::data_override::VAR, dir.display());
+                    app.asset_protocol_scope().allow_directory(dir.join("covers"), true)?;
+                    dir.clone()
+                }
+                None => app.path().app_data_dir()?,
+            };
 
             // A development build gets a data folder of its own, filled once
             // from the real one. Sharing it let a dev run apply migrations the
             // installed app does not know, and it then refused to start.
             #[cfg(debug_assertions)]
-            let data_dir = {
+            let data_dir = if overridden.is_some() {
+                data_dir
+            } else {
                 let dev = shell::dev_data::dev_dir(&data_dir);
                 match tauri::async_runtime::block_on(shell::dev_data::seed(&data_dir, &dev)) {
                     Ok(seeded) => eprintln!("dev data in {}: {seeded:?}", dev.display()),

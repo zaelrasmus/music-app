@@ -35,6 +35,16 @@ default stays 1.94.1 for Tauri and Android).
       `target/t3-queue-open.png` (parent viewed), blur confirmed by pixel
       sampling; list runs under a frosted player bar. Commit: see `git log`
       (feat(prototype): player bar, track list and frosted queue panel)
+- [x] T5 (S2, L6) `MUSIC_APP_DATA_DIR` override in the Tauri shell, so a
+      release build can load an isolated synthetic library. Route: inline,
+      test-first (`src-tauri/src/shell/data_override.rs`). Experiment branch only.
+      RED: `a_path_is_used_as_given` failed on the stub (left None). GREEN:
+      `cargo test -p music-app --lib` 10 passed (incl. 4 dev_data tests).
+      Live: release build logged the override, created the bench library,
+      seeded 10,000 tracks, showed "10000 songs"; real `library.db`, WAL and
+      `settings.json` unchanged (size, mtime, SHA-256). Not run: release with
+      the variable unset (it would open the real library). Commit: see
+      `git log` (feat(shell): let MUSIC_APP_DATA_DIR choose the data folder)
 - [ ] T4 (S2) Measure frame times (gpui-ce frame overlay) and memory against
       the Tauri release build; record results here. Route: inline.
 
@@ -66,3 +76,20 @@ default stays 1.94.1 for Tauri and Android).
     live look.
   - Windows renders several media glyphs as colour emoji or missing boxes;
     real icons will need SVG assets.
+- L6 User (2026-10-27): chose "An isolated 10,000-track test library" for T4.
+- L7 Evidence: the Tauri app always uses `app_data_dir()` (`src-tauri/src/lib.rs:37`);
+  debug builds use `dev\` seeded from the real library (`shell/dev_data.rs`),
+  which is the user's dev library, so it is not used. The legacy settings
+  import only reads `settings.json` (`shell/legacy_settings.rs`). Decision:
+  an env override, T5.
+- L8 Evidence (T4 setup):
+  - gpui-ce's frame overlay needs its `profiler` feature; the prototype has an
+    optional `frame-overlay` feature. With the overlay on, gpui-ce redraws
+    every frame (1,081 frames in ~18 s with nothing changing), so overlay
+    builds are valid for frame times only, never for CPU or memory.
+  - First overlay reading (input did not reach the list, see next): CUR 3.5 ms,
+    p90 4.5 ms, p99 4.9 ms over 531 frames.
+  - Synthetic wheel input went to the Windows lock screen (`LockApp`, topmost)
+    because the session was locked. `scripts/measure.ps1` now makes the app
+    topmost and refuses to send input unless the cursor is over the measured
+    window. Scroll and idle measurements need an unlocked session.

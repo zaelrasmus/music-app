@@ -8,6 +8,7 @@
 //! modules only -- treats it as the adapter layer it is.
 
 pub mod commands;
+pub mod data_override;
 // Only a development build keeps its data apart; see the module.
 #[cfg(debug_assertions)]
 pub mod dev_data;
