@@ -2,6 +2,8 @@
 
 Export the library or one playlist to a `.musicapp` file on one device and
 import it on the other (desktop <-> Android), so both land the same.
+**Status: closed 2026-10-27 (L10), merged into `main` by fast-forward (not
+pushed).** Open follow-ups are listed in L7 (none blocking).
 Branch: `feature/library-transfer` from `main` (`e072e5e`). Delivery: work-unit
 commits on the branch; merge/push are the user's decisions (project practice:
 local fast-forward, see android-app.md). Runner: `cargo test -p music-core -j 2`
@@ -163,3 +165,7 @@ in `src-tauri`, `cargo build -j 2` in `src-tauri`; Android per android-app.md
   BUILD SUCCESSFUL, `adb -s ALWSCP4119401870 install -r` Success
   (0.1.0 / versionCode 1, lastUpdateTime 2026-10-26 20:00:08). Install only,
   no live checks on the phone (android-app.md L13).
+- L10 (2026-10-27) User: "everyhting its working, merge to main and close
+  the feature". Desktop and phone confirmed working by the user. Closed;
+  `feature/library-transfer` fast-forwarded into local `main`, not pushed.
+  Non-blocking follow-ups stay as recorded in L7.
