@@ -1,0 +1,5 @@
+# gpui-ce 0.3.0 requires Rust 1.95. Pinned here only, so the global default
+# toolchain used by src-tauri and the Android build stays unchanged.
+[toolchain]
+channel = "1.95"
+profile = "minimal"

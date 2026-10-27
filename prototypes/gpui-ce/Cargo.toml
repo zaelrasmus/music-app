@@ -1,0 +1,18 @@
+[package]
+name = "gpui-ce-prototype"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Throwaway prototype: can the desktop UI move from Tauri to gpui-ce?"
+
+# Standalone on purpose: this experiment must not touch the src-tauri workspace.
+[workspace]
+
+[dependencies]
+# Pinned EXACTLY, as in Lumen's I-6. Upgrading is a deliberate commit.
+gpui = { package = "gpui-ce", version = "=0.3.0" }
+gpui_platform = { package = "gpui_ce_platform", version = "=0.3.0" }
+
+[profile.release]
+# Keep symbols for profiling the frame times.
+debug = "line-tables-only"
