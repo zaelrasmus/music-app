@@ -1,21 +1,62 @@
 <script lang="ts">
+	import BottomNav, { type Tab } from "./BottomNav.svelte";
+	import FullPlayer from "./FullPlayer.svelte";
+	import HomeScreen from "./HomeScreen.svelte";
+	import LibraryScreen from "./LibraryScreen.svelte";
+	import NowPlayingBar from "./NowPlayingBar.svelte";
+	import PlaylistsScreen from "./PlaylistsScreen.svelte";
+
 	/*
-	 * PLACEHOLDER (T1). T4 replaces this file.
+	 * The phone app, after `AppShell.kt`: the open tab above the now-playing
+	 * bar and the bottom navigation; the bar opens the full player over
+	 * everything.
 	 *
-	 * The phone app. Fills its container and pads itself with the stage's
-	 * `--safe-top/-bottom/-left/-right` variables (PhoneStage, or
-	 * env(safe-area-inset-*) in bare mode).
+	 * Stage contract: fills its container and pads with `--safe-top/-bottom/
+	 * -left/-right`. Lists scroll under the status bar; the sticky tab headers,
+	 * the navigation and the full player are padded clear of it.
+	 *
+	 * Capture switches (headless screenshots cannot click): `?nowplaying=1`
+	 * opens the full player on load, `?tab=home|library|search|playlists|settings`
+	 * picks the tab.
 	 */
+
+	const TABS: readonly Tab[] = ["home", "library", "search", "playlists", "settings"];
+	const params = new URLSearchParams(location.search);
+	const requested = params.get("tab") as Tab | null;
+
+	let tab = $state<Tab>(requested && TABS.includes(requested) ? requested : "library");
+	let playerOpen = $state(params.get("nowplaying") === "1");
+	/** One scroller per tab would keep each tab's position; one is enough for a start. */
+	let scroller = $state<HTMLElement | null>(null);
+
+	$effect(() => {
+		void tab;
+		scroller?.scrollTo({ top: 0 });
+	});
 </script>
 
 <div
-	class="flex h-full w-full flex-col gap-2 bg-background text-foreground"
-	style:padding="calc(var(--safe-top, 0px) + 1rem) calc(var(--safe-right, 0px) + 1rem) calc(var(--safe-bottom, 0px) + 1rem) calc(var(--safe-left, 0px) + 1rem)"
+	class="relative flex h-full w-full flex-col overflow-hidden bg-background text-foreground"
+	style:padding-left="var(--safe-left, 0px)"
+	style:padding-right="var(--safe-right, 0px)"
 >
-	<h1 class="text-2xl font-semibold">Library</h1>
-	<p class="text-sm text-muted-foreground">Phone screen placeholder. T4 builds the real one with fake data.</p>
-	<div class="mt-auto rounded-xl bg-card p-4 text-card-foreground">
-		<p class="text-sm font-medium">Now playing</p>
-		<p class="text-xs text-muted-foreground">Placeholder</p>
+	<!-- No scrollbar gutter: Android draws none at rest. -->
+	<div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:none]">
+		{#if tab === "home"}
+			<HomeScreen />
+		{:else if tab === "library"}
+			<LibraryScreen />
+		{:else if tab === "playlists"}
+			<PlaylistsScreen />
+		{:else}
+			<p class="px-4 text-sm text-muted-foreground" style:padding-top="calc(var(--safe-top, 0px) + 1rem)">
+				{tab === "search" ? "Search" : "Settings"} is not designed in the lab yet.
+			</p>
+		{/if}
 	</div>
+
+	<NowPlayingBar onOpen={() => (playerOpen = true)} />
+	<BottomNav bind:tab />
+
+	<FullPlayer open={playerOpen} onClose={() => (playerOpen = false)} />
 </div>

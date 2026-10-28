@@ -65,9 +65,15 @@ Svelte 5 project with its own `package.json` (bun); it imports nothing from
       captures `design/.lab-shots/t3-*.png` (parent viewed landscape); URL
       params are not saved. Not verified: light theme, panel interactions,
       real phone. Commit: see `git log` (feat(design): Android phone stage)
-- [ ] T4 (S1, S3, S4) Starting screens with fake data: desktop library and
-      player bar, phone library, mini player and now playing. Route: worker,
-      parallel.
+- [x] T4 (S1, S3, S4) Starting screens with fake data: desktop library and
+      player bar, phone library, mini player and now playing. Route: worker
+      mvrjfj97-4-96qr. Check: `bun run check` 0/0; generator parity with
+      tracks.rs over all 10,000 tracks (same SHA-1 from TS and Python);
+      `cover.ts` copied from `src/lib/cover.ts`; captures `t4-desktop.png`,
+      `t4-phone-stage.png` (parent viewed). Not verified: hover, sheet motion,
+      ticking, light theme. Differences from the apps: phone uses gradient
+      covers and playing bars, static sort pills, 300 of 10,000 rows rendered.
+      Commit: see `git log` (feat(design): starting screens with fake data)
 
 ## Log
 
