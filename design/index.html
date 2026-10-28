@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="theme-color" content="#050505" />
+		<title>Design lab</title>
+		<script>
+			// Apply the saved theme before the first paint (see src/lab/settings.svelte.ts).
+			try {
+				const saved = JSON.parse(localStorage.getItem("design-lab:settings") || "{}");
+				if (saved.theme === "light" || saved.theme === "dark") {
+					document.documentElement.dataset.theme = saved.theme;
+				}
+			} catch {}
+		</script>
+	</head>
+	<body>
+		<div id="app"></div>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "allowJs": true,
+    "checkJs": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  // vite.config.ts is left out: it needs Node types, which this project does
+  // not install. The token compiler it calls (tools/tokens.ts) is checked.
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte", "tools/**/*.ts"]
+}

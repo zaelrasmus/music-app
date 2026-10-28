@@ -1,0 +1,7 @@
+node_modules
+dist
+# Generated from tokens.json by the lab-tokens Vite plugin (tools/tokens.ts).
+src/styles/tokens.generated.css
+# Headless screenshots taken while checking the lab.
+.lab-shots
+vite.config.ts.timestamp-*

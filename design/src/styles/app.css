@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+/* Generated from tokens.json; see vite.config.ts and README.md (Tokens). */
+@import "./tokens.generated.css";
+
+/* `dark:` follows the lab's theme switch, not the OS. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/*
+ * Lab chrome palette (toolbar, src/lab/ui). Fixed on purpose: not a token, the
+ * same in both themes, so the lab never blends into the design under test.
+ */
+:root {
+	--lab-bg: rgb(20 20 23 / 0.94);
+	--lab-raised: #34343a;
+	--lab-well: rgb(255 255 255 / 0.06);
+	--lab-border: rgb(255 255 255 / 0.1);
+	--lab-fg: #f4f4f5;
+	--lab-fg-muted: #a1a1aa;
+	--lab-accent: #f5a524;
+	--lab-font: system-ui, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+	* {
+		@apply border-border outline-ring/50;
+	}
+
+	html,
+	body {
+		height: 100%;
+		overflow: hidden;
+		overscroll-behavior: none;
+	}
+
+	html {
+		@apply font-sans;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	/* The page itself is lab chrome: a neutral backdrop that is not a token,
+	   so editing tokens.json never repaints it. Stages draw on top. */
+	body {
+		background: #19191c;
+		color: #e4e4e7;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+
+	input,
+	textarea,
+	[contenteditable] {
+		user-select: text;
+		-webkit-user-select: text;
+	}
+
+	#app {
+		height: 100%;
+	}
+}
