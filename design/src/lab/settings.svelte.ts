@@ -4,10 +4,10 @@ import type { Stage, Theme } from "./types";
  * Lab-wide settings, persisted to localStorage and applied to <html>
  * (`data-theme`, `data-stage`).
  *
- * Stage on load: `?bare` in the URL wins; then the last explicit choice; on a
- * first visit a viewport narrower than 600px (a real phone) starts in `bare`,
- * anything wider in `desktop`. Only an explicit choice is saved, so the
- * automatic picks never stick.
+ * Stage on load: the URL wins (`?stage=desktop|phone|bare`, then `?bare`);
+ * then the last explicit choice; on a first visit a viewport narrower than
+ * 600px (a real phone) starts in `bare`, anything wider in `desktop`. Only an
+ * explicit choice is saved, so the URL and the automatic picks never stick.
  */
 
 const KEY = "design-lab:settings";
@@ -32,7 +32,10 @@ function read(): Saved {
 }
 
 function initialStage(saved: Saved): Stage {
-	if (new URLSearchParams(location.search).has("bare")) return "bare";
+	const params = new URLSearchParams(location.search);
+	const fromUrl = params.get("stage") as Stage | null;
+	if (fromUrl && STAGES.includes(fromUrl)) return fromUrl;
+	if (params.has("bare")) return "bare";
 	if (saved.stage) return saved.stage;
 	return innerWidth < 600 ? "bare" : "desktop";
 }
@@ -47,13 +50,17 @@ class LabSettings {
 		return this.#stage;
 	}
 
-	/** An explicit choice: saved, and drops `?bare` from the URL when leaving bare. */
+	/** An explicit choice: saved, and drops a URL stage (`?stage`, `?bare`) that would contradict it. */
 	set stage(value: Stage) {
 		this.#stage = value;
 		this.#save({ stage: value });
 		const url = new URL(location.href);
-		if (value !== "bare" && url.searchParams.has("bare")) {
-			url.searchParams.delete("bare");
+		const stale = [
+			url.searchParams.has("stage") && url.searchParams.get("stage") !== value ? "stage" : null,
+			value !== "bare" && url.searchParams.has("bare") ? "bare" : null,
+		].filter((name) => name !== null);
+		if (stale.length) {
+			for (const name of stale) url.searchParams.delete(name);
 			history.replaceState(history.state, "", url);
 		}
 	}

@@ -59,8 +59,12 @@ Svelte 5 project with its own `package.json` (bun); it imports nothing from
 - [ ] T2 (S2, S5) Desktop stage: wallpapers, draggable and resizable main
       window, title bar styles, window materials, extra floating windows.
       Route: worker, parallel with T3-T4.
-- [ ] T3 (S3, S5) Phone stage: device frame, status bar, cutout, gesture bar,
-      safe areas, bare mode for a real phone. Route: worker, parallel.
+- [x] T3 (S3, S5) Phone stage: device frame, status bar, cutout, gesture bar,
+      safe areas, bare mode for a real phone. Route: worker mvrjfj8z-3-a9n2
+      (also `?stage=` in `lab/settings.svelte.ts`). Check: `bun run check` 0/0;
+      captures `design/.lab-shots/t3-*.png` (parent viewed landscape); URL
+      params are not saved. Not verified: light theme, panel interactions,
+      real phone. Commit: see `git log` (feat(design): Android phone stage)
 - [ ] T4 (S1, S3, S4) Starting screens with fake data: desktop library and
       player bar, phone library, mini player and now playing. Route: worker,
       parallel.
