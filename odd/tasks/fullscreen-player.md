@@ -50,12 +50,15 @@ Facts the designs must respect (from the app, not the user):
       `.lab-shots/fs-t1-shell.png` shows the overlay over the whole window
       and the lab section. Commit: see `git log` (feat(design): fullscreen
       player groundwork)
-- [ ] T2 (S1-S3) Direction 01 "Stage": the references, refined. Route: worker.
-      Commit: -
-- [ ] T3 (S1-S3) Direction 02 "Immersive": content first, chrome that hides.
-      Route: worker. Commit: -
-- [ ] T4 (S1-S3) Direction 03 "Studio": information-dense, instrument panels.
-      Route: worker. Commit: -
+- [ ] T2 (S1-S3; L3 contract + D1) Direction 01 "Stage": the references,
+      refined. Route: background worker, surface
+      `design/src/screens/fullscreen/stage/**`. Commit: -
+- [ ] T3 (S1-S3; L3 contract + D2) Direction 02 "Immersive": content first,
+      chrome that hides. Route: background worker, surface
+      `design/src/screens/fullscreen/immersive/**`. Commit: -
+- [ ] T4 (S1-S3; L3 contract + D3) Direction 03 "Studio": information-dense,
+      instrument panels. Route: background worker, surface
+      `design/src/screens/fullscreen/studio/**`. Commit: -
 - [ ] T5 (S1-S4) Review every direction x mode in screenshots, polish,
       REPLICATION.md rows, `bun run check` + `bun run build`, README section.
       Route: inline. Commit: -
@@ -75,3 +78,144 @@ Facts the designs must respect (from the app, not the user):
   Three directions, each with all three modes, switchable from the lab panel.
   `src-tauri/Cargo.toml` had an unrelated uncommitted change before this
   feature; left untouched and never staged.
+- L3 (2026-10-29) Direction briefs (parent design decisions answering S3).
+  T2-T4 build them; the contract applies to all three.
+
+  **Contract (every direction)**
+  - Read first: `design/README.md` (Tokens, The screens), `design/REPLICATION.md`,
+    and the T1 shell: `screens/fullscreen/FullscreenPlayer.svelte` (keyboard,
+    idle, enter/leave transition are DONE there; do not duplicate),
+    `fullscreen.svelte.ts`, `shared/motion.svelte.ts` (`onFrame`, `fitCanvas`,
+    `reducedMotion`, `Idle`), `data/analyser.ts`, `data/lyrics.ts`,
+    `data/palette.ts`, `data/player.svelte.ts`, `screens/shared/*`
+    (CoverArt, ScrubBar, PlayingBars), `screens/desktop/PlayerBar.svelte`
+    (transport idiom, labels).
+  - Root: `<dir>/<Name>Fullscreen.svelte`, props `{ idle: boolean }`, fills
+    its parent, paints its own opaque backdrop (the library must never show
+    through). Must look right from 1024x700 to 1920x1080.
+  - Window controls: the stage draws them over the top-right corner. Keep a
+    clear zone of `var(--lab-titlebar-height)` tall by 150px wide there (the
+    height can be 0px).
+  - Every mode has: cover, title with a heart (local like state), artist, seek
+    (`ScrubBar` or a richer seek of the direction's own), elapsed and total
+    time, shuffle / previous / play-pause / next / repeat, volume, a mode
+    switch (accessible: `role="tablist"` or radiogroup, labels, visible focus,
+    shortcut hints 1/2/3), and an exit button (`Minimize2`, "Exit fullscreen
+    (Esc)").
+  - Lyrics: `lyricsFor(track, fullscreen.lyricsState === "auto" ? undefined :
+    fullscreen.lyricsState)`, `activeLineIndex`, `lineProgress`. Design all of:
+    synced (follows the song; a click on a line seeks to it), the instrumental
+    gaps (empty lines) as a drawn element, unsynced (static readable page plus
+    a small "Not synced" note, no following), instrumental track (a designed
+    empty state), attribution "Lyrics from {origin}". Manual scroll pauses
+    following and shows a "Back to the current line" control. Timing is per
+    line only (F1): any motion inside a line is an estimate from
+    `lineProgress` and must stay subtle, never a fake word-by-word karaoke.
+  - Queue: `player.played`, the current track, `player.upNext` (entry k is at
+    queue index `player.index + 1 + k`), `player.contextName` ("Playing from
+    ..."), `player.remainingSecs` with `formatTotal`; actions: click to play
+    (`jumpTo`), remove (`removeAt`), play next (`playNext`), reorder by drag
+    (`move`) with a keyboard alternative, clear up next (`clearUpNext`); an
+    empty up-next state.
+  - Visualizer: `<canvas>` drawn in `onFrame`, data from
+    `analyser.sample(now)`, colours from `paletteFor(coverSeed(track))`.
+    Settles when paused (`frame.active` goes to 0) instead of freezing
+    mid-motion. With `reducedMotion.current`: no camera motion, no flying
+    particles, no flashes; a calm, slow version that still shows the music.
+  - Colours: tokens for UI chrome and text (`bg-background`,
+    `text-foreground`, `text-muted-foreground`, `bg-accent` ...); the cover
+    palette only for backdrops and visual elements. Text keeps WCAG AA over
+    the backdrop (add a scrim where needed). Motion uses the token durations
+    and easings (`duration-quick`, `ease-standard`, `ease-emphasized` ...).
+  - Icons: `@lucide/svelte/icons/<name>`. No new dependencies.
+  - Edit only your own folder. Do not edit shared files; if the shell or data
+    lacks something, write a local helper and report it. Replication: write
+    `<dir>/REPLICATION-NOTES.md` with one row per non-trivial effect in
+    REPLICATION.md's table format (the parent merges them in T5).
+  - Checks: `cd design && bun run check` (report errors in your folder; other
+    folders change in parallel). A dev server already runs on
+    http://localhost:5180: never start another. Screenshots with headless Edge,
+    your own profile dir, e.g.:
+    `"/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe" --headless=new --disable-gpu --hide-scrollbars --user-data-dir="$(cygpath -w "$PWD/.lab-shots/edge-<dir>")" --window-size=1440,900 --virtual-time-budget=3000 --screenshot="$(cygpath -w "$PWD/.lab-shots/fs-<dir>-<mode>.png")" "http://localhost:5180/?stage=desktop&maximized=1&titlebar=custom&material=opaque&panel=0&fullscreen=<mode>&direction=<dir>&playing=1"`
+    from `design/`. Shoot every mode at 1440x900 and one at 1024x700, look
+    at each shot, and iterate until it looks finished. Do not commit.
+
+  **D1 "Stage": the references, refined.** Closest to refs A-C.
+  - Backdrop: two large blurred blobs in `deep` / `deep2` that drift slowly,
+    a vignette, a faint grain (inline SVG noise). While playing it breathes a
+    little with `frame.bass` (scale ~1 to 1.04; none with reduced motion).
+  - Layout: left column (cover up to about min(44vh, 30vw), title + heart,
+    artist, seek with times, transport, volume) vertically centred; the mode's
+    content on the right. In visualizer mode the left column glides to the
+    centre (animated) and the cover grows, as in ref C.
+  - Visualizer "Halo": around the cover, ~96 radial bars mirrored left/right
+    on a soft glow ring, coloured `vivid` to `vivid2` around the circle, a
+    bloom pulse on `beat`; along the bottom edge a smooth filled "horizon"
+    wave (ref C's glow) from the low bins.
+  - Mode switch: a pill with icons, the active segment marked by a sliding
+    indicator, labels in tooltips with the shortcut; bottom centre of the
+    right pane (screen centre in visualizer). Exit bottom-right, as in refs.
+  - Lyrics: active line large and bold (about 2.25-3rem by width), a subtle
+    left-to-right brightening across the line from `lineProgress`; past lines
+    dimmer than upcoming ones; blur grows with distance from the active line
+    (0, 1, 2, 3px); smooth eased scroll; top and bottom fade masks; a hovered
+    line shows its time and seeks on click; gaps drawn as three breathing dots
+    that fill with the gap's progress.
+  - Queue: header "Playing from {context}" and "{remaining} left"; a now-playing
+    card with `PlayingBars`; "Up next" rows (cover, title, artist, duration);
+    hover reveals a drag handle, "Play next" and "Remove"; drag reorder with a
+    drop line; "Clear" with an undo toast; a collapsible "History" above.
+  - Idle: in lyrics and visualizer, transport and mode switch fade out; the
+    cover, title and lyrics stay.
+
+  **D2 "Immersive": the content is the screen.**
+  - No permanent left column: the mode's content fills the window. A floating
+    glass dock at the bottom centre holds a 44px cover, title / artist, the
+    transport, the seek as a line along the dock's top edge, volume, the mode
+    switch and exit. It slides away when idle and returns on any movement. A
+    small "Playing from ..." label top-left also hides.
+  - Backdrop: the cover enlarged far past the window, heavily blurred, with a
+    slow Ken Burns drift and a dark colour wash (static with reduced motion).
+  - Lyrics: cinematic, centred. The active line in big display type (about
+    40-72px by width), the previous line small and faded above, the next line
+    at half strength below. A line change moves the old line up and out with
+    a blur while the new one settles in (reduced motion: crossfade). Gaps: a
+    slow sine line drawn from `frame.waveform`. Unsynced: a scrollable
+    editorial column, large type, no following.
+  - Queue: a horizontal shelf of large cover cards: the current card first and
+    largest with a "Now" badge, then the next ones, each with "in 3:12" (time
+    until it starts). Wheel and arrow keys scroll it; hover or focus a card
+    for play now / play next / remove. Under it a compact "Later" list for the
+    rest. Reorder by drag on the shelf or with buttons.
+  - Visualizer: a full-window generative scene with a scene picker in the
+    dock (three scenes): "Aurora" (layered flowing ribbons in the palette,
+    amplitude from the bands, a lift on each beat), "Nebula" (several hundred
+    particles in a slow vortex, speed and glow from `energy`, a burst on
+    `beat`), "Pulse" (rings emitted on each kick, expanding from the centre,
+    where the cover sits as a circle that bumps with the kick). The track
+    title large in the bottom-left, fading when idle.
+
+  **D3 "Studio": the instrument panel.** For people who like to see the
+  details.
+  - Layout: a vertical rail on the left with labelled mode tabs (shortcut
+    numbers shown) and a small cover; a header with the title in large
+    editorial type, "artist · album", and technical chips (format such as
+    "FLAC 44.1 kHz / 16-bit", loudness "-8.3 LUFS", BPM from `frame.bpm`);
+    a full-width transport at the bottom whose seek is a waveform
+    (deterministic from the track, the played part coloured, hover shows the
+    time under the pointer).
+  - Lyrics: a "lyric sheet": a mono timestamp gutter (m:ss.xx) beside each
+    line; the current line with a marker bar and a band; a Follow toggle; an
+    offset control (-/+ 0.1 s steps, showing "+0.2 s"; the app really stores
+    `offsetMs` per track); gaps as labelled breaks "Instrumental · 0:12".
+  - Queue: a table: #, title, artist, duration, and the clock time each track
+    starts (now + time until it starts); History (dimmed), Now, Up next;
+    a total line "Ends at 1:15 AM · 23 songs · 1 hr 24 min"; row actions,
+    drag reorder, keyboard reorder.
+  - Visualizer "rack": a grid of panels with small mono caps titles: spectrum
+    analyser (64 bars, peak-hold caps, dB grid, labels 60 / 250 / 1k / 4k /
+    12k), oscilloscope (waveform with phosphor persistence), stereo meters
+    (L / R with peak hold), tempo (BPM readout and four lights that step with
+    the beat), spectrogram waterfall (scrolling, palette colour map). Click a
+    panel to enlarge it; Esc or the same click returns (the shell's Esc also
+    leaves fullscreen: stop propagation when a panel is enlarged).
