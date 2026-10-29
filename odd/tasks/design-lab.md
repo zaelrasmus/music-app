@@ -2,7 +2,7 @@
 
 A web-only design lab that replaces Figma: design the desktop and phone UI in
 code, with fake data, then rebuild it in gpui-ce and Compose. **Status:
-started 2026-10-27.** Branch: `experiment/native-ui` (shared with
+first version closed 2026-10-29, merged into `main` by fast-forward.** Branch: `experiment/native-ui` (shared with
 `odd/tasks/gpui-ce-prototype.md`). Code: `design/`, a standalone Vite +
 Svelte 5 project with its own `package.json` (bun); it imports nothing from
 `src/` or `src-tauri/`.

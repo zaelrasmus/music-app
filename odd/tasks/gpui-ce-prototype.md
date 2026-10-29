@@ -1,8 +1,9 @@
 # Feature: gpui-ce-prototype
 
 Decide whether the desktop UI can move from Tauri to gpui-ce by building a
-small prototype and measuring it against the Tauri build. **Status: started
-2026-10-27.** Branch: `experiment/native-ui` from `main` (`e8c35c0`), shared
+small prototype and measuring it against the Tauri build. **Status: closed
+2026-10-29, merged into `main` by fast-forward; follow-up in
+`odd/tasks/gpui-migration.md`.** Branch: `experiment/native-ui` from `main` (`e8c35c0`), shared
 later with the design lab. Code: `prototypes/gpui-ce/`, a standalone Cargo
 workspace with Rust 1.95 pinned locally (gpui-ce 0.3.0 needs 1.95; the global
 default stays 1.94.1 for Tauri and Android).
