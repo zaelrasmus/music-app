@@ -4,8 +4,8 @@
  * tile the app paints for the same artist and title.
  */
 
-/** FNV-1a over UTF-16 code units (`charCodeAt`). */
-function hash(text: string): number {
+/** FNV-1a over UTF-16 code units (`charCodeAt`). Exported for `palette.ts`. */
+export function hash(text: string): number {
 	let h = 0x811c9dc5;
 	for (let i = 0; i < text.length; i++) {
 		h ^= text.charCodeAt(i);

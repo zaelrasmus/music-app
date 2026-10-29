@@ -57,9 +57,9 @@
 				<Segmented label="Theme" options={themes} bind:value={settings.theme} />
 			</Section>
 
-			{#if controls.section}
-				{@render controls.section()}
-			{/if}
+			{#each controls.sections as section, i (i)}
+				{@render section()}
+			{/each}
 
 			<footer><kbd>`</kbd> hides the lab</footer>
 		</div>

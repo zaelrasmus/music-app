@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ListMusic from "@lucide/svelte/icons/list-music";
+	import Maximize2 from "@lucide/svelte/icons/maximize-2";
 	import MicVocal from "@lucide/svelte/icons/mic-vocal";
 	import Pause from "@lucide/svelte/icons/pause";
 	import Play from "@lucide/svelte/icons/play";
@@ -14,6 +15,7 @@
 	import { coverSeed } from "../../data/cover";
 	import { formatTime } from "../../data/format";
 	import { player } from "../../data/player.svelte";
+	import { fullscreen } from "../fullscreen/fullscreen.svelte";
 	import CoverArt from "../shared/CoverArt.svelte";
 	import ScrubBar from "../shared/ScrubBar.svelte";
 
@@ -48,7 +50,21 @@
 	<!-- Left: what is playing. -->
 	<div class="flex min-w-0 flex-1 items-center gap-3">
 		{#if player.track}
-			<CoverArt seed={coverSeed(player.track)} class="size-[52px] rounded-lg" />
+			<!-- The cover opens the fullscreen player, like the button on the right. -->
+			<button
+				type="button"
+				class="group/cover relative shrink-0 rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+				aria-label="Open the fullscreen player"
+				title="Fullscreen (F)"
+				onclick={() => fullscreen.enter()}
+			>
+				<CoverArt seed={coverSeed(player.track)} class="size-[52px] rounded-lg" />
+				<span
+					class="absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white opacity-0 transition-opacity duration-quick ease-standard group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100"
+				>
+					<Maximize2 class="size-4" />
+				</span>
+			</button>
 			<div class="flex min-w-0 flex-col gap-0.5">
 				<span class="truncate text-[13px] leading-tight font-medium">{player.track.title}</span>
 				<span class="truncate text-xs leading-tight text-muted-foreground">{player.track.artist}</span>
@@ -176,5 +192,16 @@
 				</span>
 			{/if}
 		</div>
+
+		<button
+			type="button"
+			class="{ghost} {off} ml-1"
+			aria-label="Fullscreen"
+			title="Fullscreen (F)"
+			disabled={player.trackId === null}
+			onclick={() => fullscreen.enter()}
+		>
+			<Maximize2 class="size-4" />
+		</button>
 	</div>
 </footer>

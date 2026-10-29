@@ -44,7 +44,12 @@ class LabSettings {
 	#saved: Saved = read();
 	#stage = $state<Stage>(initialStage(this.#saved));
 	#theme = $state<Theme>(this.#saved.theme ?? "dark");
-	#toolbarOpen = $state<boolean>(this.#saved.toolbarOpen ?? this.#stage !== "bare");
+	/** `?panel=0` hides the panel for one visit (screenshots) without saving it. */
+	#toolbarOpen = $state<boolean>(
+		new URLSearchParams(location.search).get("panel") === "0"
+			? false
+			: (this.#saved.toolbarOpen ?? this.#stage !== "bare"),
+	);
 
 	get stage(): Stage {
 		return this.#stage;

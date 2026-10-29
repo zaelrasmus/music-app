@@ -1,7 +1,9 @@
 import { getContext, onDestroy, setContext, type Snippet } from "svelte";
 
 /**
- * Lets a stage add its own section to the lab toolbar without editing it.
+ * Lets a stage or a screen add its own section to the lab toolbar without
+ * editing it. Several owners can each hold one section; the toolbar shows them
+ * in the order they were first set.
  *
  *   // App.svelte (once)
  *   provideLabControls();
@@ -17,20 +19,20 @@ import { getContext, onDestroy, setContext, type Snippet } from "svelte";
 const KEY = Symbol("lab-controls");
 
 class LabControls {
-	/** The section the toolbar renders, if any. */
-	section = $state<Snippet | null>(null);
-	#owner: symbol | null = null;
+	#entries = $state<{ owner: symbol; section: Snippet }[]>([]);
 
-	claim(owner: symbol, section: Snippet | null) {
-		this.#owner = section ? owner : null;
-		this.section = section;
+	/** The sections the toolbar renders, in order. */
+	sections = $derived(this.#entries.map((entry) => entry.section));
+
+	claim(owner: symbol, section: Snippet) {
+		const i = this.#entries.findIndex((entry) => entry.owner === owner);
+		if (i === -1) this.#entries.push({ owner, section });
+		else this.#entries[i] = { owner, section };
 	}
 
 	release(owner: symbol) {
-		// A stage being torn down must not wipe the section of the stage that replaced it.
-		if (this.#owner !== owner) return;
-		this.#owner = null;
-		this.section = null;
+		// Only the owner's own section goes: a stage being torn down must not wipe another's.
+		this.#entries = this.#entries.filter((entry) => entry.owner !== owner);
 	}
 }
 
@@ -48,11 +50,11 @@ export function getLabControls(): LabControls {
 }
 
 export type LabControlsHandle = {
-	/** Show `section` in the toolbar, replacing whatever was there; `null` removes it. */
+	/** Show `section` in the toolbar, replacing this owner's previous one; `null` removes it. */
 	set(section: Snippet | null): void;
 };
 
-/** A stage's side. Call during component initialisation; cleared on destroy. */
+/** A stage's or screen's side. Call during component initialisation; cleared on destroy. */
 export function useLabControls(): LabControlsHandle {
 	const controls = getLabControls();
 	const owner = Symbol("lab-controls-owner");

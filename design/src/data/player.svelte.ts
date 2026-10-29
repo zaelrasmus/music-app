@@ -34,6 +34,13 @@ class FakePlayer {
 	progress = $derived(this.durationSecs > 0 ? Math.min(this.positionSecs / this.durationSecs, 1) : 0);
 	/** The next few tracks, for a queue view. */
 	upNext = $derived(this.queue.slice(this.index + 1, this.index + 21).map(byId));
+	/** Tracks already played from this list, most recent first. */
+	played = $derived(this.queue.slice(Math.max(0, this.index - 20), Math.max(0, this.index)).reverse().map(byId));
+	/** Seconds left in this list: the rest of this track plus everything after it. */
+	remainingSecs = $derived(
+		this.queue.slice(this.index + 1).reduce((sum, id) => sum + byId(id).durationSecs, 0) +
+			Math.max(this.durationSecs - this.positionSecs, 0),
+	);
 
 	#timer: ReturnType<typeof setInterval> | null = null;
 	#lastTick = 0;
@@ -95,6 +102,41 @@ class FakePlayer {
 			return;
 		}
 		this.#load(this.index - 1);
+	}
+
+	/** Play the queue entry at `index` (a click on a queue row). */
+	jumpTo(index: number) {
+		if (index < 0 || index >= this.queue.length) return;
+		this.#load(index);
+		this.play();
+	}
+
+	/** Remove the queue entry at `index`; never the one playing. */
+	removeAt(index: number) {
+		if (index === this.index || index < 0 || index >= this.queue.length) return;
+		this.queue = this.queue.filter((_, i) => i !== index);
+		if (index < this.index) this.index -= 1;
+	}
+
+	/** Move the entry at `from` to `to` (drag to reorder), keeping the playing track playing. */
+	move(from: number, to: number) {
+		if (from === to || from < 0 || to < 0 || from >= this.queue.length || to >= this.queue.length) return;
+		const playing = this.trackId;
+		const next = this.queue.filter((_, i) => i !== from);
+		next.splice(to, 0, this.queue[from]);
+		this.queue = next;
+		if (playing !== null) this.index = next.indexOf(playing);
+	}
+
+	/** Put the entry at `index` right after the playing track. */
+	playNext(index: number) {
+		if (index <= this.index) return;
+		this.move(index, this.index + 1);
+	}
+
+	/** Drop everything after the playing track. */
+	clearUpNext() {
+		this.queue = this.queue.slice(0, this.index + 1);
 	}
 
 	toggleShuffle() {

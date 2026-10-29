@@ -1,6 +1,8 @@
 <script lang="ts">
 	import PanelLeft from "@lucide/svelte/icons/panel-left";
 	import PanelLeftDashed from "@lucide/svelte/icons/panel-left-dashed";
+	import FullscreenLabSection from "../fullscreen/FullscreenLabSection.svelte";
+	import FullscreenPlayer from "../fullscreen/FullscreenPlayer.svelte";
 	import IconRail, { type View } from "./IconRail.svelte";
 	import LibraryView from "./LibraryView.svelte";
 	import PlayerBar from "./PlayerBar.svelte";
@@ -29,8 +31,10 @@
 	};
 </script>
 
+<FullscreenLabSection />
+
 <div
-	class="flex h-full w-full flex-col overflow-hidden text-foreground"
+	class="relative flex h-full w-full flex-col overflow-hidden text-foreground"
 	style:background="var(--window-surface, var(--background))"
 >
 	<!-- The app's `titlebar.svelte`, minus the window controls the stage draws. -->
@@ -67,4 +71,7 @@
 	</div>
 
 	<PlayerBar />
+
+	<!-- Over everything above, under the stage's window buttons. -->
+	<FullscreenPlayer />
 </div>
