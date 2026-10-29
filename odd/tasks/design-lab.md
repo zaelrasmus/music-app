@@ -56,9 +56,14 @@ Svelte 5 project with its own `package.json` (bun); it imports nothing from
       process; `design/.lab-shots/desktop.png` (parent viewed). Not captured:
       phone stage, light theme. Commit: see `git log` (feat(design): scaffold
       the design lab)
-- [ ] T2 (S2, S5) Desktop stage: wallpapers, draggable and resizable main
+- [x] T2 (S2, S5) Desktop stage: wallpapers, draggable and resizable main
       window, title bar styles, window materials, extra floating windows.
-      Route: worker, parallel with T3-T4.
+      Route: worker mvrjfj8q-2-j8rb, stopped by the usage limit, resumed as
+      mvu0ddtt-1-iq6s. Check: `bun run check` 0/0; captures
+      `design/.lab-shots/t2-*.png` (parent viewed acrylic and custom+mica:
+      T4 screen shows through, custom strip reserved). Not verified: drag,
+      resize, z-order, picked image, persistence reloads. Commit: see
+      `git log` (feat(design): fake desktop stage)
 - [x] T3 (S3, S5) Phone stage: device frame, status bar, cutout, gesture bar,
       safe areas, bare mode for a real phone. Route: worker mvrjfj8z-3-a9n2
       (also `?stage=` in `lab/settings.svelte.ts`). Check: `bun run check` 0/0;
