@@ -48,6 +48,50 @@ settings. Choices persist in `localStorage` (`design-lab:settings`).
 The panel and its controls are lab chrome: fixed colours (`--lab-*` in
 `src/styles/app.css`), never tokens, so they never blend into the design.
 
+### The desktop stage
+
+A fake desktop: a generated wallpaper (or **Pick image…**, kept in IndexedDB),
+the app window, extra windows such as the mini player, and a look-only
+taskbar (Windows) or dock (macOS). Looks matter; behaviour is approximate.
+
+- Drag the window by its title bar (Custom and None styles: the empty top
+  36px strip), resize from edges and corners, double-click to maximize.
+  Size presets and **Center** are in the panel. Geometry persists
+  (`design-lab:desktop-windows`); **Reset positions** puts everything back.
+- **Title bar**: Windows, macOS, Custom (only the window controls, over the
+  content; the screen reserves `--lab-titlebar-height: 36px`), None.
+- **Material**: Opaque, Mica (the wallpaper blurred and tinted behind the
+  window) or Acrylic (blurs whatever is behind, other windows included),
+  with Tint and Blur sliders. Screens paint
+  `var(--window-surface, var(--background))`; the stage sets it to
+  `transparent` for Mica and Acrylic.
+- Extra windows come to the front on click, can be closed and reopened from
+  the panel, and pinned on top.
+- URL parameters set a state for one visit (for screenshots), e.g.
+  `?stage=desktop&wallpaper=busy&titlebar=macos&material=acrylic&taskbar=1`.
+  Also `tint`, `blur`, `extras`, `theme`, `size=1280x800`, `maximized=1`.
+
+### The phone stage
+
+An Android frame (Pixel 8 412×915, Galaxy S24 360×780, small 360×640, large
+430×932, or custom) drawn at real CSS px (= dp), fitted to the window or at
+100%. The panel's "Phone" section sets the device, rotation, edge-to-edge,
+gesture or 3-button navigation, status icons, zoom and an optional second
+device. With edge-to-edge on (Android's default since API 35) the app draws
+under the bars and `--safe-*` equals their sizes; with it off, the bars sit
+outside the app and `--safe-*` is 0. The caption under each phone shows the
+current values. Capture URLs: `?stage=phone&device=s24&e2e=0&nav=buttons&rotate=1`
+(not saved). The screens also accept `?nowplaying=1` and `?tab=playlists`.
+
+### The screens
+
+Starting points recreated from today's apps, meant to be redesigned freely:
+the desktop library and player bar, a mini player, and the Android app's
+tabs, docked mini player and full player. One fake player store
+(`src/data/player.svelte.ts`) drives all of them, so they stay in sync. The
+tracks are the gpui-ce prototype's synthetic library (same generator) and the
+covers are the app's `coverGradient`.
+
 ## Tokens
 
 `tokens.json` is the one shared token file: colours (dark and light), radius,
@@ -107,11 +151,15 @@ Adding a colour adds its utilities. All theme-independent variables stay on
   controls on top of the content and sets `--lab-titlebar-height: 36px` on the
   content, so the screen can reserve that space; in other styles the variable
   is `0px`.
+  **Material:** it also sets `--window-surface` on the content:
+  `var(--background)` when opaque, `transparent` for Mica and Acrylic.
 - **Phone stage** `PhoneStage.svelte`: props `{ children: Snippet }`. Sets
   `--safe-top`, `--safe-bottom`, `--safe-left`, `--safe-right` on the content
   container. Bare mode sets them from `env(safe-area-inset-*)`.
-- **Screens** fill their container. `DesktopApp` reserves
+- **Screens** fill their container. `DesktopApp` paints
+  `var(--window-surface, var(--background))` and reserves
   `var(--lab-titlebar-height)` at the top; `PhoneApp` pads with `--safe-*`.
+  Avoid static `id`s: the phone stage can render the screen twice.
 - **Toolbar section** (stages): `const controls = useLabControls()` during
   init, then `controls.set(snippet)` on mount; cleared on destroy. Build the
   snippet from `Section`, `Segmented`, `Select`, `Toggle`, `Slider`

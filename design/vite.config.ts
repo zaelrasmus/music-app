@@ -53,4 +53,6 @@ function labTokens(): Plugin {
 export default defineConfig({
 	plugins: [labTokens(), tailwindcss(), svelte()],
 	clearScreen: false,
+	// Headless capture profiles live in .lab-shots; watching them only logs EBUSY.
+	server: { watch: { ignored: ["**/.lab-shots/**"] } },
 });

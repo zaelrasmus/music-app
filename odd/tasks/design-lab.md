@@ -88,3 +88,8 @@ Svelte 5 project with its own `package.json` (bun); it imports nothing from
   waits until the gpui-ce or Compose UI actually consumes the tokens.
 - L3 Decision: no downloaded wallpapers or images. Wallpapers are generated
   (CSS gradients) and the user can pick their own image from disk.
+- L4 Integration (2026-10-29): REPLICATION.md gains the rows reported by T2,
+  T3 and T4; README.md gains the desktop, phone and screens sections and the
+  `--window-surface` contract; `vite.config.ts` stops watching `.lab-shots`
+  (EBUSY noise from the capture profiles). `bun run check` 0/0, `bun run
+  build` ok. Feature closed for this first version.
