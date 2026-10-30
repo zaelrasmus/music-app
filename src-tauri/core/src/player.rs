@@ -19,6 +19,7 @@ use crate::settings::{Resume, Setting};
 /// a type you can be handed but cannot name is no use to a caller.
 pub use crate::queue::RepeatMode;
 use crate::stream_urls::{Encoding, StreamUrlCache};
+use crate::visualizer::VisualizerFeed;
 
 /// Below this, Previous goes to the previous track; above it, Previous
 /// restarts the current one. Matches what every other player does.
@@ -452,18 +453,34 @@ pub trait PlayerEvents: Send + Sync + Clone + 'static {
     fn caching(&self, track_id: i64, title: Option<String>);
 }
 
-/// Managed Tauri state. Holds only the channel to the coordinator, so clones
-/// are cheap and all reach the same player.
+/// Managed Tauri state. Holds the channel to the coordinator and the
+/// visualizer feed, both shared, so clones are cheap and all reach the same
+/// player.
 #[derive(Clone)]
 pub struct PlayerHandle {
     tx: UnboundedSender<PlayerCommand>,
+    /// Straight to the engine's tap, bypassing the coordinator.
+    ///
+    /// Not a command: switching the tap and reading frames are both safe from
+    /// any thread, the coordinator has no decision to make about either, and
+    /// thirty frames a second through its channel would queue behind loads
+    /// and seeks for nothing.
+    visualizer: VisualizerFeed,
 }
 
 impl PlayerHandle {
     /// A handle whose commands land in a channel a test can read.
     #[cfg(test)]
     pub(crate) fn from_sender(tx: UnboundedSender<PlayerCommand>) -> Self {
-        Self { tx }
+        Self {
+            tx,
+            visualizer: VisualizerFeed::new(),
+        }
+    }
+
+    /// The feed the visualizer draws from. Clone it to keep it.
+    pub fn visualizer(&self) -> &VisualizerFeed {
+        &self.visualizer
     }
 
     pub fn send(&self, command: PlayerCommand) -> Result<(), String> {
@@ -699,6 +716,7 @@ fn start<E: PlayerEvents>(
 ) -> PlayerHandle {
     let (engine_tx, engine_rx) = mpsc::unbounded_channel();
     let engine = engine::spawn(engine_tx, ffmpeg.clone(), active_output);
+    let visualizer = engine.visualizer().clone();
 
     let (command_tx, command_rx) = mpsc::unbounded_channel();
     let (loads_tx, loads_rx) = mpsc::unbounded_channel();
@@ -763,7 +781,10 @@ fn start<E: PlayerEvents>(
         .await;
     });
 
-    PlayerHandle { tx: command_tx }
+    PlayerHandle {
+        tx: command_tx,
+        visualizer,
+    }
 }
 
 impl<E: PlayerEvents> Coordinator<E> {

@@ -57,5 +57,6 @@ mod transcode;
 pub mod tracks;
 pub mod transfer;
 pub mod updater;
+pub mod visualizer;
 pub mod waveform;
 pub mod youtube;

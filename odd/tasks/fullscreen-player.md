@@ -112,9 +112,16 @@ Phase 2: into the app (S5-S7).
       (`engine.rs` `emit_frame`), what is safe to add. Route: explore
       mvv6dhko-2-nehp; map summarised in L10, full map in Engram
       "Map engine audio path for visualizer tap". Commit: none (read-only).
-- [ ] T8 (S7; L10 D1-D6) Core analysis tap + FFT, test-first, never blocking
+- [x] T8 (S7; L10 D1-D6) Core analysis tap + FFT, test-first, never blocking
       the audio thread. Risk: item 4 (concurrency on the real-time callback).
-      Route: worker (context backstop), then independent verify. Commit: -
+      Route: worker mvv6il76-3-f8f5 (timed out before reporting, see L11),
+      verify mvv8mzj5-4-ziyu: no blocking defects; D1-D3, D6 met, D4 partly
+      (a starved source pads zeros, so `active` stays 1 while bars settle).
+      16 visualizer tests pass; lib suite otherwise only fails SoundCloud
+      network tests; shell `cargo build` ok. RED not observed by the parent
+      (worker report lost). Not verified: real hardware (glitches, CPU).
+      Commit: see `git log` (feat(core): a visualizer feed from the audio
+      engine)
 - [ ] T9 (S7) Tauri bridge: start/stop the feed, forward frames to the UI.
       Commit: -
 - [ ] T10 (S5, S6) Fullscreen player in `src/` (Svelte app): shell, lyrics,
@@ -224,7 +231,11 @@ Phase 2: into the app (S5-S7).
   tap: 2 and 1 failures in two runs, all from the same network / timing
   family. The integration failures are pre-existing and environmental, not
   caused by T8. Baseline worktree removed.
-- L13 (2026-10-30) RESUME HERE. User: "limit almost hitting". State: T8
+- L14 (2026-10-30) T8 committed after verify. RESUME HERE: T9 Tauri bridge
+  (D5; bins serialize as a JSON array; the lab's extra fields like
+  waveform/beat do not exist, so Mix's bottom wave uses the low bins), then
+  T10. Open user choice: the lyric line glow.
+- L13 (2026-10-30) Superseded by L14. User: "limit almost hitting". State: T8
   code is UNCOMMITTED in the working tree (core/src/visualizer.rs new;
   engine.rs, lib.rs, player.rs modified); 668 lib tests pass. Waiting on
   verify mvv8mzj5-4-ziyu (if lost, relaunch it with the same task: verdict

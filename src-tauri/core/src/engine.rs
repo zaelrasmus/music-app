@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 use crate::equalizer::{EqSettings, Equalised};
 use crate::playable::PlayableSource;
 use crate::transcode::{FfmpegInput, FfmpegSource};
+use crate::visualizer::{Tap, VisualizerFeed};
 
 /// How long a decoder must be starved before it is reported as stalled.
 ///
@@ -250,6 +251,8 @@ struct Shared {
     silence: Arc<AtomicU32>,
     /// Where sound is actually coming out, for the settings picker.
     active: crate::device_watch::ActiveOutput,
+    /// The ring the visualizer reads, written by whatever is playing.
+    visualizer: Arc<Tap>,
 }
 
 /// Handle to the audio thread.
@@ -285,6 +288,12 @@ pub struct AudioEngine {
     /// startup. A decode that somehow beat the device open would be
     /// resampled as before -- the old behaviour, not a new failure.
     output_rate: Arc<AtomicU32>,
+    /// The visualizer's view of what is playing.
+    ///
+    /// Read directly for the same reason as the equaliser and the silence
+    /// count: thirty frames a second of analysis has no business on the
+    /// command channel, and the tap behind it is all atomics.
+    visualizer: VisualizerFeed,
 }
 
 impl AudioEngine {
@@ -311,6 +320,15 @@ impl AudioEngine {
     /// put a message on the audio thread's channel for every pixel.
     pub fn equaliser(&self) -> &Arc<EqSettings> {
         &self.eq
+    }
+
+    /// The feed the visualizer draws from.
+    ///
+    /// Handed out like the equaliser: switching it on and reading frames are
+    /// both safe from any thread, and neither should cost the audio thread a
+    /// message.
+    pub fn visualizer(&self) -> &VisualizerFeed {
+        &self.visualizer
     }
 
 
@@ -484,6 +502,9 @@ pub fn spawn(
     let silence = Arc::new(AtomicU32::new(0));
     let audio_silence = Arc::clone(&silence);
 
+    let visualizer = VisualizerFeed::new();
+    let audio_visualizer = Arc::clone(visualizer.tap());
+
     // Watching starts with the engine and ends with it. The send fails once
     // the audio thread has gone, which is what stops the watcher -- so nothing
     // has to remember to shut it down, and a dropped engine does not leave a
@@ -504,6 +525,7 @@ pub fn spawn(
                     eq: audio_eq,
                     silence: audio_silence,
                     active,
+                    visualizer: audio_visualizer,
                 },
             );
         })
@@ -514,6 +536,7 @@ pub fn spawn(
         output_rate,
         eq,
         silence,
+        visualizer,
     }
 }
 
@@ -534,6 +557,11 @@ struct Chain {
     silence: Arc<AtomicU32>,
     /// Read per frame by `Equalised`, for the same reason.
     eq: Arc<EqSettings>,
+    /// Written per frame by `Levelled` while the visualizer is open.
+    ///
+    /// Here rather than per track so a gapless handover needs nothing: the
+    /// next track writes into the same ring the moment it is being pulled.
+    visualizer: Arc<Tap>,
 }
 
 /// The output the engine is playing through.
@@ -934,6 +962,7 @@ fn run(
         eq,
         silence,
         active,
+        visualizer,
     } = shared;
 
     // The device the listener chose, by id, or "follow the system".
@@ -979,6 +1008,7 @@ fn run(
         volume: Arc::new(AtomicU32::new(1.0f32.to_bits())),
         silence,
         eq,
+        visualizer,
     };
     // What is loaded, kept so a seek can rebuild the decode from a new offset.
     let mut loaded: Option<Loaded> = None;
@@ -1724,6 +1754,12 @@ struct Levelled<S> {
     /// belongs to, and a track queued behind another can carry its own level
     /// before it is audible.
     track: Arc<AtomicU32>,
+    /// Where the visualizer reads from, when this stage is part of playback.
+    ///
+    /// Optional because most stages built here are not -- the tests, and
+    /// anything measuring the chain -- and a ring per stage would be 32 KB of
+    /// atomics nobody reads.
+    tap: Option<Arc<Tap>>,
     limiter: Limiter,
     /// What the gain actually is, as opposed to what has been asked for.
     current_gain: f32,
@@ -1770,9 +1806,20 @@ where
             track,
             silence,
             quiet_frames: 0,
+            tap: None,
             limiter,
             glide,
         }
+    }
+
+    /// Feeds the visualizer from this stage.
+    ///
+    /// Called while the track is dressed for playback, on the engine's own
+    /// thread, so the rate is published there and never from the callback.
+    fn tapped(mut self, tap: Arc<Tap>) -> Self {
+        tap.set_rate(self.inner.sample_rate().get());
+        self.tap = Some(tap);
+        self
     }
 
     /// Pulls one whole frame, already scaled by the volume.
@@ -1803,8 +1850,9 @@ where
         // arrive: where the listener put the slider, and what this particular
         // track has to be corrected by. The glide below smooths the product,
         // so a change to either is equally free of clicks.
-        let target = f32::from_bits(self.gain.load(Ordering::Relaxed))
-            * f32::from_bits(self.track.load(Ordering::Relaxed));
+        // The correction is kept on its own as well, for the visualizer below.
+        let track = f32::from_bits(self.track.load(Ordering::Relaxed));
+        let target = f32::from_bits(self.gain.load(Ordering::Relaxed)) * track;
 
         // Reached at the top rather than after the move, so a settled gain
         // costs one comparison and multiplies by exactly the number asked for.
@@ -1830,6 +1878,13 @@ where
         }
         let gain = self.current_gain;
 
+        // Asked once per frame, with one relaxed load, and that load is the
+        // tap's entire cost while the visualizer is shut.
+        let tap = self.tap.as_deref().filter(|tap| tap.is_enabled());
+        // The first two channels before any gain, for the visualizer. A stack
+        // pair rather than a slice of `frame`: `frame` has already been scaled.
+        let mut heard = [0.0f32; 2];
+
         let channels = self.limiter.channels;
         let mut frame = Vec::with_capacity(channels);
         let mut quiet = true;
@@ -1840,11 +1895,28 @@ where
                     // after it, a muted player looks exactly like a track that
                     // has ended, and every track would be cut short.
                     quiet &= sample.abs() < SILENCE_FLOOR;
+                    if let Some(slot) = heard.get_mut(index) {
+                        *slot = sample;
+                    }
                     frame.push(sample * gain);
                 }
                 None if index == 0 => return None,
                 None => frame.push(0.0),
             }
+        }
+
+        // The visualizer sees the track at its corrected level and *not* the
+        // slider, for the reason the silence count does: turning the volume
+        // down, or muting, must not flatten the picture of the music. Before
+        // the limiter too, which only ever acts on the slider's product.
+        //
+        // Nothing here can wait, allocate or fail: two multiplies and a push
+        // into a fixed ring of atomics. And it only reads -- `frame` is
+        // already built and is not touched.
+        if let Some(tap) = tap {
+            let left = heard[0] * track;
+            let right = if channels > 1 { heard[1] * track } else { left };
+            tap.push(left, right);
         }
 
         // Counted locally and published in blocks, so the common case is an
@@ -1995,12 +2067,15 @@ fn append(
     chain: &Chain,
     track_gain: &Arc<AtomicU32>,
 ) {
-    player.append(Levelled::with_track(
-        Equalised::new(decoded, Arc::clone(&chain.eq)),
-        Arc::clone(&chain.volume),
-        Arc::clone(track_gain),
-        Arc::clone(&chain.silence),
-    ));
+    player.append(
+        Levelled::with_track(
+            Equalised::new(decoded, Arc::clone(&chain.eq)),
+            Arc::clone(&chain.volume),
+            Arc::clone(track_gain),
+            Arc::clone(&chain.silence),
+        )
+        .tapped(Arc::clone(&chain.visualizer)),
+    );
 }
 
 /// Builds the decoder for a source, ready to be appended.
@@ -3955,6 +4030,7 @@ mod reopen_device_tests {
             volume: Arc::new(AtomicU32::new(1.0f32.to_bits())),
             silence: Arc::new(AtomicU32::new(0)),
             eq: Arc::new(EqSettings::default()),
+            visualizer: Arc::new(Tap::new()),
         };
 
         let source = PlayableSource::LocalFile(wav);
@@ -4219,6 +4295,7 @@ mod reopen_device_tests {
             volume: Arc::new(AtomicU32::new(1.0f32.to_bits())),
             silence: Arc::new(AtomicU32::new(0)),
             eq: Arc::new(EqSettings::default()),
+            visualizer: Arc::new(Tap::new()),
         };
         let output_rate = Arc::new(AtomicU32::new(0));
 
@@ -4502,6 +4579,7 @@ mod reopen_audio_tests {
             volume: Arc::new(AtomicU32::new(0.375f32.to_bits())),
             silence: Arc::new(AtomicU32::new(0)),
             eq: Arc::new(EqSettings::default()),
+            visualizer: Arc::new(Tap::new()),
         };
         chain.eq.set_enabled(true);
         chain.eq.set_gains(&[6.0, -3.0, 0.0, 4.5, 0.0, 0.0, -2.0, 0.0, 5.0, 1.5]);
@@ -4573,6 +4651,7 @@ mod reopen_audio_tests {
             volume: Arc::new(AtomicU32::new(1.0f32.to_bits())),
             silence: Arc::new(AtomicU32::new(0)),
             eq: Arc::new(EqSettings::default()),
+            visualizer: Arc::new(Tap::new()),
         };
 
         let rate = device.as_ref().unwrap().rate();
@@ -5749,5 +5828,194 @@ mod prepare_cost_tests {
 
         eprintln!("resolve cold: {cold:?}");
         eprintln!("resolve warm: {warm:?}");
+    }
+}
+
+#[cfg(test)]
+mod visualizer_tap_tests {
+    use super::*;
+    use crate::visualizer::{band_of, Analyser, VisualizerFrame, BANDS};
+
+    const RATE: u32 = 48_000;
+
+    fn stereo_tone(freq: f64, left_peak: f32, right_peak: f32, frames: usize) -> Vec<f32> {
+        let mut v = Vec::with_capacity(frames * 2);
+        for i in 0..frames {
+            let s = (2.0 * std::f64::consts::PI * freq * i as f64 / RATE as f64).sin() as f32;
+            v.push(s * left_peak);
+            v.push(s * right_peak);
+        }
+        v
+    }
+
+    fn buffer(interleaved: Vec<f32>) -> rodio::buffer::SamplesBuffer {
+        rodio::buffer::SamplesBuffer::new(
+            rodio::ChannelCount::new(2).unwrap(),
+            rodio::SampleRate::new(RATE).unwrap(),
+            interleaved,
+        )
+    }
+
+    /// The stage as `append` dresses it: slider, this track's correction, the
+    /// limiter, and the tap.
+    fn through_tapped_stage(
+        interleaved: Vec<f32>,
+        slider: f32,
+        track: f32,
+        feed: &VisualizerFeed,
+    ) -> Vec<f32> {
+        Levelled::with_track(
+            buffer(interleaved),
+            Arc::new(AtomicU32::new(slider.to_bits())),
+            Arc::new(AtomicU32::new(track.to_bits())),
+            Arc::new(AtomicU32::new(0)),
+        )
+        .tapped(Arc::clone(feed.tap()))
+        .collect()
+    }
+
+    fn through_untapped_stage(interleaved: Vec<f32>, slider: f32, track: f32) -> Vec<f32> {
+        Levelled::with_track(
+            buffer(interleaved),
+            Arc::new(AtomicU32::new(slider.to_bits())),
+            Arc::new(AtomicU32::new(track.to_bits())),
+            Arc::new(AtomicU32::new(0)),
+        )
+        .collect()
+    }
+
+    /// Plays `interleaved` through the tapped stage between two analyses, and
+    /// returns what the second one saw.
+    fn analysed(interleaved: Vec<f32>, slider: f32, track: f32) -> VisualizerFrame {
+        let feed = VisualizerFeed::new();
+        feed.set_enabled(true);
+        let mut analyser = Analyser::new();
+        feed.frame(&mut analyser, Duration::ZERO);
+        through_tapped_stage(interleaved, slider, track, &feed);
+        feed.frame(&mut analyser, Duration::from_millis(100))
+    }
+
+    fn loudest_band(frame: &VisualizerFrame) -> usize {
+        (0..BANDS)
+            .max_by(|&a, &b| frame.bins[a].total_cmp(&frame.bins[b]))
+            .unwrap()
+    }
+
+    /// What the visualizer is shown is what is playing: a 1 kHz tone through
+    /// the real stage lights the 1 kHz band and leaves the far ones dark.
+    #[test]
+    fn a_tone_through_the_stage_lights_its_band() {
+        let frame = analysed(stereo_tone(1_000.0, 0.5, 0.5, 8_192), 1.0, 1.0);
+
+        assert_eq!(loudest_band(&frame), band_of(1_000.0), "bins: {:?}", frame.bins);
+        for (band, far) in [(band_of(100.0), "100 Hz"), (band_of(8_000.0), "8 kHz")] {
+            assert!(
+                frame.bins[band] < 0.05,
+                "the {far} band read {} for a 1 kHz tone",
+                frame.bins[band],
+            );
+        }
+    }
+
+    /// The bottom of the spectrum too, where a band is narrower than a bin
+    /// and the mapping has to borrow the nearest one.
+    #[test]
+    fn a_bass_tone_lights_the_low_bands_and_reads_as_bass() {
+        let frame = analysed(stereo_tone(80.0, 0.5, 0.5, 8_192), 1.0, 1.0);
+
+        let loudest = loudest_band(&frame);
+        // Bands that share the same bin tie, so the loudest is any of them;
+        // what matters is that it is within a band or two of 80 Hz.
+        assert!(
+            loudest.abs_diff(band_of(80.0)) <= 3,
+            "the loudest band was {loudest}, against {} for 80 Hz; bins: {:?}",
+            band_of(80.0),
+            frame.bins,
+        );
+        assert!(frame.bins[band_of(80.0)] > 0.9, "the 80 Hz band read {}", frame.bins[band_of(80.0)]);
+        assert!(frame.bins[band_of(1_000.0)] < 0.05, "1 kHz read {}", frame.bins[band_of(1_000.0)]);
+        assert!(frame.bass > frame.energy * 2.0, "bass {} against energy {}", frame.bass, frame.energy);
+    }
+
+    /// Off, the tap is not there: the audio is the stage's own, bit for bit,
+    /// and nothing is written.
+    #[test]
+    fn a_closed_visualizer_leaves_the_audio_bit_exact() {
+        let input = stereo_tone(1_000.0, 0.5, 0.5, 40_000);
+        let feed = VisualizerFeed::new();
+
+        let tapped = through_tapped_stage(input.clone(), 0.7, 0.8, &feed);
+        assert_eq!(tapped, through_untapped_stage(input.clone(), 0.7, 0.8));
+        assert_eq!(
+            through_tapped_stage(input.clone(), 1.0, 1.0, &feed),
+            input,
+            "a closed visualizer altered the audio",
+        );
+        assert_eq!(feed.tap().written(), 0, "a closed visualizer was written to");
+    }
+
+    /// On, it only reads: the same bits reach the device either way, at unity
+    /// and away from it, and through the limiter when it is working.
+    #[test]
+    fn an_open_visualizer_leaves_the_audio_bit_exact() {
+        let feed = VisualizerFeed::new();
+        feed.set_enabled(true);
+        for (peak, slider, track) in [(0.5f32, 1.0f32, 1.0f32), (0.5, 0.3, 0.6), (1.5, 1.0, 1.4)] {
+            let input = stereo_tone(1_000.0, peak, peak, 40_000);
+            assert_eq!(
+                through_tapped_stage(input.clone(), slider, track, &feed),
+                through_untapped_stage(input, slider, track),
+                "the tap changed the audio at peak {peak}, slider {slider}, track {track}",
+            );
+        }
+        assert!(feed.tap().written() > 0, "an open visualizer was never written to");
+    }
+
+    /// The listener's slider is not the music's loudness. Turned nearly all
+    /// the way down -- or muted -- the visualizer still shows the track,
+    /// because it reads before the slider, as the silence counter does.
+    #[test]
+    fn the_slider_does_not_shrink_what_is_shown() {
+        let input = stereo_tone(1_000.0, 0.5, 0.5, 8_192);
+        let loud = analysed(input.clone(), 1.0, 1.0);
+        let quiet = analysed(input.clone(), 0.001, 1.0);
+        let muted = analysed(input, 0.0, 1.0);
+
+        for (name, frame) in [("nearly silent", &quiet), ("muted", &muted)] {
+            assert!(
+                (frame.left - loud.left).abs() < 1e-6 && (frame.right - loud.right).abs() < 1e-6,
+                "{name}, the levels read {}/{} against {}/{}",
+                frame.left,
+                frame.right,
+                loud.left,
+                loud.right,
+            );
+            assert_eq!(frame.bins, loud.bins, "{name}, the bands moved with the slider");
+        }
+    }
+
+    /// The track's loudness correction *is* applied: it is what makes a quiet
+    /// master and a loud one look alike, just as they sound alike.
+    #[test]
+    fn the_loudness_correction_is_shown() {
+        let input = stereo_tone(1_000.0, 0.25, 0.25, 8_192);
+        let plain = analysed(input.clone(), 1.0, 1.0);
+        let corrected = analysed(input, 1.0, 0.25);
+
+        assert!(
+            corrected.left < plain.left - 0.1,
+            "a -12 dB correction read {} against {} uncorrected",
+            corrected.left,
+            plain.left,
+        );
+    }
+
+    /// One channel alone reads on its own meter, so the tap keeps the
+    /// channels apart rather than folding them.
+    #[test]
+    fn a_left_only_signal_reads_left_through_the_stage() {
+        let frame = analysed(stereo_tone(440.0, 0.5, 0.0, 8_192), 1.0, 1.0);
+        assert!(frame.left > 0.5, "left read {}", frame.left);
+        assert!(frame.right < 0.01, "right read {} with nothing in it", frame.right);
     }
 }
