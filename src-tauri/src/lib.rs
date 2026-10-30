@@ -33,6 +33,17 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
+        // A reload drops the page's visualizer channel without closing the
+        // window, so sends into it keep succeeding; stop the feed here instead.
+        // One window today -- with a second one this would need to know whose
+        // feed it is.
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                if let Some(session) = webview.try_state::<shell::visualizer::VisualizerSession>() {
+                    session.stop();
+                }
+            }
+        })
         .setup(|app| {
             let overridden =
                 shell::data_override::from_env(std::env::var_os(shell::data_override::VAR));
@@ -312,6 +323,7 @@ pub fn run() {
                 ),
             };
             radio.attach(player.clone());
+            app.manage(shell::visualizer::VisualizerSession::new(player.visualizer().clone()));
             app.manage(player);
 
             // The saved settings go back in here, not from the frontend: every
@@ -500,6 +512,8 @@ pub fn run() {
             shell::commands::updater::yt_dlp_status,
             shell::commands::sidecar::decoder_status,
             shell::commands::updater::update_yt_dlp,
+            shell::commands::visualizer::visualizer_start,
+            shell::commands::visualizer::visualizer_stop,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -122,9 +122,17 @@ Phase 2: into the app (S5-S7).
       (worker report lost). Not verified: real hardware (glitches, CPU).
       Commit: see `git log` (feat(core): a visualizer feed from the audio
       engine)
-- [ ] T9 (S7; L10 D5, L15) Tauri bridge: start/stop the feed, forward frames
-      to the UI, implementing the L15 contract. Route: background worker,
-      parallel with T10 (disjoint surfaces). Commit: -
+- [x] T9 (S7; L10 D5, L15) Tauri bridge: start/stop the feed, forward frames
+      to the UI, implementing the L15 contract. Route: background worker
+      mvvh96mr-1-229p. RED: 4 lifecycle tests failed against stubs; GREEN:
+      4 passed. Parent re-ran: music-app lib 14 passed, architecture 4,
+      frontend_boundary 5; reviewed the generation lock (start / stop /
+      dying loop change it under one mutex; the engine only sees an atomic
+      switch). Known limits: a JS Channel dropped without `stop()` is not
+      detectable from Rust (Tauri's send only fails when the webview is
+      gone), so a page reload stops the session (`on_page_load`) and the
+      UI must call `stop()`; one extra frame may follow a stop. Commit: see
+      `git log` (feat(desktop): stream the visualizer feed to the window)
 - [ ] T10 (S5, S6; L15) Fullscreen player in `src/` (Svelte app), from the
       lab's 04 Mix: shell, lyrics, queue, visualizer on the real feed, entry
       from the player bar. Route: background worker, parallel with T9.

@@ -14,3 +14,4 @@ pub mod data_override;
 pub mod dev_data;
 pub mod events;
 pub mod legacy_settings;
+pub mod visualizer;
