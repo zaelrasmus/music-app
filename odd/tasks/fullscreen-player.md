@@ -99,9 +99,14 @@ Facts the designs must respect (from the app, not the user):
 
 Phase 2: into the app (S5-S7).
 
-- [ ] T6 (S5) Direction 04 "Mix" in the lab: Stage + idle-fading controls +
-      "Ends at" line + simplified Halo. Route: background worker, surface
-      `design/src/screens/fullscreen/mix/**`. Commit: -
+- [x] T6 (S5) Direction 04 "Mix" in the lab: Stage + idle-fading controls +
+      "Ends at" line + simplified Halo. Route: background worker
+      mvv6dh96-1-si79. No RED (no lab test runner). Checks: `bun run check`
+      0/0; parent viewed `fs-parent-mix-{vis,lyrics,queue}.png`; no
+      shadowBlur / filter / additive blending in `MixHalo.svelte`. Kept: the
+      soft colour glow on the active lyric line (Stage's lyrics, S5 keeps
+      them; one line to remove). Commit: see `git log` (feat(design):
+      fullscreen direction 04 Mix)
 - [x] T7 (S7, F2) Map the engine for an analysis tap: where decoded samples
       pass, which thread, how frames already reach the UI
       (`engine.rs` `emit_frame`), what is safe to add. Route: explore
