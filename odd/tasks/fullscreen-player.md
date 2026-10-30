@@ -204,6 +204,35 @@ Phase 2: into the app (S5-S7).
     `bass` (0..1), and `active` (0..1, falls to 0 when no samples arrive),
     matching the lab's `AnalyserFrame` names so the Svelte drawing ports
     directly.
+- L11 (2026-10-30) T8 worker mvv6il76-3-f8f5 timed out (a bash command ran
+  30 min) before reporting; its code is intact. Diagnosis: not a hang. The
+  full `cargo test -p music-core` also runs ~44 real-audio / network tests in
+  `core/tests/player_progress.rs` (~5 min a run). Parent runs: 668 lib tests
+  pass (16 new visualizer tests in 0.39 s); lib
+  `the_decode_a_reopen_rebuilds_is_the_same_audio` failed once in a full run
+  (525.5 Hz vs 440) and passed 3/3 alone; player_progress failed
+  differently each run (two stream tests needing the network; then the
+  already-known flaky `gapless_measurably_shortens_the_handover`). Baseline of
+  player_progress on HEAD without the tap (worktree
+  `src-tauri/target/t8-base`) and an independent verify
+  (mvv8mzj5-4-ziyu) launched before deciding.
+- L12 (2026-10-30) Baseline without the tap (c40a2b7, no `VisualizerFeed`
+  in engine.rs): player_progress 40 passed, 4 failed
+  (`a_local_file_still_seeks_natively`, `a_saved_youtube_track_streams`,
+  `a_stream_can_be_seeked_and_reports_the_real_position`,
+  `a_streamed_track_is_cached_and_replays_without_the_network`). With the
+  tap: 2 and 1 failures in two runs, all from the same network / timing
+  family. The integration failures are pre-existing and environmental, not
+  caused by T8. Baseline worktree removed.
+- L13 (2026-10-30) RESUME HERE. User: "limit almost hitting". State: T8
+  code is UNCOMMITTED in the working tree (core/src/visualizer.rs new;
+  engine.rs, lib.rs, player.rs modified); 668 lib tests pass. Waiting on
+  verify mvv8mzj5-4-ziyu (if lost, relaunch it with the same task: verdict
+  per D1-D6, real-time safety, ordering, gapless, FFT, shell build). Then:
+  commit T8 alone (high risk) -> T9 Tauri bridge (D5) -> T10 Svelte
+  fullscreen from `design/src/screens/fullscreen/mix/`. Open user choice:
+  keep or drop the active lyric line's colour glow (Mix). Never stage
+  src-tauri/Cargo.toml.
 - L3 (2026-10-29) Direction briefs (parent design decisions answering S3).
   T2-T4 build them; the contract applies to all three.
 
