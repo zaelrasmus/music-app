@@ -206,8 +206,10 @@ Phase 4: second feedback round (S9).
       (`src-tauri/core/src/visualizer.rs`): the dB-to-height mapping follows
       the recent loudness instead of a fixed -12 dB top. Test-first. Route:
       background worker. Commit: -
-- [ ] T14 (S9c) Song cover or playlist cover in the fullscreen player.
-      Blocked on the user's answer (L18). Commit: -
+- [ ] T14 (S9c, L19) Song cover or playlist cover in the fullscreen player:
+      a toggle in fullscreen, remembered for every playlist; the player
+      remembers which playlist started playback. Route: background worker
+      (frontend only, parallel with T13). Commit: -
 
 ## Log
 
@@ -313,6 +315,17 @@ Phase 4: second feedback round (S9).
   tap: 2 and 1 failures in two runs, all from the same network / timing
   family. The integration failures are pre-existing and environmental, not
   caused by T8. Baseline worktree removed.
+- L19 (2026-10-30) User chose "Toggle in the fullscreen player": a small
+  button in fullscreen switches between the song's and the playlist's cover,
+  remembered for next time, for every playlist; library, recently played and
+  other contexts always show the song's cover. Design (parent): playback
+  sources call `player.playQueue(ids, i, name)` with only a name, and names
+  are not unique, so the frontend records the playlist id when a playlist
+  starts playback (`playlistsStore.play` and track rows inside a playlist
+  view) and treats it as valid only while the queue's `contextName` still
+  equals that playlist's name (autoplay radio or another source replaces
+  it). Frontend only, no core contract change. A restored session after an
+  app restart does not know the playlist: song cover until it is replayed.
 - L18 (2026-10-30) User: "to adjust, with the lyrics theres a glowing
   letter-to-letter and its inconsistent. When a line turn, stay, a dynamic
   letter-to-letter read and lyrics its inconsistent. Also with the
