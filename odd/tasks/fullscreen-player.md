@@ -202,10 +202,17 @@ Phase 4: second feedback round (S9).
       `durationSecs` prop. Check: `bun run check` 0 errors / same 4 old
       warnings. Commit: see `git log` (fix(desktop): no sweep on the lyric
       line)
-- [ ] T13 (S9b) Automatic gain in the core analyser
+- [x] T13 (S9b) Automatic gain in the core analyser
       (`src-tauri/core/src/visualizer.rs`): the dB-to-height mapping follows
       the recent loudness instead of a fixed -12 dB top. Test-first. Route:
-      background worker. Commit: -
+      background worker mvvldfk6-4-jwsk. A reference follows the loudest
+      band (attack 8/s, release 0.3/s, minimum -40 dB, held on pause);
+      bands span 45 dB under a top 3 dB above it, with a 1.4 curve. RED: 5
+      tests failed on the fixed mapping (e.g. "frame 90: 31 of 64 bands at
+      the top"); GREEN: 23 visualizer tests pass (parent re-ran); --lib 675
+      passed; shell build ok; each constant mutation caught by a test.
+      Channel levels unchanged. Tuning to judge by eye in the app. Commit:
+      see `git log` (feat(core): automatic gain for the visualizer)
 - [x] T14 (S9c, L19) Song cover or playlist cover in the fullscreen player:
       a toggle in fullscreen, remembered for every playlist; the player
       remembers which playlist started playback. Route: background worker

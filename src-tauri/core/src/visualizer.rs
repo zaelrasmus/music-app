@@ -51,13 +51,39 @@ const HIGHEST_HZ: f32 = 16_000.0;
 /// vocal starts to move it.
 const BASS_HZ: f32 = 160.0;
 
-/// The decibel range a band is drawn across: the floor reads 0, the top 1.
+/// Automatic gain: the bands are drawn against a reference that follows the
+/// music, not against a fixed level.
 ///
-/// Per-bin levels, not track levels -- a full-scale sine is 0 dB in its bin,
-/// while dense music spreads the same energy across hundreds of bins and sits
-/// well below it. Tuning points, to be set by eye against real music.
-const BAND_FLOOR_DB: f32 = -72.0;
-const BAND_TOP_DB: f32 = -12.0;
+/// A fixed top put every band of a loud, dense master above it, and the bars
+/// sat flat against the ceiling. Instead the reference tracks the loudest
+/// band, in decibels -- per-bin levels, not track levels: a full-scale sine is
+/// 0 dB in its bin -- and the drawn range hangs from it. Tuning points, to be
+/// set by eye against real music.
+///
+/// The top sits `HEADROOM_DB` above the reference, so the loudest band reads
+/// a little under 1 and only a peak the reference has not caught yet reaches
+/// the very top. The floor is `RANGE_DB` below the top: narrower than the
+/// 60 dB the fixed mapping used, so the bars move more for the same music.
+const HEADROOM_DB: f32 = 3.0;
+const RANGE_DB: f32 = 45.0;
+
+/// The lowest the reference goes. Silence and a faint hiss stay near the
+/// floor instead of being turned up until they fill the picture; anything
+/// with a band above it is drawn at full scale, however quietly mastered.
+const REFERENCE_MIN_DB: f32 = -40.0;
+
+/// How the reference moves, as rates per second like the meter ballistics.
+///
+/// Up fast, so a loud passage is followed within a fraction of a second --
+/// long enough that it lands as a hit, short enough not to sit pinned. Down
+/// slowly, a time constant of about three seconds, so a breakdown is shown
+/// as quieter rather than rescaled to full straight away.
+const REFERENCE_UP: f32 = 8.0;
+const REFERENCE_DOWN: f32 = 0.3;
+
+/// A mild power on the band heights: spreads the top of the range, where
+/// dense music crowds, and leaves the floor and the top where they were.
+const BAND_CURVE: f32 = 1.4;
 
 /// The same for the channel meters, which read RMS over the window.
 const LEVEL_FLOOR_DB: f32 = -48.0;
@@ -274,6 +300,10 @@ pub struct Analyser {
     last_written: Option<usize>,
     /// How long the write position has stood still.
     still_for: f32,
+    /// The automatic gain's reference, in decibels. Held while nothing
+    /// arrives, so a resumed track is drawn at the scale it left; kept across
+    /// a new rate too, which is a new device rather than new music.
+    reference_db: f32,
     /// The smoothed state, which is also what is handed out.
     frame: VisualizerFrame,
 }
@@ -301,6 +331,7 @@ impl Analyser {
             bass_bands,
             last_written: None,
             still_for: f32::INFINITY,
+            reference_db: REFERENCE_MIN_DB,
             frame: VisualizerFrame::default(),
         }
     }
@@ -347,7 +378,17 @@ impl Analyser {
                 let peak = (start..end)
                     .map(|k| self.re[k].hypot(self.im[k]) * scale)
                     .fold(0.0f32, f32::max);
-                *band = to_unit(peak, BAND_FLOOR_DB, BAND_TOP_DB);
+                *band = decibels(peak);
+            }
+
+            // The reference moves before the bands are placed, so a loud
+            // window is already partly followed in the frame that brings it.
+            let loudest = bands.iter().fold(REFERENCE_MIN_DB, |m, &db| m.max(db));
+            self.reference_db =
+                ballistic(self.reference_db, loudest, dt, REFERENCE_UP, REFERENCE_DOWN);
+            let top = self.reference_db + HEADROOM_DB;
+            for band in &mut bands {
+                *band = unit(*band, top - RANGE_DB, top).powf(BAND_CURVE);
             }
         }
 
@@ -392,7 +433,16 @@ fn level(samples: &[f32]) -> f32 {
 
 /// A linear amplitude placed on a decibel range: `floor` is 0, `top` is 1.
 fn to_unit(amplitude: f32, floor: f32, top: f32) -> f32 {
-    let db = 20.0 * amplitude.max(1e-9).log10();
+    unit(decibels(amplitude), floor, top)
+}
+
+/// A linear amplitude in decibels, with silence at a finite -180.
+fn decibels(amplitude: f32) -> f32 {
+    20.0 * amplitude.max(1e-9).log10()
+}
+
+/// A level in decibels placed on a range: `floor` is 0, `top` is 1.
+fn unit(db: f32, floor: f32, top: f32) -> f32 {
     ((db - floor) / (top - floor)).clamp(0.0, 1.0)
 }
 
@@ -759,5 +809,256 @@ mod tests {
         assert!(first.bins[band] > 0.9);
         assert_eq!(second.bins[band], first.bins[band], "a fast poll dipped the bars");
         assert_eq!(third.left, first.left, "a fast poll dipped the meter");
+    }
+
+    /// The picture's own pace: thirty frames a second, each with the audio
+    /// that arrived since the last.
+    const FPS: usize = 30;
+
+    /// Dense music, as far as the bands can tell: a tone at every band's
+    /// centre, loud in the bass and tilted down towards the top the way real
+    /// mixes are, with scattered phases so the sum is not one click at zero.
+    ///
+    /// Oscillators rather than `sin` per sample, so seconds of it stay cheap in
+    /// a debug build; f64, so they do not drift over those seconds.
+    struct Dense {
+        /// Per tone: the phasor's two parts, its rotation per frame, its peak.
+        tones: Vec<(f64, f64, f64, f64, f64)>,
+    }
+
+    impl Dense {
+        /// The loudest tone peaks at -6 dBFS, the highest at about -22.
+        fn new() -> Self {
+            let tones = (0..BANDS)
+                .map(|i| {
+                    let freq = band_centre(i) as f64;
+                    let step = std::f64::consts::TAU * freq / RATE as f64;
+                    let phase = i as f64 * 2.399_963; // the golden angle
+                    let peak = 0.5 * (LOWEST_HZ as f64 / freq).powf(0.3);
+                    (phase.cos(), phase.sin(), step.cos(), step.sin(), peak)
+                })
+                .collect();
+            Self { tones }
+        }
+
+        fn push(&mut self, tap: &Tap, gain: f32, frames: usize) {
+            for _ in 0..frames {
+                let mut sum = 0.0f64;
+                for (re, im, c, s, peak) in self.tones.iter_mut() {
+                    sum += *im * *peak;
+                    (*re, *im) = (*re * *c - *im * *s, *re * *s + *im * *c);
+                }
+                let s = sum as f32 * gain;
+                tap.push(s, s);
+            }
+        }
+    }
+
+    /// `seconds` of frames, each after `push` has added a frame's worth of
+    /// audio, as the shell's loop would see them.
+    fn play(
+        feed: &VisualizerFeed,
+        analyser: &mut Analyser,
+        seconds: f32,
+        mut push: impl FnMut(&Tap, usize),
+    ) -> Vec<VisualizerFrame> {
+        let step = Duration::from_secs_f32(1.0 / FPS as f32);
+        (0..(seconds * FPS as f32).round() as usize)
+            .map(|_| {
+                push(feed.tap(), RATE as usize / FPS);
+                feed.frame(analyser, step)
+            })
+            .collect()
+    }
+
+    /// Bands at the very top.
+    fn pinned(frame: &VisualizerFrame) -> usize {
+        frame.bins.iter().filter(|&&b| b >= 0.95).count()
+    }
+
+    fn tallest(frame: &VisualizerFrame) -> f32 {
+        frame.bins.iter().fold(0.0f32, |m, &b| m.max(b))
+    }
+
+    fn spread(frame: &VisualizerFrame) -> f32 {
+        tallest(frame) - frame.bins.iter().fold(1.0f32, |m, &b| m.min(b))
+    }
+
+    /// At most this many bands may sit at the top once the gain has settled:
+    /// a tenth of them, the odd peak the reference has not caught yet.
+    const FEW: usize = BANDS / 10;
+
+    /// A loud, dense master is the case that pinned every bar to the top.
+    /// Once the gain has followed it, the bars sit below the top and still
+    /// show the shape of the spectrum.
+    #[test]
+    fn a_loud_dense_mix_does_not_pin_the_bars() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        let mut music = Dense::new();
+        let frames = play(&feed, &mut analyser, 4.0, |tap, n| music.push(tap, 1.0, n));
+
+        for (i, frame) in frames.iter().enumerate().skip(3 * FPS) {
+            assert!(
+                pinned(frame) <= FEW,
+                "frame {i}: {} of {BANDS} bands at the top: {:?}",
+                pinned(frame),
+                frame.bins,
+            );
+            assert!(
+                spread(frame) >= 0.3,
+                "frame {i}: the bands span only {} -- a flat wall: {:?}",
+                spread(frame),
+                frame.bins,
+            );
+        }
+    }
+
+    /// A quiet track still moves: at -45 dBFS a tone stands well up.
+    #[test]
+    fn a_quiet_signal_still_stands_up() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        let peak = 10f32.powf(-45.0 / 20.0);
+        let mut at = 0usize;
+        let frames = play(&feed, &mut analyser, 4.0, |tap, n| {
+            for i in at..at + n {
+                let s = (std::f32::consts::TAU * 1_000.0 * (i % RATE as usize) as f32
+                    / RATE as f32)
+                    .sin();
+                tap.push(s * peak, s * peak);
+            }
+            at += n;
+        });
+
+        let last = frames.last().unwrap();
+        let band = band_of(1_000.0);
+        assert!(last.bins[band] >= 0.5, "a -45 dB tone read {}: {:?}", last.bins[band], last.bins);
+    }
+
+    /// A loud passage after a quiet one is a hit: the bars jump on the next
+    /// frames, then the gain catches up and they come back off the top.
+    #[test]
+    fn a_sudden_loud_passage_hits_then_comes_off_the_top() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        let mut music = Dense::new();
+        let quiet = play(&feed, &mut analyser, 4.0, |tap, n| music.push(tap, 0.03, n));
+        let before = quiet.last().unwrap().energy;
+
+        let loud = play(&feed, &mut analyser, 3.0, |tap, n| music.push(tap, 1.0, n));
+        let hit = &loud[2];
+        assert!(
+            hit.energy > before + 0.15 && tallest(hit) >= 0.99,
+            "the passage did not land: energy {} after {before}, tallest {}",
+            hit.energy,
+            tallest(hit),
+        );
+        for (i, frame) in loud.iter().enumerate().skip(2 * FPS) {
+            assert!(
+                pinned(frame) <= FEW,
+                "{} s into the loud part, {} bands still at the top: {:?}",
+                i as f32 / FPS as f32,
+                pinned(frame),
+                frame.bins,
+            );
+        }
+    }
+
+    /// A breakdown reads as quieter -- the gain does not leap to rescale it --
+    /// and only over several seconds does the picture grow back.
+    #[test]
+    fn a_breakdown_reads_quieter_before_the_gain_follows() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        let mut music = Dense::new();
+        let loud = play(&feed, &mut analyser, 4.0, |tap, n| music.push(tap, 1.0, n));
+        let full = loud.last().unwrap().energy;
+
+        let breakdown = play(&feed, &mut analyser, 15.0, |tap, n| music.push(tap, 0.1, n));
+        let soon = &breakdown[FPS];
+        assert!(
+            soon.energy < full - 0.15,
+            "a second into a breakdown 20 dB down, energy {} against {full}",
+            soon.energy,
+        );
+        let later = breakdown.last().unwrap();
+        assert!(
+            (later.energy - full).abs() < 0.1,
+            "fifteen seconds on, energy {} has not grown back towards {full}",
+            later.energy,
+        );
+    }
+
+    /// Digital silence after music is silence: nothing for the gain to blow up.
+    #[test]
+    fn silence_after_music_stays_flat() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        let mut music = Dense::new();
+        play(&feed, &mut analyser, 3.0, |tap, n| music.push(tap, 1.0, n));
+
+        let silence = play(&feed, &mut analyser, 8.0, |tap, n| {
+            (0..n).for_each(|_| tap.push(0.0, 0.0))
+        });
+        for (i, frame) in silence.iter().enumerate().skip(2 * FPS) {
+            assert!(
+                tallest(frame) < 0.01,
+                "{} s into silence a band read {}",
+                i as f32 / FPS as f32,
+                tallest(frame),
+            );
+        }
+    }
+
+    /// A faint hiss -- a fade's tail, a quiet room -- stays near the floor
+    /// however long it lasts: the reference has a floor of its own.
+    #[test]
+    fn a_near_silent_hiss_is_not_blown_up() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        let mut music = Dense::new();
+        play(&feed, &mut analyser, 3.0, |tap, n| music.push(tap, 1.0, n));
+
+        // Uniform noise at -60 dBFS RMS, from a fixed xorshift.
+        let amplitude = 1e-3 * 3f32.sqrt();
+        let mut state = 0x9e37_79b9u32;
+        let hiss = play(&feed, &mut analyser, 20.0, |tap, n| {
+            for _ in 0..n {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                let s = (state as f32 / u32::MAX as f32 * 2.0 - 1.0) * amplitude;
+                tap.push(s, s);
+            }
+        });
+        for frame in &hiss[hiss.len() - FPS..] {
+            assert!(tallest(frame) < 0.1, "a -60 dB hiss stood at {}: {:?}", tallest(frame), frame.bins);
+        }
+    }
+
+    /// A pause keeps the gain: the same track resumed is drawn at the same
+    /// scale, not flashed to the top while the reference climbs back. A new
+    /// output rate -- another device, the same music -- keeps it too.
+    #[test]
+    fn a_pause_or_a_new_rate_keeps_the_gain() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        let mut music = Dense::new();
+        play(&feed, &mut analyser, 4.0, |tap, n| music.push(tap, 1.0, n));
+
+        let paused = play(&feed, &mut analyser, 3.0, |_, _| {});
+        assert!(paused.last().unwrap().active < 0.01, "the pause never settled");
+        feed.tap().set_rate(44_100);
+
+        let resumed = play(&feed, &mut analyser, 0.5, |tap, n| music.push(tap, 1.0, n));
+        for (i, frame) in resumed.iter().enumerate() {
+            assert!(
+                pinned(frame) <= FEW,
+                "frame {i} after resuming: {} bands at the top: {:?}",
+                pinned(frame),
+                frame.bins,
+            );
+        }
     }
 }
