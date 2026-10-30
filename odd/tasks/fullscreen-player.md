@@ -50,18 +50,34 @@ Facts the designs must respect (from the app, not the user):
       `.lab-shots/fs-t1-shell.png` shows the overlay over the whole window
       and the lab section. Commit: see `git log` (feat(design): fullscreen
       player groundwork)
-- [ ] T2 (S1-S3; L3 contract + D1) Direction 01 "Stage": the references,
-      refined. Route: background worker, surface
-      `design/src/screens/fullscreen/stage/**`. Commit: -
+- [x] T2 (S1-S3; L3 contract + D1) Direction 01 "Stage": the references,
+      refined. Route: background worker mvu1jncy-1-lsug, resumed as
+      mvuafxyl-1-jkkc. No RED (no lab test runner). Checks: `bun run check`
+      0/0; parent viewed `fs-stage-{lyrics,queue,visualizer}.png`; the
+      worker shot every state at 1024/1440/1920. Not exercised: pointer
+      interactions (hover, drag, wheel, undo toasts). Commit: see `git log`
+      (feat(design): fullscreen direction 01 Stage)
 - [ ] T3 (S1-S3; L3 contract + D2) Direction 02 "Immersive": content first,
       chrome that hides. Route: background worker, surface
       `design/src/screens/fullscreen/immersive/**`. Commit: -
-- [ ] T4 (S1-S3; L3 contract + D3) Direction 03 "Studio": information-dense,
-      instrument panels. Route: background worker, surface
-      `design/src/screens/fullscreen/studio/**`. Commit: -
-- [ ] T5 (S1-S4) Review every direction x mode in screenshots, polish,
+- [x] T4 (S1-S3; L3 contract + D3) Direction 03 "Studio": information-dense,
+      instrument panels. Route: background worker mvu1jnzx-3-tt1m, resumed
+      as mvuafykt-3-n4pi. No RED (no lab test runner). Checks: `bun run
+      check` 0/0; parent viewed `fs-studio-{lyrics,queue,visualizer}.png`;
+      the worker shot states (unsynced, instrumental, scrolled, offset, drag,
+      empty, enlarged, Esc, paused, reduced) at 1024/1440/1920 via CDP.
+      Deviations: dark theme pinned; History rows say "Played" (no play
+      timestamps). Commit: see `git log` (feat(design): fullscreen
+      direction 03 Studio)
+- [x] T5 (S1-S4) Review every direction x mode in screenshots, polish,
       REPLICATION.md rows, `bun run check` + `bun run build`, README section.
-      Route: inline. Commit: -
+      Route: inline. Parent shots `.lab-shots/fs-parent-im-*` (fresh, after
+      the workers' stale ones; dock confirmed with a 1.5 s capture, it hides
+      at 2.6 s idle as designed). REPLICATION.md: shared "Visualizer audio
+      feed" row + "Fullscreen player" section (13 + 12 + 14 rows; the
+      per-folder notes files removed). README: "The fullscreen player".
+      `bun run check` 0/0, `bun run build` ok. Commit: see `git log`
+      (docs(design): document the fullscreen player)
 
 ## Log
 
@@ -78,6 +94,25 @@ Facts the designs must respect (from the app, not the user):
   Three directions, each with all three modes, switchable from the lab panel.
   `src-tauri/Cargo.toml` had an unrelated uncommitted change before this
   feature; left untouched and never staged.
+- L4 (2026-10-29) All three workers stopped on a usage limit mid-task, with
+  partial work intact (stage ~1.1k lines, root unwired; immersive ~1.8k, no
+  visualizer; studio ~1.7k, no queue table or rack). User: "the limit was
+  hit while working. You can resume?" Resumed each in its own session:
+  stage mvuafxyl-1-jkkc, immersive mvuafy9y-2-6jfg, studio mvuafykt-3-n4pi.
+- L5 (2026-10-29) T2 and T4 done. For T5: (1) all three directions pin
+  `data-theme="dark"` (cover-tinted backdrops; light text fails AA) -- a
+  design decision to report to the user; (2) the mini player extra window
+  draws over the fullscreen player, which matches a real pinned OS window, so
+  not a bug; screenshots use `&extras=0`; (3) workers added per-direction
+  screenshot hooks (`stage-*` URL params, studio CDP script) -- decide
+  whether to keep; (4) shared gaps worked around locally: like state,
+  lyrics state / paused via URL, lyric offsetMs, upNext capped at 20.
+- L6 (2026-10-29) T3 committed `a46f6f7`, T2 `cbbb0c0`, T4 `4ad6385`. All
+  tasks done. Next is the user's decision: which direction (or mix) to take
+  into the app. Not exercised by anyone: pointer interactions (hover, drag
+  reorder, manual lyric scroll, tooltips, undo toasts) -- the user should try
+  them in the lab. Lab-only screenshot hooks were kept (stage `stage-*` URL
+  params, immersive `shot-params.ts`, studio's CDP script in `.lab-shots`).
 - L3 (2026-10-29) Direction briefs (parent design decisions answering S3).
   T2-T4 build them; the contract applies to all three.
 

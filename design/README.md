@@ -92,6 +92,39 @@ tabs, docked mini player and full player. One fake player store
 tracks are the gpui-ce prototype's synthetic library (same generator) and the
 covers are the app's `coverGradient`.
 
+### The fullscreen player
+
+A fullscreen player inside the app window, with three modes (lyrics, queue,
+visualizer), designed as three directions to compare
+(`odd/tasks/fullscreen-player.md`):
+
+- **01 Stage** (`src/screens/fullscreen/stage/`): the references refined.
+  Cover and transport on the left, the mode on the right; the Halo
+  visualizer around a spinning disc.
+- **02 Immersive** (`immersive/`): the content fills the window; one glass
+  dock that hides while you watch; three visualizer scenes (Aurora, Nebula,
+  Pulse).
+- **03 Studio** (`studio/`): an instrument panel: lyric sheet with
+  timestamps and an offset, queue table with start times, a rack of
+  spectrum, meters, spectrogram, scope and tempo.
+
+Open it from the player bar (the cover or the button on the right) or with
+**F**. Inside: **Esc** leaves, **1 / 2 / 3** (or L / Q / V) switch modes,
+Space plays or pauses, Left / Right seek 5 s (Shift 15 s), Up / Down change
+the volume, M mutes, N / P skip. The lab panel's **Fullscreen** section opens
+it, picks the direction and mode, forces a lyrics state (synced, unsynced,
+instrumental) and starts playback, which the visualizers need.
+
+URL parameters for one visit: `?fullscreen=lyrics|queue|visualizer`,
+`&direction=stage|immersive|studio`, `&playing=1`, `&panel=0` (hide the lab
+panel), `&extras=0` (hide the mini player, which a pinned window draws over
+the fullscreen player). Immersive also takes `&scene=aurora|nebula|pulse`.
+
+Fake data behind it: `src/data/lyrics.ts` (line-synced only, like the app's
+LRC; no word timing), `src/data/analyser.ts` (a beat-locked fake spectrum and
+waveform; the real engine has no such feed yet, see REPLICATION.md) and
+`src/data/palette.ts` (colours from the cover).
+
 ## Tokens
 
 `tokens.json` is the one shared token file: colours (dark and light), radius,
@@ -136,6 +169,7 @@ Adding a colour adds its utilities. All theme-independent variables stay on
 | `src/stages/desktop/` | Fake desktop: wallpapers, windows, title bars, materials, extra windows | T2 |
 | `src/stages/phone/` | Phone frame: status bar, cutout, gesture bar, safe areas | T3 |
 | `src/screens/` | The designs: `desktop/DesktopApp`, `desktop/MiniPlayer`, `phone/PhoneApp` | T4 |
+| `src/screens/fullscreen/` | Fullscreen player: shell, lab section, one folder per direction | fullscreen-player |
 | `src/data/` | Fake data for the screens | T4 |
 | `src/App.svelte` | Wires stages to screens | T1 |
 | `tokens.json`, `tools/` | Tokens and their compiler | T1, then whoever designs |
