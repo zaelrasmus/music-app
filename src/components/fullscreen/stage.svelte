@@ -183,7 +183,7 @@
                         in:fade={{ duration: DURATION.slow, delay: DURATION.quick }}
                     >
                         {#if fullscreen.mode === "lyrics"}
-                            <LyricsPane durationSecs={track?.durationSecs ?? null} />
+                            <LyricsPane />
                         {:else}
                             <QueuePane />
                         {/if}

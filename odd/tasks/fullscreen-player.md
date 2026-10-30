@@ -67,6 +67,19 @@ directions to compare. Branch: `feature/fullscreen-player` from `main`
     art, blurred and darkened, as the fullscreen backdrop; the visualizer
     coloured from the cover.
 
+- S9 Second round of feedback (L18).
+  - S9a "with the lyrics theres a glowing letter-to-letter and its
+    inconsistent. When a line turn, stay, a dynamic letter-to-letter read and
+    lyrics its inconsistent." Remove the left-to-right sweep on the active
+    line: the line is evenly bright.
+  - S9b "with the visualizer, its reaching the top when the song its heavy
+    in instrumental, the visualizer stays flat in the top. We need that be
+    more dynamic and reactive. Maybe lowering the sensisitivity or something
+    or increasing." Loud passages must not pin the bars at the top; quiet
+    songs must still move.
+  - S9c "choose if using the cover art for the song or the cover art of the
+    playlist. This shouldn apply if its the library or recently played."
+
 Facts the designs must respect (from the app, not the user):
 
 - F1 Lyrics are line-synced only (`LyricLine { atMs, text }`, LRC); no word
@@ -181,6 +194,21 @@ Phase 3: feedback from the live check (S8).
       seen live. Commit: see `git log` (feat(desktop): rework the
       fullscreen player from feedback)
 
+Phase 4: second feedback round (S9).
+
+- [x] T12 (S9a) Remove the active lyric line's left-to-right sweep. Route:
+      inline. Removed the `background-clip: text` gradient driven by
+      `--fs-line-p`, its per-frame progress clock and the now unused
+      `durationSecs` prop. Check: `bun run check` 0 errors / same 4 old
+      warnings. Commit: see `git log` (fix(desktop): no sweep on the lyric
+      line)
+- [ ] T13 (S9b) Automatic gain in the core analyser
+      (`src-tauri/core/src/visualizer.rs`): the dB-to-height mapping follows
+      the recent loudness instead of a fixed -12 dB top. Test-first. Route:
+      background worker. Commit: -
+- [ ] T14 (S9c) Song cover or playlist cover in the fullscreen player.
+      Blocked on the user's answer (L18). Commit: -
+
 ## Log
 
 - L1 (2026-10-29) User: "i wanna add a new feature. A fullscreen in the
@@ -285,6 +313,21 @@ Phase 3: feedback from the live check (S8).
   tap: 2 and 1 failures in two runs, all from the same network / timing
   family. The integration failures are pre-existing and environmental, not
   caused by T8. Baseline worktree removed.
+- L18 (2026-10-30) User: "to adjust, with the lyrics theres a glowing
+  letter-to-letter and its inconsistent. When a line turn, stay, a dynamic
+  letter-to-letter read and lyrics its inconsistent. Also with the
+  visualizer, its reaching the top when the song its heavy in instrumental,
+  the visualizer stays flat in the top. We need that be more dynamic and
+  reactive. Maybe lowering the sensisitivity or something or increasing.
+  And finally and suggest, choose if using the cover art for the song or the
+  cover art of the playlist. This shouldn apply if its the library or
+  recently played." Causes: S9a the sweep was `lyrics-pane.svelte` 335-342,
+  an estimate since LRC has only line timing; S9b `visualizer.rs` maps band
+  dB from a floor to a FIXED top of -12 dB (`BAND_TOP_DB`, `to_unit`), so
+  loud masters clip at 1; S9c the player only knows the context's NAME
+  (`playQueue(trackIds, startIndex, contextName)`), not which playlist, so
+  the playlist cover cannot be found yet. Asked the user where the choice
+  lives.
 - L17 (2026-10-30) User after running the app: "Ok, its working Not bad. But
   i suggest some changes, first the visualizer. In not satisfied. I need a
   look more closer to the reference, here's the example:

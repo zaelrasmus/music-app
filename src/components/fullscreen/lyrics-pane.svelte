@@ -11,7 +11,7 @@
     import LyricGap from "$components/fullscreen/lyric-gap.svelte";
     import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
     import { DURATION, easeEmphasized, onFrame, reducedMotion } from "$lib/fullscreen/motion.svelte";
-    import { advance, freshClock, lyricsStore, type LyricLine } from "$lib/lyrics.svelte";
+    import { lyricsStore, type LyricLine } from "$lib/lyrics.svelte";
     import { player } from "$lib/player.svelte";
 
     /**
@@ -19,9 +19,9 @@
      * offset and manual-scroll hold as the lyrics panel, drawn the lab's way.
      *
      * - Synced: every line is a button (hover shows its time, click seeks).
-     *   The active line is full size, bold and bright, brightening left to
-     *   right with the line's progress (an estimate: LRC has no word timing;
-     *   no glow, the user cut it); the others are smaller, past ones
+     *   The active line is full size, bold and evenly bright: no glow and no
+     *   left-to-right sweep (LRC has no word timing, so a sweep could only be
+     *   an estimate, and the user found it inconsistent); the others are smaller, past ones
      *   dimmer than upcoming, blurred by distance (0 / 1 / 2 / 3 px). The list
      *   scrolls with an eased tween to keep the active line at 40% of the
      *   pane. Gaps are three dots.
@@ -34,13 +34,6 @@
      *
      * Ported from the design lab (`design/src/screens/fullscreen/mix/MixLyrics.svelte`).
      */
-    interface Props {
-        /** The track's length, for the last line's progress. */
-        durationSecs: number | null;
-    }
-
-    let { durationSecs }: Props = $props();
-
     const lyrics = $derived(lyricsStore.lyrics);
     const status = $derived(lyricsStore.status);
     const synced = $derived(lyricsStore.synced);
@@ -111,22 +104,6 @@
         return () => observer.disconnect();
     });
 
-    /*
-     * The active line's progress, from a clock of its own carried forward by
-     * wall time between the player's 5 Hz ticks -- the same `advance` the
-     * store highlights with, so the two never disagree by more than a frame.
-     */
-    const clock = freshClock();
-
-    /** When the line after `index` starts, in lyric time, or the song's end. */
-    function nextAt(index: number): number | null {
-        for (let i = index + 1; i < lines.length; i++) {
-            const at = lines[i].atMs;
-            if (at !== null) return at;
-        }
-        return durationSecs ? durationSecs * 1000 + lyricsStore.offsetMs : null;
-    }
-
     onFrame((now) => {
         if (!scroller) return;
         if (tween && synced) {
@@ -134,15 +111,6 @@
             scroller.scrollTop = tween.from + (tween.to - tween.from) * easeEmphasized(k);
             if (k >= 1) tween = null;
         }
-        if (!synced || active < 0) return;
-        const authoritative = player.scrubbing ? player.scrubSecs : player.positionSecs;
-        const moving = player.state === "playing" && !player.scrubbing;
-        const ms = advance(clock, authoritative, moving, now) + lyricsStore.offsetMs;
-        const at = lines[active]?.atMs ?? null;
-        const end = nextAt(active);
-        let p = 1;
-        if (at !== null && end !== null && end > at) p = Math.min(1, Math.max(0, (ms - at) / (end - at)));
-        scroller.style.setProperty("--fs-line-p", p.toFixed(4));
     });
 
     function browse() {
@@ -280,7 +248,7 @@
                                         still={reducedMotion.current || player.state !== "playing"}
                                     />
                                 {:else}
-                                    <span class="sung">{line.text}</span>
+                                    {line.text}
                                 {/if}
                             </button>
                         </li>
@@ -327,18 +295,3 @@
         {/if}
     {/if}
 </div>
-
-<style>
-    /* The sung part of the active line: full white, the rest a step softer. */
-    .line-active .sung {
-        color: transparent;
-        background-image: linear-gradient(
-            90deg,
-            var(--foreground) 0%,
-            var(--foreground) calc(var(--fs-line-p, 0) * 100%),
-            color-mix(in oklab, var(--foreground) 66%, transparent) calc(var(--fs-line-p, 0) * 100% + 14%)
-        );
-        -webkit-background-clip: text;
-        background-clip: text;
-    }
-</style>
