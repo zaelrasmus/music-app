@@ -1,4 +1,5 @@
 <script lang="ts">
+    import type { Snippet } from "svelte";
     import { fade } from "svelte/transition";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
     import CoverArt from "$components/cover-art.svelte";
@@ -15,17 +16,23 @@
      * behind it -- one of the two glows the visualizer has (the other is its
      * line wave). A palette change crossfades the border.
      *
-     * The cover is the app's real artwork (stored cover, then the provider's
-     * thumbnail) over the generated gradient. No heart: the app has no likes
-     * to store one in, and a heart that forgets is worse than none.
+     * The cover is `art` -- the stage's one choice of artwork, the same URL
+     * as the backdrop and the palette -- over the generated gradient. No
+     * heart: the app has no likes to store one in, and a heart that forgets
+     * is worse than none.
+     *
+     * `overlay` is drawn on the cover (the cover-source toggle); the cover
+     * is its hover group (`group/cover`).
      */
     interface Props {
         centred: boolean;
         track: NowPlaying | null;
+        art: string | null;
         palette: Palette;
+        overlay?: Snippet;
     }
 
-    let { centred, track, palette }: Props = $props();
+    let { centred, track, art, palette, overlay }: Props = $props();
 
     const border = $derived(`linear-gradient(135deg, ${palette.vivid}, ${palette.vivid2} 52%, ${palette.vivid3})`);
 </script>
@@ -33,7 +40,7 @@
 <div class="flex w-full flex-col {centred ? 'items-center' : 'items-start'}">
     <div
         data-flip="scale"
-        class="cover relative shrink-0"
+        class="cover group/cover relative shrink-0"
         style:width="var(--fs-cover)"
         style:height="var(--fs-cover)"
     >
@@ -54,12 +61,7 @@
 
         <div class="frame relative size-full overflow-hidden shadow-[0_24px_60px_-12px_oklch(0_0_0/0.65)]">
             {#if track}
-                <CoverArt
-                    seed={coverSeed(track)}
-                    coverKey={track.coverKey}
-                    src={track.remoteThumbnailUrl}
-                    class="size-full rounded-none"
-                />
+                <CoverArt seed={coverSeed(track)} src={art} class="size-full rounded-none" />
             {:else}
                 <div class="bg-muted grid size-full place-items-center">
                     <ListMusicIcon class="text-muted-foreground size-1/4" />
@@ -70,6 +72,8 @@
                 aria-hidden="true"
             ></div>
         </div>
+
+        {@render overlay?.()}
     </div>
 
     {#if track}

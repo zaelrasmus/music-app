@@ -17,7 +17,15 @@ export const MODE_LABELS: Record<FullscreenMode, string> = {
   visualizer: "Visualizer",
 };
 
+/**
+ * Whose artwork the fullscreen player shows while a playlist is playing: the
+ * song's, or the playlist's own. One choice for every playlist; any other
+ * context always shows the song's.
+ */
+export type CoverSource = "song" | "playlist";
+
 const KEY = "music-app:fullscreen-mode";
+const COVER_KEY = "music-app:fullscreen-cover";
 
 function savedMode(): FullscreenMode {
   try {
@@ -28,9 +36,18 @@ function savedMode(): FullscreenMode {
   }
 }
 
+function savedCover(): CoverSource {
+  try {
+    return localStorage.getItem(COVER_KEY) === "playlist" ? "playlist" : "song";
+  } catch {
+    return "song";
+  }
+}
+
 class FullscreenStore {
   open = $state(false);
   #mode = $state<FullscreenMode>(savedMode());
+  #cover = $state<CoverSource>(savedCover());
 
   /**
    * Keyboard events the fullscreen player already acted on.
@@ -49,6 +66,20 @@ class FullscreenStore {
     this.#mode = value;
     try {
       localStorage.setItem(KEY, value);
+    } catch {
+      // Storage refused: the choice still holds for this session.
+    }
+  }
+
+  /** Survives a restart, like the mode. */
+  get cover(): CoverSource {
+    return this.#cover;
+  }
+
+  set cover(value: CoverSource) {
+    this.#cover = value;
+    try {
+      localStorage.setItem(COVER_KEY, value);
     } catch {
       // Storage refused: the choice still holds for this session.
     }

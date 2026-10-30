@@ -469,10 +469,12 @@ class PlaylistStore {
     if (!this.open || this.open.tracks.length === 0) return;
 
     const playlistId = this.open.playlist.id;
+    // The id, because the name alone cannot say which playlist this was.
     await player.playQueue(
       this.open.tracks.map((t) => t.id),
       startIndex,
       this.open.playlist.name,
+      playlistId,
     );
 
     // Counted here rather than inferred from track history: playing a song

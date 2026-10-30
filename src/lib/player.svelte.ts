@@ -63,6 +63,18 @@ class PlayerStore {
   trackGainDb = $state<number | null>(null);
   stalled = $state(false);
 
+  /**
+   * The playlist that started the current context, when one did.
+   *
+   * The backend only knows the context by name, and names are not unique, so
+   * the id is remembered here at the moment a playlist is put on. Every other
+   * `playQueue` clears it. It still only describes the queue while the
+   * queue's `contextName` equals `name`: autoplay radio taking over renames
+   * the context, and that is what makes the record stale. Not restored after
+   * a restart -- the session comes back without it.
+   */
+  playlistContext = $state<{ id: number; name: string } | null>(null);
+
   /** Authoritative position from the backend, in seconds. */
   positionSecs = $state(0);
 
@@ -195,9 +207,13 @@ class PlayerStore {
    * separate intention from "play this playlist", and losing them because
    * they clicked something else is the behaviour people notice.
    *
-   * `contextName` is the "Next from …" heading.
+   * `contextName` is the "Next from …" heading. `playlistId` is passed only
+   * when a playlist is what started playing; see `playlistContext`.
    */
-  async playQueue(trackIds: number[], startIndex: number, contextName?: string) {
+  async playQueue(trackIds: number[], startIndex: number, contextName?: string, playlistId?: number) {
+    // Before the command, so the queue event it causes already finds it.
+    this.playlistContext =
+      playlistId !== undefined && contextName !== undefined ? { id: playlistId, name: contextName } : null;
     await this.run(playback.playQueue(trackIds, startIndex, contextName ?? null));
   }
 

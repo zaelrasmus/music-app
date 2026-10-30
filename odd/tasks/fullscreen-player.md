@@ -206,10 +206,19 @@ Phase 4: second feedback round (S9).
       (`src-tauri/core/src/visualizer.rs`): the dB-to-height mapping follows
       the recent loudness instead of a fixed -12 dB top. Test-first. Route:
       background worker. Commit: -
-- [ ] T14 (S9c, L19) Song cover or playlist cover in the fullscreen player:
+- [x] T14 (S9c, L19) Song cover or playlist cover in the fullscreen player:
       a toggle in fullscreen, remembered for every playlist; the player
       remembers which playlist started playback. Route: background worker
-      (frontend only, parallel with T13). Commit: -
+      mvvlfxcx-5-g05t. `playQueue` takes an optional `playlistId`, set by
+      `playlistStore.play` (header Play, Shuffle and the playlist's track
+      rows) and cleared by every other call; valid while the queue's
+      `contextName` equals the recorded name. Toggle: a radiogroup on the
+      cover (hover/focus), saved in localStorage. Checks: `bun run check` 0
+      errors / same 4 old warnings, `bun run build` ok; parent reviewed the
+      `playQueue` diff. Known: a playlist renamed mid-play loses the toggle;
+      the playlist cover may arrive a moment after the song cover at start.
+      Not seen live. Commit: see `git log` (feat(desktop): choose the song
+      or the playlist cover in fullscreen)
 
 ## Log
 

@@ -4,6 +4,7 @@
     import Minimize2Icon from "@lucide/svelte/icons/minimize-2";
     import Backdrop from "$components/fullscreen/backdrop.svelte";
     import Controls from "$components/fullscreen/controls.svelte";
+    import CoverSource from "$components/fullscreen/cover-source.svelte";
     import Halo from "$components/fullscreen/halo.svelte";
     import Hero from "$components/fullscreen/hero.svelte";
     import LyricsPane from "$components/fullscreen/lyrics-pane.svelte";
@@ -25,6 +26,7 @@
     } from "$lib/fullscreen/motion.svelte";
     import type { NowPlaying } from "$lib/fullscreen/now-playing.svelte";
     import { paletteFor, type Palette } from "$lib/fullscreen/palette";
+    import { playlistCover } from "$lib/fullscreen/playlist-cover";
     import { VisualizerFeed } from "$lib/fullscreen/visualizer-feed";
     import { lyricsStore } from "$lib/lyrics.svelte";
 
@@ -44,6 +46,11 @@
      * with the list): transport, volume, mode switch, offset and exit fade
      * out slowly; the visualizer also lets the seek go. Nothing fades while a
      * control has keyboard focus.
+     *
+     * While a playlist with its own cover is playing, a small toggle on the
+     * cover's corner (shown on hover or focus, asleep with the rest) picks
+     * the song's or the playlist's artwork; the choice is the one `art`
+     * below, so the hero, the backdrop and the palette always agree.
      */
     interface Props {
         idle: boolean;
@@ -55,8 +62,20 @@
     const PANEL_ID = "fullscreen-panel";
 
     const seed = $derived(track ? coverSeed(track) : "untitled");
-    /** The cover's URL, the hero's way: stored artwork first, then the provider's thumbnail. */
-    const art = $derived(track ? (covers.url(track.coverKey) ?? track.remoteThumbnailUrl) : null);
+    /** The playing playlist's own cover; null in any other context. */
+    const fromPlaylist = $derived(playlistCover());
+    /**
+     * The one cover URL for the hero, the backdrop and the palette: the
+     * playlist's when chosen and offered, else the song's (stored artwork
+     * first, then the provider's thumbnail).
+     */
+    const art = $derived(
+        fromPlaylist && fullscreen.cover === "playlist" && track
+            ? fromPlaylist.url
+            : track
+              ? (covers.url(track.coverKey) ?? track.remoteThumbnailUrl)
+              : null,
+    );
     const centred = $derived(fullscreen.mode === "visualizer");
 
     /*
@@ -156,7 +175,23 @@
         <section class="column absolute flex flex-col justify-center" aria-label="Player">
             <!-- One structure in both layouts, so the same nodes glide (FLIP). -->
             <div class="flex min-h-0 justify-center {centred ? 'flex-1 items-center' : ''}">
-                <Hero {centred} {track} {palette} />
+                <Hero {centred} {track} {art} {palette}>
+                    {#snippet overlay()}
+                        {#if fromPlaylist && track}
+                            <div
+                                class="absolute right-3 bottom-3 z-10 {asleep(sleeping)}"
+                                data-keep-awake
+                                transition:fade={{ duration: DURATION.base }}
+                            >
+                                <div
+                                    class="opacity-0 transition-opacity duration-(--fs-quick) ease-(--fs-ease) group-hover/cover:opacity-100 focus-within:opacity-100"
+                                >
+                                    <CoverSource playlistName={fromPlaylist.name} />
+                                </div>
+                            </div>
+                        {/if}
+                    {/snippet}
+                </Hero>
             </div>
             <!-- Where the mode switch sits in the visualizer; drawn by the root so it can glide. -->
             <div
