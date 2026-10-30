@@ -133,10 +133,18 @@ Phase 2: into the app (S5-S7).
       gone), so a page reload stops the session (`on_page_load`) and the
       UI must call `stop()`; one extra frame may follow a stop. Commit: see
       `git log` (feat(desktop): stream the visualizer feed to the window)
-- [ ] T10 (S5, S6; L15) Fullscreen player in `src/` (Svelte app), from the
+- [x] T10 (S5, S6; L15) Fullscreen player in `src/` (Svelte app), from the
       lab's 04 Mix: shell, lyrics, queue, visualizer on the real feed, entry
-      from the player bar. Route: background worker, parallel with T9.
-      Commit: -
+      from the player bar. Route: background worker mvvh96yh-2-1alm. No
+      frontend test runner (no RED). Checks: `bun run check` 0 errors / 4
+      warnings before and after (same pre-existing 4); `bun run build` ok;
+      parent re-ran check + frontend_boundary 5 / architecture 4; parent
+      traced `VisualizerFeed` start/stop orderings (every start reaches a
+      stop, a late start stops itself). Deviations (no data in the app): no
+      heart (no likes), no History (no play history), no undo for Remove
+      (queue is server-confirmed); palette from `coverSeed`, not artwork
+      pixels. NOT seen live (see L16). Commit: see `git log`
+      (feat(desktop): the fullscreen player)
 
 ## Log
 
@@ -242,6 +250,11 @@ Phase 2: into the app (S5-S7).
   tap: 2 and 1 failures in two runs, all from the same network / timing
   family. The integration failures are pre-existing and environmental, not
   caused by T8. Baseline worktree removed.
+- L16 (2026-10-30) T9 `cc48ce6`, T10 committed. Remaining: the user's live
+  check in the running app: drag strip and window controls over the
+  backdrop, frames arriving and settling on pause, CPU and audio glitches
+  with the visualizer on, lyric sync and offset, drag reorder against the
+  backend, Clear -> Undo, toasts above the overlay, 1024x700 to 1920x1080.
 - L15 (2026-10-30) User: "resume the fullscreen player. And about the soft
   glow, for now keep it, i choice later". The active lyric line keeps its
   soft colour glow; the user decides later. Frontend contract for T9/T10,

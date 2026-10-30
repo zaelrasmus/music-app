@@ -11,6 +11,8 @@
 	import PromptDialog from "$components/prompt-dialog.svelte";
 	import MetadataDialog from "$components/metadata-dialog.svelte";
 	import ArtistPicker from "$components/artist-picker.svelte";
+	import FullscreenPlayer from "$components/fullscreen/fullscreen-player.svelte";
+	import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
 	import { chrome } from "$lib/chrome.svelte";
 	import { sidebar } from "$lib/sidebar.svelte";
 	import { queueStore } from "$lib/queue.svelte";
@@ -55,6 +57,10 @@
 	 * them. Anything typed into a field is left alone.
 	 */
 	function shortcut(event: KeyboardEvent) {
+		// The fullscreen player covers everything here and owns the keyboard
+		// while it is open -- including the Escape it has just closed itself on.
+		if (fullscreen.open || fullscreen.claimed(event)) return;
+
 		// Before the typing guard: Escape is how you get out of a selection, and
 		// it has to work whatever has focus.
 		//
@@ -133,23 +139,29 @@
   window itself never scrolls -- the one scroll container is inside whichever
   view is open.
 -->
-<div class="flex h-screen flex-col overflow-hidden">
-	<Titlebar />
+<div class="relative flex h-screen flex-col overflow-hidden">
+	<!-- Inert under the fullscreen player, so Tab and screen readers stay in it. -->
+	<div class="flex min-h-0 flex-1 flex-col" inert={fullscreen.open}>
+		<Titlebar />
 
-	<div class="flex min-h-0 flex-1 overflow-hidden">
-		<AppSidebar />
+		<div class="flex min-h-0 flex-1 overflow-hidden">
+			<AppSidebar />
 
-		<!-- `relative` so the lyrics panel can cover the view without covering
-		     the sidebar or the player bar, both of which stay usable. -->
-		<main class="relative min-w-0 flex-1 overflow-hidden">
-			{@render children()}
-			{#if lyricsStore.open}
-				<LyricsView />
-			{/if}
-		</main>
+			<!-- `relative` so the lyrics panel can cover the view without covering
+			     the sidebar or the player bar, both of which stay usable. -->
+			<main class="relative min-w-0 flex-1 overflow-hidden">
+				{@render children()}
+				{#if lyricsStore.open}
+					<LyricsView />
+				{/if}
+			</main>
 
-		<QueuePanel />
+			<QueuePanel />
+		</div>
+
+		<PlayerBar />
 	</div>
 
-	<PlayerBar />
+	<!-- Over the whole window, rail and player bar included. -->
+	<FullscreenPlayer />
 </div>

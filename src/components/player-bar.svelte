@@ -10,6 +10,7 @@
     import { trackStore, type Track } from "$lib/tracks.svelte";
         import { cacheStore } from "$lib/cache.svelte";
     import { lyricsStore } from "$lib/lyrics.svelte";
+    import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
     import { abLoop } from "$lib/ab-loop.svelte";
     import { waveform } from "$lib/waveform.svelte";
     import { extras } from "$lib/extras.svelte";
@@ -28,6 +29,7 @@
     import VolumeXIcon from "@lucide/svelte/icons/volume-x";
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import WifiOffIcon from "@lucide/svelte/icons/wifi-off";
+    import Maximize2Icon from "@lucide/svelte/icons/maximize-2";
 
     /**
      * What is playing, described by whichever list can describe it.
@@ -194,12 +196,26 @@
     -->
     <div class="flex min-w-0 flex-1 items-center gap-3">
         {#if nowPlaying}
-            <CoverArt
-                seed={coverSeed(nowPlaying)}
-                coverKey={coverKey}
-                src={remoteThumbnail}
-                class="size-[52px] rounded-lg"
-            />
+            <!-- The cover opens the fullscreen player, like the button on the right. -->
+            <button
+                type="button"
+                class="group/cover focus-visible:ring-ring relative shrink-0 rounded-lg focus-visible:ring-2 focus-visible:outline-none"
+                aria-label="Open the fullscreen player"
+                title="Fullscreen  (F)"
+                onclick={() => fullscreen.enter()}
+            >
+                <CoverArt
+                    seed={coverSeed(nowPlaying)}
+                    coverKey={coverKey}
+                    src={remoteThumbnail}
+                    class="size-[52px] rounded-lg"
+                />
+                <span
+                    class="absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100"
+                >
+                    <Maximize2Icon class="size-4" />
+                </span>
+            </button>
             <div class="flex min-w-0 flex-col gap-0.5">
                 <span class="selectable truncate text-[13px] leading-tight font-medium">
                     {nowPlaying.title}
@@ -450,6 +466,17 @@
             onclick={() => lyricsStore.toggle()}
         >
             <Mic2Icon class="size-4" />
+        </button>
+
+        <button
+            type="button"
+            class="{ghost} {off}"
+            aria-label="Fullscreen"
+            title="Fullscreen  (F)"
+            disabled={player.trackId === null}
+            onclick={() => fullscreen.enter()}
+        >
+            <Maximize2Icon class="size-4" />
         </button>
 
         <div class="ml-2 flex shrink-0 items-center gap-1">
