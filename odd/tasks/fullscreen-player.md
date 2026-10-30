@@ -102,13 +102,14 @@ Phase 2: into the app (S5-S7).
 - [ ] T6 (S5) Direction 04 "Mix" in the lab: Stage + idle-fading controls +
       "Ends at" line + simplified Halo. Route: background worker, surface
       `design/src/screens/fullscreen/mix/**`. Commit: -
-- [ ] T7 (S7, F2) Map the engine for an analysis tap: where decoded samples
+- [x] T7 (S7, F2) Map the engine for an analysis tap: where decoded samples
       pass, which thread, how frames already reach the UI
-      (`engine.rs` `emit_frame`), what is safe to add. Route: explore.
-      Commit: none (read-only).
-- [ ] T8 (S7) Core analysis tap + FFT, test-first, never blocking the audio
-      thread. Risk: item 4 (concurrency), item 5 if a new crate. Route: from
-      T7's map. Commit: -
+      (`engine.rs` `emit_frame`), what is safe to add. Route: explore
+      mvv6dhko-2-nehp; map summarised in L10, full map in Engram
+      "Map engine audio path for visualizer tap". Commit: none (read-only).
+- [ ] T8 (S7; L10 D1-D6) Core analysis tap + FFT, test-first, never blocking
+      the audio thread. Risk: item 4 (concurrency on the real-time callback).
+      Route: worker (context backstop), then independent verify. Commit: -
 - [ ] T9 (S7) Tauri bridge: start/stop the feed, forward frames to the UI.
       Commit: -
 - [ ] T10 (S5, S6) Fullscreen player in `src/` (Svelte app): shell, lyrics,
@@ -162,6 +163,42 @@ Phase 2: into the app (S5-S7).
   A (Svelte app now) or B (wait for gpui-ce).
 - L9 (2026-10-30) User chose A with the visualizer (S6). Note: the audio tap
   is in `music-core`, shared with gpui-ce, so only the drawing is built twice.
+- L10 (2026-10-30) T7 map (engine.rs): ffmpeg f32le stereo at the device
+  rate -> rtrb -> on the cpal callback thread: Equalised -> Levelled
+  (`pull_frame` ~1801: volume x track gain glide, silence counter measured
+  BEFORE the gain so a muted player is not taken for an ended track) ->
+  look-ahead Limiter -> rodio at unity -> mixer. Live state via atomics in
+  `Shared`/`Chain` (:246, :527), handed to each track's `Levelled` in
+  `append` (:2000). Progress reaches Svelte as `player-progress` at 5 Hz. No
+  FFT crate; no `tauri::ipc::Channel` used yet. Parent design decisions for
+  T8/T9:
+  - D1 Tap point: in `pull_frame`, per frame, the value `sample * track_gain`
+    (post-EQ, loudness-corrected, BEFORE the user volume and the limiter),
+    for the same reason as the silence counter: lowering the volume or muting
+    must not flatten the visualizer. Gated by one relaxed `AtomicBool` load
+    per frame; when off, the audio path is byte-for-byte unchanged.
+  - D2 Buffer: one fixed circular buffer owned by `Chain` (shared across
+    tracks, so gapless handovers need nothing): stereo frames stored as
+    `AtomicU32` f32 bits plus an `AtomicUsize` write position; relaxed stores
+    on the callback, no allocation, no lock, never waits. The reader copies
+    the latest window and accepts an occasional torn window.
+  - D3 FFT: a small hand-written radix-2 real-input FFT in the core, pinned by
+    tone tests. No new crate (avoids risk item 5; music-ffi and Android stay
+    untouched).
+  - D4 Analysis off the real-time thread, on demand by the reader: Hann
+    window, 2048 points, 64 log-spaced bands mapped from dB to 0..1, left /
+    right levels, with meter ballistics (fast up, slow down) kept in the core
+    so gpui-ce reuses them. A write position that stops advancing (paused,
+    stopped, starved) is treated as silence, so bars settle instead of
+    freezing.
+  - D5 Delivery (T9): a `tauri::ipc::Channel` passed to a
+    `visualizer_start` command; a push loop at a fixed rate (~30 fps) while
+    the channel lives; `visualizer_stop` and a closed channel turn the tap
+    off. Not a broadcast event: the event contract test stays at 11.
+  - D6 Frame shape: `bins` (64, 0..1), `left`, `right` (0..1), `energy`,
+    `bass` (0..1), and `active` (0..1, falls to 0 when no samples arrive),
+    matching the lab's `AnalyserFrame` names so the Svelte drawing ports
+    directly.
 - L3 (2026-10-29) Direction briefs (parent design decisions answering S3).
   T2-T4 build them; the contract applies to all three.
 
