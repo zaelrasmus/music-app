@@ -122,10 +122,13 @@ Phase 2: into the app (S5-S7).
       (worker report lost). Not verified: real hardware (glitches, CPU).
       Commit: see `git log` (feat(core): a visualizer feed from the audio
       engine)
-- [ ] T9 (S7) Tauri bridge: start/stop the feed, forward frames to the UI.
+- [ ] T9 (S7; L10 D5, L15) Tauri bridge: start/stop the feed, forward frames
+      to the UI, implementing the L15 contract. Route: background worker,
+      parallel with T10 (disjoint surfaces). Commit: -
+- [ ] T10 (S5, S6; L15) Fullscreen player in `src/` (Svelte app), from the
+      lab's 04 Mix: shell, lyrics, queue, visualizer on the real feed, entry
+      from the player bar. Route: background worker, parallel with T9.
       Commit: -
-- [ ] T10 (S5, S6) Fullscreen player in `src/` (Svelte app): shell, lyrics,
-      queue, visualizer on the real feed, entry from the player bar. Commit: -
 
 ## Log
 
@@ -231,6 +234,14 @@ Phase 2: into the app (S5-S7).
   tap: 2 and 1 failures in two runs, all from the same network / timing
   family. The integration failures are pre-existing and environmental, not
   caused by T8. Baseline worktree removed.
+- L15 (2026-10-30) User: "resume the fullscreen player. And about the soft
+  glow, for now keep it, i choice later". The active lyric line keeps its
+  soft colour glow; the user decides later. Frontend contract for T9/T10,
+  written by the parent in `src/lib/api/visualizer.ts`:
+  `startVisualizer(onFrame) -> stop()`, commands `visualizer_start` (arg
+  `onFrame: Channel<VisualizerFrame>`) and `visualizer_stop`, frame
+  `{ bins: number[64], left, right, energy, bass, active }` (the core's
+  `VisualizerFrame` serialized). A second start replaces the first.
 - L14 (2026-10-30) T8 committed after verify. RESUME HERE: T9 Tauri bridge
   (D5; bins serialize as a JSON array; the lab's extra fields like
   waveform/beat do not exist, so Mix's bottom wave uses the low bins), then
