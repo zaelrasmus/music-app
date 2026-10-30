@@ -47,6 +47,26 @@ directions to compare. Branch: `feature/fullscreen-player` from `main`
   forwards to the UI only while the visualizer is shown. It lives in the
   shared core so gpui-ce reuses it; playback must not glitch or slow down.
 
+- S8 Feedback after the live check (L17). User: "Ok, its working Not bad. But
+  i suggest some changes":
+  - S8a Visualizer like ref D (`91e4191a...png`): "I need a look more closer
+    to the reference ... The round cover and visualizer round dont convince
+    me". Ref D: the cover centred as a rounded SQUARE with a thin border
+    glowing in the cover's colours; title and artist under it; along the
+    bottom, full-width translucent vertical bars from the spectrum, with a
+    smooth glowing line wave over their tops; no ring of bars.
+  - S8b "the lyrics have this glowing while the line its playing, its
+    inconsistent so its better cut it off." Remove the active line's glow
+    (supersedes L15).
+  - S8c Queue like ref E (`15cfa203...png`): "its better in UX to include the
+    history and things like this". Ref E: HISTORY (played tracks, dimmed),
+    NOW PLAYING · From {context}, UP NEXT; top-right a radio toggle, Reset,
+    Clear.
+  - S8d "i need the cover art took part in the background with a blur like
+    in the references and add the colors in the visualizer." The real cover
+    art, blurred and darkened, as the fullscreen backdrop; the visualizer
+    coloured from the cover.
+
 Facts the designs must respect (from the app, not the user):
 
 - F1 Lyrics are line-synced only (`LyricLine { atMs, text }`, LRC); no word
@@ -145,6 +165,16 @@ Phase 2: into the app (S5-S7).
       (queue is server-confirmed); palette from `coverSeed`, not artwork
       pixels. NOT seen live (see L16). Commit: see `git log`
       (feat(desktop): the fullscreen player)
+
+Phase 3: feedback from the live check (S8).
+
+- [ ] T11 (S8a-S8d) Rework the app's fullscreen player: square cover with a
+      colour-glow border + bottom spectrum bars with a glowing line wave;
+      remove the lyric glow; queue with History (from `recentlyPlayed`),
+      "Now playing · From …", radio toggle; blurred cover backdrop; palette
+      from the artwork pixels with the seed palette as fallback. Route:
+      background worker (one writer: all in `src/components/fullscreen/**`).
+      Commit: -
 
 ## Log
 
@@ -250,6 +280,25 @@ Phase 2: into the app (S5-S7).
   tap: 2 and 1 failures in two runs, all from the same network / timing
   family. The integration failures are pre-existing and environmental, not
   caused by T8. Baseline worktree removed.
+- L17 (2026-10-30) User after running the app: "Ok, its working Not bad. But
+  i suggest some changes, first the visualizer. In not satisfied. I need a
+  look more closer to the reference, here's the example:
+  C:\Users\kiza2\AppData\Roaming\Lumen\data\clipboard-images\91e4191a0a02b9ff38eb6511b16df8590a878c5af75bdbaa4138ce1e029be25f.png,
+  The round cover and visualizer round dont convince me, Also the lyrics
+  have this glowing while the line its playing, its inconsistent so its
+  better cut it off. And the queue panel i think its better in UX to include
+  the history and things like this:
+  C:\Users\kiza2\AppData\Roaming\Lumen\data\clipboard-images\15cfa2035a2d2384dc87e6a30eae997f2154e9a57c4f00f44e448e5ce40587cb.png
+  . For finally, i need the cover art took part in the background with a
+  blur like in the references and add the colors in the visualizer."
+  Parent findings: history data exists (`recentlyPlayed(limit)` in
+  `src/lib/api/library.ts`, ordered by `last_played DESC`, library-wide, not
+  per queue); radio toggle exists (`src/lib/radio.svelte.ts`,
+  `setAutoplayRadio`); ref E's "Reset" has no counterpart in the app, so it
+  is left out unless the user names what it should do. Covers are `asset:`
+  URLs (`covers.url`) or remote thumbnails; reading their pixels for a
+  palette may be blocked by CORS (canvas tainting) -> fall back to the seed
+  palette. The app is now ahead of the lab's 04 Mix; the lab is not updated.
 - L16 (2026-10-30) T9 `cc48ce6`, T10 committed. Remaining: the user's live
   check in the running app: drag strip and window controls over the
   backdrop, frames arriving and settling on pause, CPU and audio glitches
