@@ -19,6 +19,7 @@
 		{ value: "stage", label: "01 Stage" },
 		{ value: "immersive", label: "02 Immersive" },
 		{ value: "studio", label: "03 Studio" },
+		{ value: "mix", label: "04 Mix" },
 	];
 
 	const modes: Option<FullscreenMode>[] = [

@@ -29,6 +29,24 @@ directions to compare. Branch: `feature/fullscreen-player` from `main`
 - S4 Lab, several designs. User: "Use the lab for make the design and show
   multiples designs".
 
+- S5 Scope for the app (accepted recommendation, L7-L9): direction 01
+  "Stage" as the base, plus Immersive's controls that fade when idle and
+  Studio's one-line queue summary "Ends at {time} · {n} songs"; the lyric
+  offset stays a small control. The visualizer is Halo simplified: solid bars
+  in the cover's colours around the cover and at most a faint wave along the
+  bottom; no glow layer, no beat rings, no particles, no spinning disc.
+  User: "the studio its maybe a lil overcomplicated" and "The visualizer have
+  so much glowing effects too, Thats not necesarry."
+- S6 Where and when. User: "I want A, but with the visualizer, the gpui-ce
+  migration will cost weeks. And i want this feature with the visualizer now,
+  its true we need to build it twice, but its irrelevant since the migration
+  to gpui-ce will cost weeks". A = the current Svelte/Tauri app, now, with
+  lyrics, queue AND visualizer.
+- S7 Real audio feed (follows from S6 and F2): `music-core` gains an analysis
+  tap on the playing audio (spectrum bins and levels) that the Tauri shell
+  forwards to the UI only while the visualizer is shown. It lives in the
+  shared core so gpui-ce reuses it; playback must not glitch or slow down.
+
 Facts the designs must respect (from the app, not the user):
 
 - F1 Lyrics are line-synced only (`LyricLine { atMs, text }`, LRC); no word
@@ -57,7 +75,7 @@ Facts the designs must respect (from the app, not the user):
       worker shot every state at 1024/1440/1920. Not exercised: pointer
       interactions (hover, drag, wheel, undo toasts). Commit: see `git log`
       (feat(design): fullscreen direction 01 Stage)
-- [ ] T3 (S1-S3; L3 contract + D2) Direction 02 "Immersive": content first,
+- [x] T3 (S1-S3; L3 contract + D2) Direction 02 "Immersive": content first,
       chrome that hides. Route: background worker, surface
       `design/src/screens/fullscreen/immersive/**`. Commit: -
 - [x] T4 (S1-S3; L3 contract + D3) Direction 03 "Studio": information-dense,
@@ -78,6 +96,23 @@ Facts the designs must respect (from the app, not the user):
       per-folder notes files removed). README: "The fullscreen player".
       `bun run check` 0/0, `bun run build` ok. Commit: see `git log`
       (docs(design): document the fullscreen player)
+
+Phase 2: into the app (S5-S7).
+
+- [ ] T6 (S5) Direction 04 "Mix" in the lab: Stage + idle-fading controls +
+      "Ends at" line + simplified Halo. Route: background worker, surface
+      `design/src/screens/fullscreen/mix/**`. Commit: -
+- [ ] T7 (S7, F2) Map the engine for an analysis tap: where decoded samples
+      pass, which thread, how frames already reach the UI
+      (`engine.rs` `emit_frame`), what is safe to add. Route: explore.
+      Commit: none (read-only).
+- [ ] T8 (S7) Core analysis tap + FFT, test-first, never blocking the audio
+      thread. Risk: item 4 (concurrency), item 5 if a new crate. Route: from
+      T7's map. Commit: -
+- [ ] T9 (S7) Tauri bridge: start/stop the feed, forward frames to the UI.
+      Commit: -
+- [ ] T10 (S5, S6) Fullscreen player in `src/` (Svelte app): shell, lyrics,
+      queue, visualizer on the real feed, entry from the player bar. Commit: -
 
 ## Log
 
@@ -113,6 +148,20 @@ Facts the designs must respect (from the app, not the user):
   reorder, manual lyric scroll, tooltips, undo toasts) -- the user should try
   them in the lab. Lab-only screenshot hooks were kept (stage `stage-*` URL
   params, immersive `shot-params.ts`, studio's CDP script in `.lab-shots`).
+- L7 (2026-10-30) User on the three directions: "the UI its very beatiful
+  i must admit. But the studio its maybe a lil overcomplicated, but the
+  visual and UI are looking good. I even kinda i want everything but i know i
+  need scope. The visualizer have so much glowing effects too, Thats not
+  necesarry. But in your opinion, in senior engineer and UX/UI what direction
+  you recomend me or a mix?" Recommended: Stage base + two borrowings + Halo
+  without glow (S5).
+- L8 (2026-10-30) User: "Ok i like this aproach, we can start build it. But
+  before, before the UI what need to do first?" Checked: the real app's queue
+  already removes, reorders and clears (`src/lib/queue.svelte.ts:77-86`);
+  lyrics already carry `offsetMs` (`src/lib/lyrics.svelte.ts:157`). Asked
+  A (Svelte app now) or B (wait for gpui-ce).
+- L9 (2026-10-30) User chose A with the visualizer (S6). Note: the audio tap
+  is in `music-core`, shared with gpui-ce, so only the drawing is built twice.
 - L3 (2026-10-29) Direction briefs (parent design decisions answering S3).
   T2-T4 build them; the contract applies to all three.
 

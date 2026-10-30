@@ -7,14 +7,14 @@ import type { LyricKind } from "../../data/lyrics";
  * Mode and direction persist (`design-lab:fullscreen`), so a reload while
  * iterating comes back to the same board. URL parameters set a state for one
  * visit, for screenshots: `?fullscreen=lyrics|queue|visualizer` opens it,
- * `&direction=stage|immersive|studio`, `&playing=1` starts playback.
+ * `&direction=stage|immersive|studio|mix`, `&playing=1` starts playback.
  */
 
 export type FullscreenMode = "lyrics" | "queue" | "visualizer";
-export type FullscreenDirection = "stage" | "immersive" | "studio";
+export type FullscreenDirection = "stage" | "immersive" | "studio" | "mix";
 
 export const MODES: readonly FullscreenMode[] = ["lyrics", "queue", "visualizer"];
-export const DIRECTIONS: readonly FullscreenDirection[] = ["stage", "immersive", "studio"];
+export const DIRECTIONS: readonly FullscreenDirection[] = ["stage", "immersive", "studio", "mix"];
 
 export const MODE_LABELS: Record<FullscreenMode, string> = {
 	lyrics: "Lyrics",

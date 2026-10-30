@@ -4,6 +4,7 @@
 	import { player } from "../../data/player.svelte";
 	import { fullscreen, MODES } from "./fullscreen.svelte";
 	import ImmersiveFullscreen from "./immersive/ImmersiveFullscreen.svelte";
+	import MixFullscreen from "./mix/MixFullscreen.svelte";
 	import { Idle, reducedMotion } from "./shared/motion.svelte";
 	import StageFullscreen from "./stage/StageFullscreen.svelte";
 	import StudioFullscreen from "./studio/StudioFullscreen.svelte";
@@ -128,8 +129,10 @@
 			<StageFullscreen idle={idle.idle} />
 		{:else if fullscreen.direction === "immersive"}
 			<ImmersiveFullscreen idle={idle.idle} />
-		{:else}
+		{:else if fullscreen.direction === "studio"}
 			<StudioFullscreen idle={idle.idle} />
+		{:else}
+			<MixFullscreen idle={idle.idle} />
 		{/if}
 	</div>
 {/if}
