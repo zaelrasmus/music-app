@@ -7,6 +7,7 @@
     import ListPlusIcon from "@lucide/svelte/icons/list-plus";
     import ListStartIcon from "@lucide/svelte/icons/list-start";
     import ListXIcon from "@lucide/svelte/icons/list-x";
+    import RadioIcon from "@lucide/svelte/icons/radio";
     import RepeatIcon from "@lucide/svelte/icons/repeat";
     import XIcon from "@lucide/svelte/icons/x";
     import CoverArt from "$components/cover-art.svelte";
@@ -14,15 +15,25 @@
     import { coverSeed } from "$lib/cover";
     import { DURATION, easeStandard, reducedMotion } from "$lib/fullscreen/motion.svelte";
     import { songs, summarise, summaryParts } from "$lib/fullscreen/queue-summary";
+    import { historyStore } from "$lib/history.svelte";
     import { player } from "$lib/player.svelte";
     import { queueStore, type QueueEntry } from "$lib/queue.svelte";
+    import { radio } from "$lib/radio.svelte";
 
     /**
-     * The queue pane, on the app's two-tier queue: "Playing from {context}"
-     * with one summary line, "Ends at 1:15 AM · 23 songs · 1 hr 24 min" (the
-     * wall clock when the list runs out, the songs left counting this one,
-     * the time left), a now-playing card, then the tracks queued by hand and
-     * the context's continuation.
+     * The queue pane, on the app's two-tier queue, in three sections:
+     * - History: the last tracks played anywhere in the library, newest first
+     *   (`historyStore`, the app's `recentlyPlayed`, which the player reloads
+     *   on every track change), dimmed, without the playing track. A click
+     *   plays from there the way the History view does: the list becomes the
+     *   context, so playback carries on into what came before.
+     * - Now playing · From {context}: the now-playing card.
+     * - Up next: the tracks queued by hand, then the context's continuation.
+     *
+     * Above them, one summary line, "Ends at 1:15 AM · 23 songs · 1 hr 24 min"
+     * (the wall clock when the list runs out, the songs left counting this
+     * one, the time left), and on the right the autoplay radio switch and
+     * Clear. The list opens on the now-playing card; History is above it.
      *
      * Queued rows are the reorderable tier, as in the queue panel: drag the
      * handle (a drop line marks the slot) or focus it and use Up / Down;
@@ -57,6 +68,21 @@
         }),
     );
     const parts = $derived(summaryParts(summary, now));
+
+    /** How many History rows to show. */
+    const HISTORY_ROWS = 10;
+    /** History without the playing track, newest first; playing from it queues all of it. */
+    const played = $derived(historyStore.tracks.filter((t) => t.id !== player.trackId));
+    /** The newest rows, shown in the order they played: the last one sits right above the playing track. */
+    const history = $derived(played.slice(0, HISTORY_ROWS).reverse());
+
+    // The store is reloaded on every track change; this catches up with plays made while it was closed.
+    void historyStore.load();
+
+    function playFromHistory(trackId: number) {
+        const ids = played.map((t) => t.id);
+        void player.playQueue(ids, Math.max(0, ids.indexOf(trackId)), "recently played");
+    }
 
     function formatTime(secs: number | null) {
         if (secs === null || !Number.isFinite(secs) || secs < 0) return "";
@@ -101,7 +127,7 @@
         announce = `${entry.title} plays next`;
     }
 
-    function queueNext(entry: QueueEntry) {
+    function queueNext(entry: { trackId: number; title: string }) {
         void player.playNext(entry.trackId);
         announce = `${entry.title} added to play next`;
     }
@@ -190,15 +216,25 @@
         return d.tops[Math.min(d.slot, d.tops.length - 1)] - 1;
     }
 
-    // The list keeps its scroll on a track change; bring the current card back into view.
+    /*
+     * The list keeps its scroll on a track change; bring the now-playing
+     * section back into view (History stays above it, a scroll away). The
+     * first time, and when History arrives under it, it jumps there.
+     */
+    let placed = false;
+    let lastRows = 0;
     $effect(() => {
         void player.trackId;
+        const rows = history.length;
         const el = list;
         if (!el) return;
         const card = el.querySelector<HTMLElement>("[data-now]");
         if (!card) return;
         const to = Math.max(0, card.offsetTop - 8);
-        if (reducedMotion.current || Math.abs(el.scrollTop - to) < 4) {
+        const first = !placed;
+        placed = true;
+        if (first || rows !== lastRows || reducedMotion.current || Math.abs(el.scrollTop - to) < 4) {
+            lastRows = rows;
             el.scrollTop = to;
             return;
         }
@@ -226,7 +262,7 @@
 
 {#snippet dot()}<span aria-hidden="true">{" · "}</span><span class="sr-only">, </span>{/snippet}
 
-{#snippet rowText(entry: QueueEntry)}
+{#snippet rowText(entry: Pick<QueueEntry, "title" | "artist" | "coverKey" | "remoteThumbnailUrl">)}
     <CoverArt
         seed={coverSeed(entry)}
         coverKey={entry.coverKey}
@@ -240,9 +276,11 @@
     </span>
 {/snippet}
 
-{#snippet sectionHeading(text: string, hint?: string)}
-    <div class="mt-6 mb-2 flex items-baseline justify-between gap-4 px-2">
-        <h4 class="truncate text-sm font-semibold first-letter:uppercase">{text}</h4>
+{#snippet sectionHeading(text: string, from?: string | null, hint?: string)}
+    <div class="mb-2 flex items-baseline justify-between gap-4 px-2">
+        <h4 class="text-muted-foreground truncate text-xs font-semibold">
+            <span class="tracking-[0.14em] uppercase">{text}</span>{#if from}{@render dot()}From {from}{/if}
+        </h4>
         {#if hint}
             <span class="text-muted-foreground shrink-0 text-xs">{hint}</span>
         {/if}
@@ -250,90 +288,144 @@
 {/snippet}
 
 <div class="flex h-full w-full flex-col">
-    <!-- Header. -->
-    <header class="flex shrink-0 items-end justify-between gap-6 pb-4">
-        <div class="min-w-0">
-            {#if queueStore.contextName}
-                <p class="text-muted-foreground text-xs font-semibold tracking-[0.14em] uppercase">Playing from</p>
-            {/if}
-            <h3
-                class="mt-1 truncate text-[clamp(1.5rem,2.2cqw,2rem)] leading-tight font-bold tracking-tight first-letter:uppercase"
+    <!-- Header: the summary line, then autoplay and Clear on the right. -->
+    <header class="flex shrink-0 items-center justify-between gap-6 pb-3">
+        <p class="text-muted-foreground min-w-0 truncate text-sm tabular-nums">
+            {#each parts as part, i (i)}{#if i > 0}{@render dot()}{/if}{part}{/each}
+        </p>
+        <div class="flex shrink-0 items-center gap-2">
+            <button
+                type="button"
+                class="focus-visible:ring-ring grid size-9 place-items-center rounded-full transition-colors duration-(--fs-quick) ease-(--fs-ease) focus-visible:ring-2 focus-visible:outline-none {radio.enabled
+                    ? 'bg-foreground/14 text-foreground hover:bg-foreground/20'
+                    : 'text-foreground/60 hover:bg-foreground/10 hover:text-foreground'}"
+                aria-label="Autoplay radio"
+                aria-pressed={radio.enabled}
+                title={radio.enabled
+                    ? "Autoplay radio is on: similar music plays when the queue runs out"
+                    : "Autoplay radio is off: playback stops when the queue runs out"}
+                onclick={() => radio.setEnabled(!radio.enabled)}
             >
-                {queueStore.contextName ?? "Up next"}
-            </h3>
-            {#if parts.length > 0}
-                <p class="text-muted-foreground mt-1 truncate text-sm tabular-nums">
-                    {#each parts as part, i (i)}{#if i > 0}{@render dot()}{/if}{part}{/each}
-                </p>
-            {/if}
+                <RadioIcon class="size-4 {radio.busy ? 'motion-safe:animate-pulse' : ''}" />
+            </button>
+            <button
+                type="button"
+                class="border-foreground/15 text-foreground/85 hover:bg-foreground/10 hover:text-foreground focus-visible:ring-ring inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors duration-(--fs-quick) ease-(--fs-ease) focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
+                title="Clear the tracks you queued"
+                disabled={manual.length === 0}
+                onclick={clear}
+            >
+                <ListXIcon class="size-4" />
+                Clear
+            </button>
         </div>
-        <button
-            type="button"
-            class="border-foreground/15 text-foreground/85 hover:bg-foreground/10 hover:text-foreground focus-visible:ring-ring inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors duration-(--fs-quick) ease-(--fs-ease) focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40"
-            title="Clear the tracks you queued"
-            disabled={manual.length === 0}
-            onclick={clear}
-        >
-            <ListXIcon class="size-4" />
-            Clear
-        </button>
     </header>
 
     <div
         bind:this={list}
-        class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2 pb-14 [scrollbar-width:none]"
+        class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pt-4 pb-14 [scrollbar-width:none]"
         style:mask-image={mask}
     >
+        <!-- History: dimmed, in the order played, the last one right above the playing track. -->
+        {#if history.length > 0}
+            <section class="mb-6" aria-label="History">
+                {@render sectionHeading("History")}
+                <ol aria-label="Recently played">
+                    {#each history as track (track.id)}
+                        <li
+                            class="group/row hover:bg-foreground/8 focus-within:bg-foreground/8 relative flex items-center gap-1 rounded-xl pr-1 pl-8 opacity-55 transition-[background-color,opacity] duration-(--fs-quick) ease-(--fs-ease) focus-within:opacity-100 hover:opacity-100"
+                        >
+                            <button
+                                type="button"
+                                class={rowButton}
+                                aria-label="Play {track.title}{track.artist ? ` by ${track.artist}` : ''} again"
+                                onclick={() => playFromHistory(track.id)}
+                            >
+                                {@render rowText(track)}
+                            </button>
+                            <span class={reveal}>
+                                <button
+                                    type="button"
+                                    class={iconButton}
+                                    aria-label="Queue {track.title} to play next"
+                                    title="Play next"
+                                    onclick={() => queueNext({ trackId: track.id, title: track.title })}
+                                >
+                                    <ListPlusIcon class="size-4" />
+                                </button>
+                            </span>
+                            <span class="text-muted-foreground w-11 shrink-0 text-right text-[13px] tabular-nums">
+                                {formatTime(track.durationSecs)}
+                            </span>
+                        </li>
+                    {/each}
+                </ol>
+            </section>
+        {/if}
+
         <!-- Now playing. -->
         {#if current}
-            <div
-                data-now
-                class="border-foreground/10 bg-foreground/8 relative flex items-center gap-4 overflow-hidden rounded-2xl border p-3 pr-4 shadow-[0_10px_40px_-18px_oklch(0_0_0/0.8)]"
-            >
-                <CoverArt
-                    seed={coverSeed(current)}
-                    coverKey={current.coverKey}
-                    src={current.remoteThumbnailUrl}
-                    class="size-14 rounded-lg shadow-md"
-                    glyph={false}
-                />
-                <div class="min-w-0 flex-1">
-                    <p
-                        class="text-foreground/75 flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase"
-                    >
-                        <PlayingBars animate={playing && !reducedMotion.current} class="text-foreground" />
-                        {playing ? "Now playing" : "Paused"}
-                    </p>
-                    <p class="mt-1 truncate text-base font-semibold">{current.title}</p>
-                    <p class="text-muted-foreground truncate text-sm">{current.artist ?? "Unknown artist"}</p>
+            <section data-now aria-label="Now playing">
+                {@render sectionHeading("Now playing", queueStore.contextName)}
+                <div
+                    class="border-foreground/10 bg-foreground/8 relative flex items-center gap-4 overflow-hidden rounded-2xl border p-3 pr-4 shadow-[0_10px_40px_-18px_oklch(0_0_0/0.8)]"
+                >
+                    <CoverArt
+                        seed={coverSeed(current)}
+                        coverKey={current.coverKey}
+                        src={current.remoteThumbnailUrl}
+                        class="size-14 rounded-lg shadow-md"
+                        glyph={false}
+                    />
+                    <div class="min-w-0 flex-1">
+                        <p
+                            class="text-foreground/75 flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase"
+                        >
+                            <PlayingBars animate={playing && !reducedMotion.current} class="text-foreground" />
+                            {playing ? "Now playing" : "Paused"}
+                        </p>
+                        <p class="mt-1 truncate text-base font-semibold">{current.title}</p>
+                        <p class="text-muted-foreground truncate text-sm">{current.artist ?? "Unknown artist"}</p>
+                    </div>
+                    <span class="text-muted-foreground text-xs tabular-nums">
+                        {formatTime(player.displaySecs)}{#if current.durationSecs}{" / "}{formatTime(current.durationSecs)}{/if}
+                    </span>
+                    <!-- Progress along the card's bottom edge. -->
+                    <span class="bg-foreground/10 absolute inset-x-0 bottom-0 h-[2px]" aria-hidden="true">
+                        <span
+                            class="bg-foreground/70 block h-full"
+                            style:width="{current.durationSecs
+                                ? Math.min(1, player.positionSecs / current.durationSecs) * 100
+                                : 0}%"
+                        ></span>
+                    </span>
                 </div>
-                <span class="text-muted-foreground text-xs tabular-nums">
-                    {formatTime(player.displaySecs)}{#if current.durationSecs}{" / "}{formatTime(current.durationSecs)}{/if}
-                </span>
-                <!-- Progress along the card's bottom edge. -->
-                <span class="bg-foreground/10 absolute inset-x-0 bottom-0 h-[2px]" aria-hidden="true">
-                    <span
-                        class="bg-foreground/70 block h-full"
-                        style:width="{current.durationSecs
-                            ? Math.min(1, player.positionSecs / current.durationSecs) * 100
-                            : 0}%"
-                    ></span>
-                </span>
-            </div>
+            </section>
         {/if}
+
+        <!-- Up next: queued by hand, then the context's continuation. -->
+        <div class="mt-8">
+            {@render sectionHeading(
+                "Up next",
+                null,
+                manual.length > 0 ? (player.loopQueue ? "On a loop · drag to reorder" : "Drag to reorder") : undefined,
+            )}
+        </div>
 
         {#if manual.length === 0 && upNext.length === 0}
             <div
-                class="border-foreground/15 mt-6 flex flex-col items-center rounded-2xl border border-dashed px-6 py-10 text-center"
+                class="border-foreground/15 flex flex-col items-center rounded-2xl border border-dashed px-6 py-10 text-center"
             >
                 <span class="bg-foreground/8 grid size-12 place-items-center rounded-full">
                     <ListEndIcon class="text-foreground/80 size-5" />
                 </span>
                 <p class="mt-4 text-base font-semibold">Nothing up next</p>
                 <p class="text-muted-foreground mt-1 max-w-xs text-sm">
-                    {player.repeat === "off"
-                        ? "Playback stops when this song ends. Queue songs from your library, or repeat the list."
-                        : "Repeat is on, so this keeps playing when the song ends."}
+                    {player.repeat !== "off"
+                        ? "Repeat is on, so this keeps playing when the song ends."
+                        : radio.enabled
+                          ? "Autoplay radio is on, so similar music plays when this song ends."
+                          : "Playback stops when this song ends. Queue songs from your library, or repeat the list."}
                 </p>
                 {#if player.repeat === "off"}
                     <button
@@ -350,7 +442,6 @@
 
         <!-- Queued by hand: the reorderable tier. -->
         {#if manual.length > 0}
-            {@render sectionHeading(player.loopQueue ? "Queue · on a loop" : "Queue", "Drag to reorder")}
             <ol class="relative" aria-label="Queue">
                 {#each manual as entry, k (entry.entryId)}
                     {@const dragged = drag !== null && drag.id === entry.entryId}
@@ -426,7 +517,11 @@
 
         <!-- The context's continuation. -->
         {#if upNext.length > 0}
-            {@render sectionHeading(queueStore.contextName ? `Next from ${queueStore.contextName}` : "Next up")}
+            {#if manual.length > 0}
+                <p class="text-muted-foreground mt-4 mb-1 truncate px-2 text-xs first-letter:uppercase">
+                    {queueStore.contextName ? `Then from ${queueStore.contextName}` : "After your queue"}
+                </p>
+            {/if}
             <ol aria-label="Next up">
                 {#each upNext as entry, index (`${entry.trackId}-${index}`)}
                     <li

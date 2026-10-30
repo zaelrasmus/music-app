@@ -168,13 +168,18 @@ Phase 2: into the app (S5-S7).
 
 Phase 3: feedback from the live check (S8).
 
-- [ ] T11 (S8a-S8d) Rework the app's fullscreen player: square cover with a
+- [x] T11 (S8a-S8d) Rework the app's fullscreen player: square cover with a
       colour-glow border + bottom spectrum bars with a glowing line wave;
       remove the lyric glow; queue with History (from `recentlyPlayed`),
       "Now playing · From …", radio toggle; blurred cover backdrop; palette
       from the artwork pixels with the seed palette as fallback. Route:
-      background worker (one writer: all in `src/components/fullscreen/**`).
-      Commit: -
+      background worker mvvj63na-3-grlr. No frontend test runner. Checks:
+      `bun run check` 0 errors / same 4 old warnings, `bun run build` ok;
+      parent re-ran check + frontend_boundary 5; no glow left on the lyric
+      line. History reads in play order above Now playing (as ref E); a
+      History click plays the history list (like the History view). Not
+      seen live. Commit: see `git log` (feat(desktop): rework the
+      fullscreen player from feedback)
 
 ## Log
 

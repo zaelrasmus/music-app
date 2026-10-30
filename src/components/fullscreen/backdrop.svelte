@@ -4,13 +4,32 @@
     import type { Palette } from "$lib/fullscreen/palette";
 
     /**
-     * The opaque backdrop: a near-black base tinted with the cover's hue, two
-     * large soft blobs in `deep` and `deep2` that drift slowly, a vignette and
-     * a faint grain. It does not react to the music: the visualizer is the
-     * only thing that moves with it. A track change crossfades to the new
-     * palette. Reduced motion: no drift.
+     * The opaque backdrop: a near-black base tinted with the cover's hue, then
+     * the cover art itself -- enlarged, heavily blurred and darkened, under a
+     * scrim so light text keeps AA over any cover -- then a vignette and a
+     * faint grain. A track change crossfades from the old art to the new.
+     *
+     * With no art (or art that fails to load) the generated look takes its
+     * place: two large soft blobs in `deep` and `deep2` that drift slowly,
+     * crossfading to the new palette on a track change. Reduced motion: no
+     * drift. Nothing here reacts to the music: the visualizer is the only
+     * thing that moves with it.
+     *
+     * The art is shown without `crossOrigin`, so it shows whatever its host
+     * allows; reading its colours is `readArtworkPalette`'s job.
      */
-    let { palette, seed }: { palette: Palette; seed: string } = $props();
+    interface Props {
+        palette: Palette;
+        seed: string;
+        /** The cover's URL (stored artwork, then the provider's thumbnail), if any. */
+        art: string | null;
+    }
+
+    let { palette, seed, art }: Props = $props();
+
+    /** The last URL that failed to load: its track gets the generated look. */
+    let failed = $state<string | null>(null);
+    const generated = $derived(art === null || failed === art);
 
     // Inline fractal noise; tiled, so it costs one small texture.
     const grain =
@@ -19,9 +38,29 @@
 
 <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
     <div class="absolute inset-0" style:background-color="oklch(0.12 0.022 {palette.hue})"></div>
+
+    <!-- One layer per URL, so the old art fades out while the new one fades in once it has loaded. -->
+    {#each art ? [art] : [] as url (url)}
+        <img
+            src={url}
+            alt=""
+            decoding="async"
+            draggable="false"
+            class="art"
+            onload={(event) => ((event.currentTarget as HTMLImageElement).style.opacity = "1")}
+            onerror={() => (failed = url)}
+            out:fade={{ duration: DURATION.slow * 3 }}
+        />
+    {/each}
+    <div
+        class="absolute inset-0 bg-black/45 transition-opacity duration-[960ms] ease-(--fs-ease)"
+        class:opacity-0={generated}
+    ></div>
+
     {#key seed}
         <div
-            class="absolute inset-0"
+            class="absolute inset-0 transition-opacity duration-[960ms] ease-(--fs-ease)"
+            class:opacity-0={!generated}
             in:fade={{ duration: DURATION.slow * 3 }}
             out:fade={{ duration: DURATION.slow * 3 }}
         >
@@ -40,6 +79,23 @@
 </div>
 
 <style>
+    /*
+     * Enlarged past the window so the blur's soft edges fall outside it, and
+     * darkened before the scrim. Static once loaded, so the blur is drawn once.
+     */
+    .art {
+        position: absolute;
+        inset: -12%;
+        width: 124%;
+        height: 124%;
+        max-width: none;
+        object-fit: cover;
+        /* Shown once loaded (set on `load`), so a slow cover fades in instead of popping. */
+        opacity: 0;
+        filter: blur(72px) saturate(1.3) brightness(0.5);
+        transition: opacity 960ms var(--fs-ease);
+    }
+
     /* Radial gradients that fade to transparent are soft on their own: no element blur. */
     .blob {
         position: absolute;

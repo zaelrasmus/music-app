@@ -1,60 +1,50 @@
 <script lang="ts">
     import type { VisualizerFrame } from "$lib/api/visualizer";
     import { fitCanvas, onFrame, reducedMotion } from "$lib/fullscreen/motion.svelte";
-    import type { Palette } from "$lib/fullscreen/palette";
+    import { oklch, oklchParts, type Palette } from "$lib/fullscreen/palette";
     import type { VisualizerFeed } from "$lib/fullscreen/visualizer-feed";
 
     /**
-     * Visualizer "Halo", simplified: one canvas over the backdrop, plain
-     * fills and strokes only (no blur, no shadow, no additive blending).
-     * - 96 solid round-cap bars around the cover, 48 per side mirrored left /
-     *   right, lows at the top (the kick is a crown). Each bar has one solid
-     *   colour, stepped from `vivid` at the top to `vivid2` at the bottom;
-     *   they stand on a faint hairline circle.
-     * - One faint filled wave along the bottom edge from the low bins, lows in
-     *   the middle, falling off to the edges. The core sends no waveform, so
-     *   the wave is drawn from the spectrum's low end.
+     * The visualizer's canvas, along the bottom edge of the window (the
+     * cover's glowing border is the hero's):
+     * - Full-width translucent vertical bars from the spectrum, lows on the
+     *   left, coloured across the width from `vivid` through `vivid2` to
+     *   `vivid3`, each with a slightly brighter top edge.
+     * - A smooth line wave over the bar tops: a curve through the bar heights,
+     *   smoothed across neighbours and over time so it rides the bars without
+     *   jittering, a little above them. It is the one glowing thing here: a
+     *   few wide, faint strokes under a bright thin one (no blur, no shadow,
+     *   no additive blending), with a faint fill below it and a fainter echo
+     *   line above.
      *
      * Fed by the core's analysis (`VisualizerFeed`). A pause, a stalled feed
      * or one that never started all read as silence, so the bars sink to
-     * short resting ticks and the wave flattens instead of freezing. Reduced
-     * motion: slow-smoothed levels and shorter bars, so the music still
-     * shows, calmly.
-     *
-     * Ported from the design lab (`design/src/screens/fullscreen/mix/MixHalo.svelte`).
+     * short resting blocks and the wave flattens instead of freezing. Reduced
+     * motion: slow-smoothed levels, shorter bars and no drift in the wave, so
+     * the music still shows, calmly.
      */
     interface Props {
-        /** The cover's box; the bars are drawn around it, wherever it is. */
-        disc: HTMLElement | null;
         palette: Palette;
         feed: VisualizerFeed;
     }
 
-    let { disc, palette, feed }: Props = $props();
+    let { palette, feed }: Props = $props();
 
     let canvas = $state<HTMLCanvasElement | null>(null);
 
-    const SIDE = 48;
-    const heights = new Float32Array(SIDE);
-    const wave = new Float32Array(64);
+    const MAX_BARS = 64;
+    const heights = new Float32Array(MAX_BARS);
+    const crest = new Float32Array(MAX_BARS);
     let flow = 0;
 
-    /** `oklch(L C H)` as numbers; the palette's colours are written this way. */
-    function oklchParts(colour: string): [number, number, number] {
-        const m = colour.match(/oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)/);
-        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0.74, 0.14, 0];
-    }
+    const stops = $derived([palette.vivid, palette.vivid2, palette.vivid3].map(oklchParts));
 
-    /** One colour per bar, top to bottom: `vivid` to `vivid2` by the short way round the hue circle. */
-    const barColours = $derived.by(() => {
-        const [l1, c1, h1] = oklchParts(palette.vivid);
-        const [l2, c2, h2] = oklchParts(palette.vivid2);
-        const dh = ((h2 - h1 + 540) % 360) - 180;
-        return Array.from({ length: SIDE }, (_, i) => {
-            const t = i / (SIDE - 1);
-            return `oklch(${(l1 + (l2 - l1) * t).toFixed(3)} ${(c1 + (c2 - c1) * t).toFixed(3)} ${((h1 + dh * t + 360) % 360).toFixed(1)})`;
-        });
-    });
+    /** A gradient across the width through the palette's three colours, at one alpha. */
+    function across(ctx: CanvasRenderingContext2D, width: number, alpha: number): CanvasGradient {
+        const gradient = ctx.createLinearGradient(0, 0, width, 0);
+        stops.forEach((stop, k) => gradient.addColorStop(k / (stops.length - 1), oklch(stop, alpha)));
+        return gradient;
+    }
 
     /** A bin by fractional index, linearly interpolated. */
     function bin(f: VisualizerFrame, at: number): number {
@@ -66,26 +56,16 @@
         return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
     }
 
-    /** A smooth closed wave through `values` (0..1) along the bottom edge. */
-    function wavePath(values: Float32Array, width: number, height: number, lift: number, wobble: number, shift: number) {
+    /** An open curve through the points (`xs`, `ys`), from the left edge to the right edge. */
+    function curve(xs: number[], ys: number[], width: number): Path2D {
         const path = new Path2D();
-        const n = values.length;
-        const step = width / (n - 1);
-        const y = (j: number) =>
-            height -
-            lift * (0.1 + 0.9 * values[j]) -
-            Math.sin(j * 0.32 + shift) * wobble -
-            Math.sin(j * 0.11 - shift * 0.6) * wobble * 0.8;
-        path.moveTo(-2, height + 2);
-        path.lineTo(-2, y(0));
+        const n = xs.length;
+        path.moveTo(-2, ys[0]);
+        path.lineTo(xs[0], ys[0]);
         for (let j = 0; j < n - 1; j++) {
-            const x0 = j * step;
-            const x1 = (j + 1) * step;
-            path.quadraticCurveTo(x0, y(j), (x0 + x1) / 2, (y(j) + y(j + 1)) / 2);
+            path.quadraticCurveTo(xs[j], ys[j], (xs[j] + xs[j + 1]) / 2, (ys[j] + ys[j + 1]) / 2);
         }
-        path.lineTo(width + 2, y(n - 1));
-        path.lineTo(width + 2, height + 2);
-        path.closePath();
+        path.quadraticCurveTo(xs[n - 1], ys[n - 1], width + 2, ys[n - 1]);
         return path;
     }
 
@@ -101,72 +81,81 @@
         ctx.clearRect(0, 0, width, height);
 
         // Smoothing: meter-like when moving, slow and calm when motion is reduced.
-        const up = still ? 2.4 : 22;
-        const down = still ? 1.6 : 9;
+        const up = still ? 2.4 : 20;
+        const down = still ? 1.6 : 8;
 
-        // ---- Cover geometry, read every frame so the bars follow the glide.
-        let cx = width / 2;
-        let cy = height * 0.42;
-        let r = Math.min(width, height) * 0.2;
-        if (disc) {
-            const box = canvas.getBoundingClientRect();
-            const rect = disc.getBoundingClientRect();
-            if (rect.width > 0 && box.width > 0) {
-                // The shell's enter transition scales the window; work in canvas pixels.
-                const k = width / box.width;
-                cx = (rect.left + rect.width / 2 - box.left) * k;
-                cy = (rect.top + rect.height / 2 - box.top) * k;
-                r = (rect.width / 2) * k;
-            }
+        // ---- Bars: about one per 38px, the full width.
+        const count = Math.max(20, Math.min(MAX_BARS, Math.round(width / 38)));
+        const slot = width / count;
+        const gap = Math.max(3, slot * 0.14);
+        const zone = Math.min(220, Math.max(96, height * 0.2)) * (still ? 0.8 : 1);
+        const rest = 0.08;
+        for (let i = 0; i < count; i++) {
+            const t = i / (count - 1);
+            // Upper bins carry less energy: lift them so the row stays level.
+            const target = Math.min(1, Math.pow(bin(f, 0.5 + t * 50), 1.3) * (1 + t * 0.9));
+            heights[i] += (target - heights[i]) * Math.min(1, dt * (target > heights[i] ? up : down));
+        }
+        const top = (h: number) => height - zone * (rest + (1 - rest) * h);
+
+        ctx.fillStyle = across(ctx, width, 0.17);
+        for (let i = 0; i < count; i++) {
+            const y = top(heights[i]);
+            ctx.fillRect(i * slot + gap / 2, y, slot - gap, height - y);
+        }
+        ctx.fillStyle = across(ctx, width, 0.38);
+        for (let i = 0; i < count; i++) {
+            ctx.fillRect(i * slot + gap / 2, top(heights[i]), slot - gap, 2);
         }
 
-        // ---- The wave, drawn first: the bars and the cover sit in front of it.
-        const n = wave.length;
-        for (let j = 0; j < n; j++) {
-            const d = Math.abs(j / (n - 1) - 0.5) * 2;
-            const target = Math.min(1, bin(f, 1 + d * 14) * 1.25) * (1 - 0.55 * d * d);
-            wave[j] += (target - wave[j]) * Math.min(1, dt * (target > wave[j] ? up : down) * 0.6);
+        // ---- The wave: through the bar heights, smoothed across neighbours and in time.
+        for (let i = 0; i < count; i++) {
+            const left = heights[Math.max(0, i - 1)];
+            const right = heights[Math.min(count - 1, i + 1)];
+            const target = (left + 2 * heights[i] + right) / 4;
+            crest[i] += (target - crest[i]) * Math.min(1, dt * (still ? 1.6 : 7));
         }
-        flow += dt * (still ? 0.15 : 0.5 + energy * 0.8) * active;
-        const lift = height * 0.11;
-        const wobble = height * 0.007 * (0.4 + energy) * (0.3 + 0.7 * active);
-        const fill = ctx.createLinearGradient(0, height - lift, 0, height);
-        fill.addColorStop(0, palette.vividAlpha(0.14));
-        fill.addColorStop(1, palette.vividAlpha(0.04));
+        flow += dt * (still ? 0 : 0.6 + energy * 0.9) * active;
+        const wobble = still ? 0 : zone * 0.035 * (0.4 + energy) * active;
+        const lift = zone * 0.14;
+        const xs: number[] = [];
+        const ys: number[] = [];
+        const echo: number[] = [];
+        for (let i = 0; i < count; i++) {
+            xs.push((i + 0.5) * slot);
+            const y = top(crest[i]) - lift;
+            ys.push(y - Math.sin(i * 0.45 + flow) * wobble);
+            echo.push(y - zone * 0.12 - Math.sin(i * 0.3 - flow * 0.7) * wobble * 1.4);
+        }
+        const line = curve(xs, ys, width);
+
+        // A faint fill below the line, fading to nothing at the bottom.
+        const under = new Path2D(line);
+        under.lineTo(width + 2, height + 2);
+        under.lineTo(-2, height + 2);
+        under.closePath();
+        const fill = ctx.createLinearGradient(0, height - zone * 1.2, 0, height);
+        fill.addColorStop(0, palette.vividAlpha(0.08));
+        fill.addColorStop(1, palette.vividAlpha(0));
         ctx.fillStyle = fill;
-        ctx.fill(wavePath(wave, width, height, lift, wobble, flow));
-
-        // ---- Bars.
-        const gap = Math.max(8, r * 0.06);
-        const inner = r + gap;
-        const reach = r * 0.34;
-        const barWidth = Math.max(2, ((Math.PI * 2 * inner) / (SIDE * 2)) * 0.42);
-
-        // The hairline the bars stand on.
-        ctx.strokeStyle = palette.vividAlpha(0.2);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(cx, cy, inner - barWidth, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.fill(under);
 
         ctx.lineCap = "round";
-        ctx.lineWidth = barWidth;
-        for (let i = 0; i < SIDE; i++) {
-            const t = i / (SIDE - 1);
-            // Upper bins carry less energy: lift them so the ring stays round.
-            const target = Math.min(1, Math.pow(bin(f, 0.5 + t * 46), 1.45) * (1.1 + t * 0.9));
-            heights[i] += (target - heights[i]) * Math.min(1, dt * (target > heights[i] ? up : down));
-            const length = reach * (0.06 + 0.94 * heights[i]) * (still ? 0.8 : 1);
-            const a = ((i + 0.5) / SIDE) * Math.PI;
-            const sx = Math.sin(a);
-            const sy = -Math.cos(a);
-            ctx.strokeStyle = barColours[i];
-            ctx.beginPath();
-            ctx.moveTo(cx + sx * inner, cy + sy * inner);
-            ctx.lineTo(cx + sx * (inner + length), cy + sy * (inner + length));
-            ctx.moveTo(cx - sx * inner, cy + sy * inner);
-            ctx.lineTo(cx - sx * (inner + length), cy + sy * (inner + length));
-            ctx.stroke();
+        ctx.lineJoin = "round";
+        // The echo: one faint line above.
+        ctx.strokeStyle = across(ctx, width, 0.22);
+        ctx.lineWidth = 1.5;
+        ctx.stroke(curve(xs, echo, width));
+        // The glow: wide faint strokes, then the bright line.
+        for (const [lineWidth, alpha] of [
+            [14, 0.06],
+            [8, 0.12],
+            [4, 0.24],
+            [2, 0.95],
+        ]) {
+            ctx.strokeStyle = across(ctx, width, alpha);
+            ctx.lineWidth = lineWidth;
+            ctx.stroke(line);
         }
     });
 </script>

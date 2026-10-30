@@ -1,14 +1,19 @@
 <script lang="ts">
+    import { fade } from "svelte/transition";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
     import CoverArt from "$components/cover-art.svelte";
     import { coverSeed } from "$lib/cover";
+    import { DURATION } from "$lib/fullscreen/motion.svelte";
     import type { NowPlaying } from "$lib/fullscreen/now-playing.svelte";
+    import type { Palette } from "$lib/fullscreen/palette";
 
     /**
-     * Cover, title and artist. In the split layout the cover is a rounded
-     * square and the text sits left under it; centred (visualizer) it rounds
-     * into a plain circle for the bars to stand around, and the text centres
-     * under it. `disc` is the cover's box, for the halo to draw around.
+     * Cover, title and artist. The cover is a rounded square in both layouts.
+     * In the split layout the text sits left under it; centred (visualizer)
+     * the text centres under it and the cover gains a thin border in a
+     * gradient of the cover's colours with a soft glow of the same gradient
+     * behind it -- one of the two glows the visualizer has (the other is its
+     * line wave). A palette change crossfades the border.
      *
      * The cover is the app's real artwork (stored cover, then the provider's
      * thumbnail) over the generated gradient. No heart: the app has no likes
@@ -17,45 +22,61 @@
     interface Props {
         centred: boolean;
         track: NowPlaying | null;
-        disc?: HTMLElement | null;
+        palette: Palette;
     }
 
-    let { centred, track, disc = $bindable(null) }: Props = $props();
+    let { centred, track, palette }: Props = $props();
+
+    const border = $derived(`linear-gradient(135deg, ${palette.vivid}, ${palette.vivid2} 52%, ${palette.vivid3})`);
 </script>
 
 <div class="flex w-full flex-col {centred ? 'items-center' : 'items-start'}">
     <div
-        bind:this={disc}
         data-flip="scale"
-        class="relative shrink-0 overflow-hidden shadow-[0_24px_60px_-12px_oklch(0_0_0/0.65)] transition-[border-radius] duration-[640ms] ease-(--fs-ease-emph) {centred
-            ? 'rounded-[50%]'
-            : 'rounded-[calc(var(--fs-cover)*0.045)]'}"
+        class="cover relative shrink-0"
         style:width="var(--fs-cover)"
         style:height="var(--fs-cover)"
     >
-        {#if track}
-            <CoverArt
-                seed={coverSeed(track)}
-                coverKey={track.coverKey}
-                src={track.remoteThumbnailUrl}
-                class="size-full rounded-none"
-            />
-        {:else}
-            <div class="bg-muted grid size-full place-items-center">
-                <ListMusicIcon class="text-muted-foreground size-1/4" />
-            </div>
-        {/if}
+        <!-- The border and its glow, drawn outside the cover's box. -->
         <div
-            class="ring-foreground/10 pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset"
+            class="pointer-events-none absolute inset-0 transition-opacity duration-[640ms] ease-(--fs-ease) {centred
+                ? 'opacity-100'
+                : 'opacity-0'}"
             aria-hidden="true"
-        ></div>
+        >
+            {#key border}
+                <div class="absolute inset-0" transition:fade={{ duration: DURATION.slow * 3 }}>
+                    <div class="glow" style:background-image={border}></div>
+                    <div class="edge" style:background-image={border}></div>
+                </div>
+            {/key}
+        </div>
+
+        <div class="frame relative size-full overflow-hidden shadow-[0_24px_60px_-12px_oklch(0_0_0/0.65)]">
+            {#if track}
+                <CoverArt
+                    seed={coverSeed(track)}
+                    coverKey={track.coverKey}
+                    src={track.remoteThumbnailUrl}
+                    class="size-full rounded-none"
+                />
+            {:else}
+                <div class="bg-muted grid size-full place-items-center">
+                    <ListMusicIcon class="text-muted-foreground size-1/4" />
+                </div>
+            {/if}
+            <div
+                class="ring-foreground/10 pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset"
+                aria-hidden="true"
+            ></div>
+        </div>
     </div>
 
     {#if track}
         <h2
             data-flip="scale"
             class="selectable max-w-full truncate leading-tight font-bold tracking-tight {centred
-                ? 'mt-[calc(var(--fs-cover)*0.22)] text-[clamp(1.5rem,2.3cqw,2.125rem)]'
+                ? 'mt-[clamp(1.5rem,4.5cqh,2.75rem)] text-[clamp(1.5rem,2.3cqw,2.125rem)]'
                 : 'mt-[clamp(1.25rem,3.2cqh,2.25rem)] text-[clamp(1.375rem,1.9cqw,1.875rem)]'}"
         >
             {track.title}
@@ -72,3 +93,33 @@
         <p class="text-muted-foreground mt-6 text-xl font-semibold">Nothing playing</p>
     {/if}
 </div>
+
+<style>
+    .cover {
+        --radius: calc(var(--fs-cover) * 0.045);
+    }
+
+    .frame {
+        border-radius: var(--radius);
+    }
+
+    /* A 3px ring: the gradient, with the cover's own box cut out of it. */
+    .edge {
+        position: absolute;
+        inset: -3px;
+        padding: 3px;
+        border-radius: calc(var(--radius) + 3px);
+        mask:
+            linear-gradient(#000 0 0) content-box exclude,
+            linear-gradient(#000 0 0);
+    }
+
+    /* The same gradient, blurred, behind the cover. */
+    .glow {
+        position: absolute;
+        inset: -6px;
+        border-radius: calc(var(--radius) + 6px);
+        filter: blur(22px);
+        opacity: 0.55;
+    }
+</style>

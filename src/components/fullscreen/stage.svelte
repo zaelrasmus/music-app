@@ -11,6 +11,8 @@
     import OffsetControl from "$components/fullscreen/offset-control.svelte";
     import QueuePane from "$components/fullscreen/queue-pane.svelte";
     import { coverSeed } from "$lib/cover";
+    import { covers } from "$lib/covers.svelte";
+    import { readArtworkPalette } from "$lib/fullscreen/artwork-palette";
     import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
     import {
         asleep,
@@ -22,7 +24,7 @@
         type FlipSnapshot,
     } from "$lib/fullscreen/motion.svelte";
     import type { NowPlaying } from "$lib/fullscreen/now-playing.svelte";
-    import { paletteFor } from "$lib/fullscreen/palette";
+    import { paletteFor, type Palette } from "$lib/fullscreen/palette";
     import { VisualizerFeed } from "$lib/fullscreen/visualizer-feed";
     import { lyricsStore } from "$lib/lyrics.svelte";
 
@@ -33,9 +35,9 @@
      * transport, volume) vertically centred, the mode's pane on the right with
      * the mode switch at its bottom centre (in lyrics, the lyric offset sits
      * level with it on the pane's left edge). Visualizer: the column glides to
-     * the centre, the cover grows into a plain circle, the bars draw around
-     * it, and the mode switch sits above the seek. Exit is bottom-right in
-     * every mode. The glide is FLIP: positions are snapshot before the DOM
+     * the centre, the cover grows and gains a glowing border, the spectrum
+     * bars and their line wave run along the bottom edge, and the mode switch
+     * sits above the seek. Exit is bottom-right in every mode. The glide is FLIP: positions are snapshot before the DOM
      * switches layout and every `[data-flip]` element animates from there.
      *
      * Idle (lyrics and visualizer; never in the queue, where you are working
@@ -53,11 +55,31 @@
     const PANEL_ID = "fullscreen-panel";
 
     const seed = $derived(track ? coverSeed(track) : "untitled");
-    const palette = $derived(paletteFor(seed));
+    /** The cover's URL, the hero's way: stored artwork first, then the provider's thumbnail. */
+    const art = $derived(track ? (covers.url(track.coverKey) ?? track.remoteThumbnailUrl) : null);
     const centred = $derived(fullscreen.mode === "visualizer");
 
+    /*
+     * Colours from the artwork's pixels when they can be read, else from the
+     * seed. Until the new cover is read the previous answer stays, so a track
+     * change does not flash the seed's colours between two covers.
+     */
+    let measured = $state<{ art: string; palette: Palette } | null>(null);
+    $effect(() => {
+        const url = art;
+        const fallback = paletteFor(seed);
+        if (url === null) return;
+        let current = true;
+        void readArtworkPalette(url).then((found) => {
+            if (current) measured = { art: url, palette: found ?? fallback };
+        });
+        return () => {
+            current = false;
+        };
+    });
+    const palette = $derived(art !== null && measured ? measured.palette : paletteFor(seed));
+
     let layout = $state<HTMLElement | null>(null);
-    let disc = $state<HTMLElement | null>(null);
     let controlsHeight = $state(0);
     let keyboardFocus = $state(false);
 
@@ -113,11 +135,11 @@
     {onfocusin}
     onfocusout={() => (keyboardFocus = false)}
 >
-    <Backdrop {palette} {seed} />
+    <Backdrop {palette} {seed} {art} />
 
     {#if centred}
         <div class="absolute inset-0" transition:fade={{ duration: DURATION.slow * 2 }}>
-            <Halo {disc} {palette} {feed} />
+            <Halo {palette} {feed} />
         </div>
     {/if}
 
@@ -132,9 +154,9 @@
     <div bind:this={layout} class="absolute inset-0">
         <!-- The player column. -->
         <section class="column absolute flex flex-col justify-center" aria-label="Player">
-            <!-- One structure in both layouts, so the same nodes glide (FLIP) and the halo keeps its cover. -->
+            <!-- One structure in both layouts, so the same nodes glide (FLIP). -->
             <div class="flex min-h-0 justify-center {centred ? 'flex-1 items-center' : ''}">
-                <Hero {centred} {track} bind:disc />
+                <Hero {centred} {track} {palette} />
             </div>
             <!-- Where the mode switch sits in the visualizer; drawn by the root so it can glide. -->
             <div
@@ -161,7 +183,7 @@
                         in:fade={{ duration: DURATION.slow, delay: DURATION.quick }}
                     >
                         {#if fullscreen.mode === "lyrics"}
-                            <LyricsPane {palette} durationSecs={track?.durationSecs ?? null} />
+                            <LyricsPane durationSecs={track?.durationSecs ?? null} />
                         {:else}
                             <QueuePane />
                         {/if}
@@ -170,7 +192,7 @@
             </div>
         {:else}
             <div id={PANEL_ID} class="sr-only" role="tabpanel" aria-label="Visualizer">
-                A visualizer drawn around the cover from the music.
+                A visualizer drawn from the music along the bottom of the screen.
             </div>
         {/if}
     </div>

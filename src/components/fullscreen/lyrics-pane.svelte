@@ -11,7 +11,6 @@
     import LyricGap from "$components/fullscreen/lyric-gap.svelte";
     import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
     import { DURATION, easeEmphasized, onFrame, reducedMotion } from "$lib/fullscreen/motion.svelte";
-    import type { Palette } from "$lib/fullscreen/palette";
     import { advance, freshClock, lyricsStore, type LyricLine } from "$lib/lyrics.svelte";
     import { player } from "$lib/player.svelte";
 
@@ -20,9 +19,9 @@
      * offset and manual-scroll hold as the lyrics panel, drawn the lab's way.
      *
      * - Synced: every line is a button (hover shows its time, click seeks).
-     *   The active line is full size, bold and bright with a soft glow in the
-     *   cover's colour, brightening left to right with the line's progress (an
-     *   estimate: LRC has no word timing); the others are smaller, past ones
+     *   The active line is full size, bold and bright, brightening left to
+     *   right with the line's progress (an estimate: LRC has no word timing;
+     *   no glow, the user cut it); the others are smaller, past ones
      *   dimmer than upcoming, blurred by distance (0 / 1 / 2 / 3 px). The list
      *   scrolls with an eased tween to keep the active line at 40% of the
      *   pane. Gaps are three dots.
@@ -36,12 +35,11 @@
      * Ported from the design lab (`design/src/screens/fullscreen/mix/MixLyrics.svelte`).
      */
     interface Props {
-        palette: Palette;
         /** The track's length, for the last line's progress. */
         durationSecs: number | null;
     }
 
-    let { palette, durationSecs }: Props = $props();
+    let { durationSecs }: Props = $props();
 
     const lyrics = $derived(lyricsStore.lyrics);
     const status = $derived(lyricsStore.status);
@@ -261,9 +259,7 @@
                                 class:line-active={isActive}
                                 style:scale={isActive ? 1 : 0.84}
                                 style:opacity={isActive ? 1 : !following ? 0.62 : past ? 0.3 : 0.5}
-                                style:filter={isActive
-                                    ? `drop-shadow(0 0 28px ${palette.vividAlpha(0.32)})`
-                                    : `blur(${blurFor(i)}px)`}
+                                style:filter="blur({isActive ? 0 : blurFor(i)}px)"
                                 aria-current={isActive ? "true" : undefined}
                                 aria-label={gap && at !== null ? `Instrumental break at ${formatTime(at)}` : undefined}
                                 disabled={at === null}
