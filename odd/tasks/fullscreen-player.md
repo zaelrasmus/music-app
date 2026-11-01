@@ -331,6 +331,15 @@ Phase 4: second feedback round (S9).
   tap: 2 and 1 failures in two runs, all from the same network / timing
   family. The integration failures are pre-existing and environmental, not
   caused by T8. Baseline worktree removed.
+- L20 (2026-11-01) User after the live check of T12-T14: "ok, it seems
+  good. I can build and ship it?" Release checks: desktop build and tests
+  ok; Svelte check 0 errors / 4 old warnings, build ok; Android core
+  (`build-rust.sh x86_64 debug`) builds, its one warning (`media_controls.rs`
+  unused `Receiver`) predates this branch; `src-tauri/Cargo.toml` differs
+  only in line endings. User: "its working. Merge to main now". Feature
+  CLOSED; `feature/fullscreen-player` fast-forwarded into local `main`, not
+  pushed. Open, non-blocking: visualizer tuning by ear; flaky integration
+  tests (L12); playlist cover unknown after a restart; lyric glow removed.
 - L19 (2026-10-30) User chose "Toggle in the fullscreen player": a small
   button in fullscreen switches between the song's and the playlist's cover,
   remembered for next time, for every playlist; library, recently played and
