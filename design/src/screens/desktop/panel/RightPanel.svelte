@@ -36,20 +36,23 @@
 	 * state, so it does not close and reopen ("no flash"). Only opening and
 	 * closing animate.
 	 *
-	 * Docked, the lab's "Panel frame" decides its look (never a line, L9: the
-	 * sidebar needs none because its content looks nothing like the view, but
-	 * the panel lists the same rows as the view, so it needs some separation):
-	 * - region (default): an area of the window, full height and flush right
-	 *   like the sidebar on the left, set apart by a 3% tone only, with one
-	 *   8px rounded corner where it tucks under the title bar (Windows 11's
-	 *   content pane): square read as rigid (L12), 12px as too soft (L13);
-	 * - card: inset `CARD_GAP`, 12px radius, a 4% lift.
+	 * Docked, the "Title bar" lab section's Right panel setting decides its
+	 * place and look (`rightPanel.place`, S41d; never a line, L9: the sidebar
+	 * needs none because its content looks nothing like the view, but the
+	 * panel lists the same rows as the view, so it needs some separation):
+	 * - In the bar (default): a region of the window, full height and flush
+	 *   right like the sidebar on the left, set apart by a 3% tone only, with
+	 *   one 8px rounded corner (Windows 11's content pane): square read as
+	 *   rigid (L12), 12px as too soft (L13). It runs up into the title bar
+	 *   (below);
+	 * - Card below: under the title bar, inset `CARD_GAP`, 12px radius, a 4%
+	 *   lift.
 	 * Floating is always a card with a shadow and a faint edge: it really lies
 	 * over the content, and the different shape says so.
 	 *
-	 * "Reaches the title bar" (docked region only): the panel starts at the
-	 * window's top edge instead of under the title bar strip, and its header
-	 * becomes that strip's height. The header stops short of the title bar's
+	 * In the bar (docked only): the panel starts at the window's top edge
+	 * instead of under the title bar strip, and its header becomes that
+	 * strip's height, the tab icons in the bar's row. The header stops short of the title bar's
 	 * panel button and the stage's window buttons, which stay on top (the button
 	 * then closes the panel, so the header drops its own X). The header's empty
 	 * space still drags the window: the stage drags from any non-interactive
@@ -104,10 +107,10 @@
 	/** A floating panel keeps a margin inside a narrow window. */
 	const width = $derived(floating ? Math.max(Math.min(rightPanel.width, available - 2 * CARD_GAP), 0) : rightPanel.width);
 	const open = $derived(rightPanel.open);
-	/** Floating is always a card; docked follows the lab's frame choice. */
-	const card = $derived(floating || rightPanel.frame === "card");
+	/** Floating is always a card; docked follows the place: in the bar a region, below it a card. */
+	const card = $derived(floating || rightPanel.place === "card");
 	const inset = $derived(card ? CARD_GAP : 0);
-	const raised = $derived(rightPanel.reachTop && !card && titlebarHeight > 0);
+	const raised = $derived(!card && titlebarHeight > 0);
 
 	/**
 	 * The blurred cover's strength: the lab's quiet tint on Queue, Details and
@@ -303,9 +306,9 @@
 	-->
 	<!--
 	  The tone: a few percent of the foreground over the window's surface. A
-	  region's is quieter, since its straight edge only needs to read as a change
-	  of area. A region pads its top by the card's gap instead, so the tabs sit
-	  at the same height in both frames, level with the sidebar's first row.
+	  region's (In the bar) is quieter, since its straight edge only needs to read
+	  as a change of area. Before the bar is measured a region pads its top by
+	  the card's gap, so the tabs sit at a card's height.
 	-->
 	<div
 		class="pointer-events-none absolute inset-0 {card ? 'bg-foreground/[0.04]' : 'bg-foreground/[0.03]'}"

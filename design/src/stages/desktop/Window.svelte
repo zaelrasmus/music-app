@@ -1,26 +1,23 @@
 <script lang="ts">
-	import AudioLines from "@lucide/svelte/icons/audio-lines";
-	import Pin from "@lucide/svelte/icons/pin";
-	import PinOff from "@lucide/svelte/icons/pin-off";
 	import type { Snippet } from "svelte";
 	import type { Theme } from "../../lab/types";
 	import CaptionButtons from "./CaptionButtons.svelte";
-	import { CUSTOM_TITLEBAR_HEIGHT, EXTRA_TITLEBAR_HEIGHT, INTERACTIVE, TITLEBAR_HEIGHT, WINDOW_RADIUS } from "./chrome";
-	import type { Material, TitlebarSize, TitlebarStyle, Tuning } from "./desktop-settings.svelte";
-	import TrafficLights from "./TrafficLights.svelte";
+	import { EXTRA_CONTROLS_HEIGHT, INTERACTIVE, WINDOW_RADIUS } from "./chrome";
+	import type { Material, Tuning } from "./desktop-settings.svelte";
 	import type { Rect } from "./windows.svelte";
 
 	/*
-	 * One window on the fake desktop: OS-like frame, title bar in the chosen
-	 * style, material, drag and (main window) resize. Looks matter; behaviour
-	 * is approximate. The window owns no geometry: it reports gestures through
+	 * One window on the fake desktop: OS-like frame, material, drag and (main
+	 * window) resize. The app draws its own title bar (S41e): the window only
+	 * overlays the caption buttons on the content. Looks matter; behaviour is
+	 * approximate. The window owns no geometry: it reports gestures through
 	 * `onrect` and the stage stores them.
 	 *
 	 * Content container contract (both window kinds):
-	 * - `--lab-titlebar-height`: 36px (standard) or 48px (tall) for the main
-	 *   window in the "custom" style (the controls overlay the content), 0px
-	 *   otherwise. Extra windows always
-	 *   get 0px; in the custom style their close/pin overlay shows on hover.
+	 * - `--lab-titlebar-height`: the main window's bar height (`titlebarHeight`,
+	 *   36-72px), the space the screen reserves for the caption buttons and its
+	 *   own title bar row. Extra windows get 0px; their close/pin controls
+	 *   overlay the content on hover.
 	 * - `--window-surface`: `var(--background)` when opaque, `transparent` for
 	 *   Mica and Acrylic so the material shows through the screen's root.
 	 */
@@ -31,8 +28,7 @@
 	let {
 		kind,
 		title,
-		style,
-		titlebarSize = "standard",
+		titlebarHeight = 0,
 		material,
 		tuning,
 		theme,
@@ -55,10 +51,10 @@
 		onpin,
 	}: {
 		kind: "main" | "extra";
+		/** Names the window for assistive tech; the app draws its own title. */
 		title: string;
-		style: TitlebarStyle;
-		/** Custom style only: height of the overlaid title bar strip. */
-		titlebarSize?: TitlebarSize;
+		/** Main window: height of the title bar strip the caption buttons sit in, px. */
+		titlebarHeight?: number;
 		material: Material;
 		tuning: Tuning;
 		theme: Theme;
@@ -87,30 +83,26 @@
 	} = $props();
 
 	const isMain = $derived(kind === "main");
-	const barHeight = $derived((isMain ? TITLEBAR_HEIGHT : EXTRA_TITLEBAR_HEIGHT)[style]);
-	// The size is the custom style's; the "none" style's drag strip stays standard.
-	const customHeight = $derived(CUSTOM_TITLEBAR_HEIGHT[style === "custom" ? titlebarSize : "standard"]);
-	const reserve = $derived(isMain && style === "custom" ? customHeight : 0);
-	// Windows 11 squares the corners of a maximized window; macOS keeps them.
-	const radius = $derived(maximized && style !== "macos" ? 0 : WINDOW_RADIUS[style]);
+	const reserve = $derived(isMain ? titlebarHeight : 0);
+	// Windows 11 squares the corners of a maximized window.
+	const radius = $derived(maximized ? 0 : WINDOW_RADIUS);
 	const tuned = $derived(material !== "opaque");
 	const controls = $derived(isMain ? "full" : "close");
 
 	let frame: HTMLDivElement;
 
 	/**
-	 * Where a drag may start: the drawn title bar, else (custom, none) a top
-	 * strip as tall as the custom title bar (36px or 48px) or, for extras, any
-	 * empty spot. Never on an `INTERACTIVE` element, so a toolbar docked in the
-	 * strip (S32) keeps its controls clickable and its gaps draggable.
+	 * Where a drag may start: a top strip as tall as the title bar or, for
+	 * extras, any empty spot. Never on an `INTERACTIVE` element, so a toolbar
+	 * docked in the strip (S32) keeps its controls clickable and its gaps
+	 * draggable.
 	 */
 	function inDragRegion(event: MouseEvent): boolean {
 		const target = event.target as Element | null;
 		if (!target || target.closest(INTERACTIVE)) return false;
 		if (target.closest("[data-drag-region]")) return true;
-		if (style !== "custom" && style !== "none") return false;
 		if (!isMain) return true;
-		return event.clientY - frame.getBoundingClientRect().top < customHeight;
+		return event.clientY - frame.getBoundingClientRect().top < titlebarHeight;
 	}
 
 	/** Pointer gesture helper: `move(dx, dy)` after a 4px threshold, `end()` if it moved. */
@@ -186,7 +178,8 @@
 </script>
 
 <div
-	class="window {style} {theme}"
+	class="window {theme}"
+	aria-label={title}
 	class:active
 	class:maximized
 	class:main={isMain}
@@ -221,58 +214,26 @@
 			<div class="tint-layer" aria-hidden="true"></div>
 		{/if}
 
-		{#if style === "windows"}
-			<header class="bar" data-drag-region style:height="{barHeight}px">
-				{#if isMain}
-					<span class="app-icon" aria-hidden="true"><AudioLines size={11} strokeWidth={2.4} /></span>
-				{/if}
-				<span class="title">{title}</span>
-				<CaptionButtons
-					height={barHeight}
-					{controls}
-					{maximized}
-					{pinned}
-					{onminimize}
-					{onmaximize}
-					{onclose}
-					{onpin}
-				/>
-			</header>
-		{:else if style === "macos"}
-			<header class="bar" data-drag-region style:height="{barHeight}px">
-				<TrafficLights {active} {controls} {onclose} {onminimize} {onmaximize} />
-				<span class="title">{title}</span>
-				{#if pinned !== undefined}
-					<button type="button" class="mac-pin" class:on={pinned} title={pinned ? "Unpin" : "Keep on top"} onclick={onpin}>
-						{#if pinned}<PinOff size={12} />{:else}<Pin size={12} />{/if}
-					</button>
-				{/if}
-			</header>
-		{/if}
-
 		<div
 			class="content"
-			style:top="{barHeight}px"
 			style:--lab-titlebar-height="{reserve}px"
 			style:--window-surface={tuned ? "transparent" : "var(--background)"}
 		>
 			{@render children()}
 		</div>
 
-		{#if style === "custom"}
-			<div class="overlay" class:hover-only={!isMain}>
-				<CaptionButtons
-					height={isMain ? customHeight : 28}
-					{controls}
-					{maximized}
-					{pinned}
-					{onminimize}
-					{onmaximize}
-					{onclose}
-					{onpin}
-				/>
-			</div>
-		{/if}
+		<div class="overlay" class:hover-only={!isMain}>
+			<CaptionButtons
+				height={isMain ? titlebarHeight : EXTRA_CONTROLS_HEIGHT}
+				{controls}
+				{maximized}
+				{pinned}
+				{onminimize}
+				{onmaximize}
+				{onclose}
+				{onpin}
+			/>
+		</div>
 	</div>
 
 	{#if isMain && !maximized}
@@ -318,22 +279,11 @@
 		--win-shadow-idle: 0 2px 10px rgb(0 0 0 / 0.1), 0 16px 32px rgb(0 0 0 / 0.14);
 	}
 
-	.window.macos {
-		--win-font: -apple-system, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-		--win-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 22px 70px 4px rgb(0 0 0 / 0.56);
-		--win-shadow-idle: 0 0 0 1px rgb(0 0 0 / 0.4), 0 10px 32px rgb(0 0 0 / 0.36);
-	}
-
-	.window.macos.light {
-		--win-shadow: 0 0 0 1px rgb(0 0 0 / 0.12), 0 22px 70px 4px rgb(0 0 0 / 0.3);
-		--win-shadow-idle: 0 0 0 1px rgb(0 0 0 / 0.08), 0 10px 32px rgb(0 0 0 / 0.18);
-	}
-
 	.window.active {
 		box-shadow: var(--win-shadow);
 	}
 
-	.window.maximized:not(.macos) {
+	.window.maximized {
 		box-shadow: none;
 	}
 
@@ -358,7 +308,7 @@
 		pointer-events: none;
 	}
 
-	.window.maximized:not(.macos) .frame::after {
+	.window.maximized .frame::after {
 		border: 0;
 	}
 
@@ -382,102 +332,9 @@
 		pointer-events: none;
 	}
 
-	.bar {
-		position: absolute;
-		top: 0;
-		left: 0;
-		right: 0;
-		z-index: 1;
-		display: flex;
-		align-items: center;
-		color: var(--titlebar-foreground, var(--foreground));
-		background: var(--titlebar, var(--background));
-		font-size: 12px;
-		cursor: default;
-	}
-
-	.frame:is(.mica, .acrylic) .bar {
-		background: transparent;
-	}
-
-	.window:not(.active) .bar .title {
-		opacity: 0.55;
-	}
-
-	.windows .bar {
-		gap: 10px;
-		padding-left: 12px;
-	}
-
-	.windows .bar .title {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		color: var(--foreground);
-	}
-
-	.windows:not(.main) .bar {
-		padding-left: 10px;
-	}
-
-	.app-icon {
-		display: grid;
-		flex: none;
-		place-items: center;
-		width: 16px;
-		height: 16px;
-		border-radius: 4px;
-		background: linear-gradient(135deg, #7c6cff, #3b82f6);
-		color: #fff;
-	}
-
-	.macos .bar {
-		justify-content: center;
-		padding: 0 12px;
-		border-bottom: 1px solid var(--win-separator);
-	}
-
-	.macos .bar :global(.lights) {
-		position: absolute;
-		left: 12px;
-	}
-
-	.macos .bar .title {
-		max-width: calc(100% - 160px);
-		overflow: hidden;
-		white-space: nowrap;
-		text-overflow: ellipsis;
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--foreground);
-		opacity: 0.85;
-	}
-
-	.mac-pin {
-		position: absolute;
-		right: 8px;
-		display: grid;
-		place-items: center;
-		width: 20px;
-		height: 20px;
-		padding: 0;
-		border: 0;
-		border-radius: 5px;
-		background: transparent;
-		color: var(--win-glyph-idle);
-		cursor: default;
-	}
-
-	.mac-pin:hover,
-	.mac-pin.on {
-		background: var(--win-hover);
-		color: var(--win-glyph);
-	}
-
 	.content {
 		position: absolute;
+		top: 0;
 		left: 0;
 		right: 0;
 		bottom: 0;

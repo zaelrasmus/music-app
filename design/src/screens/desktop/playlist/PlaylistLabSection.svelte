@@ -71,7 +71,7 @@
 		<Segmented label="Covers" options={styles} bind:value={() => covers.style, (v) => (covers.style = v)} />
 		<p class="hint">
 			Artwork: pictures drawn by code (Sunday morning is the bright one, the contrast test). Gradient: the app's generated covers. The sidebar
-			follows. Title, toolbar and docking follow the Library section's switches.
+			follows. Title and toolbar follow the Library section's switches, the bar and docking the Title bar section's.
 		</p>
 	</Section>
 {/snippet}

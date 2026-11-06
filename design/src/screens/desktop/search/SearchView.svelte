@@ -9,6 +9,7 @@
 	import { history, type StreamPlay } from "../../../data/history.svelte";
 	import CoverArt from "../../shared/CoverArt.svelte";
 	import { pageLook } from "../library/library.svelte";
+	import type { Dock } from "../library/PageHeader.svelte";
 	import PageFrame from "../library/PageFrame.svelte";
 	import NoticeStrip from "../playlist/NoticeStrip.svelte";
 	import { playlistNotice } from "../playlist/notice.svelte";
@@ -61,11 +62,16 @@
 	/** The opened page's songs filter. */
 	let filter = $state("");
 
-	const docking = $derived(pageLook.toolbarPlace === "titlebar" && titlebarHeight > 0);
-	const reach = $derived(docking ? titlebarHeight : 0);
+	/** The toolbar docks in the title bar row as the list scrolls (S32, S41c). */
+	const docking = $derived(pageLook.toolbarOnScroll === "bar" && titlebarHeight > 0);
+	/** How far the view reaches up under the title bar, px: the whole bar, in every setting (S41f). */
+	const reach = $derived(titlebarHeight);
 	const mode = $derived(docking ? "scroll" : pageLook.titleMode);
-	const pin = $derived(mode === "scroll" ? pinHeight : 0);
-	const dock = $derived(docking ? { bar: titlebarHeight, end: toolbarEnd } : null);
+	/** Scroll: the pinned block, and under the bar the bar over it. */
+	const pin = $derived(mode === "scroll" ? pinHeight + (docking ? 0 : titlebarHeight) : 0);
+	const dock = $derived<Dock | null>(
+		titlebarHeight > 0 ? { bar: titlebarHeight, end: toolbarEnd, toolbar: pageLook.toolbarOnScroll } : null,
+	);
 
 	const opened = $derived(searchState.opened);
 	const answer = $derived(searchState.answer);

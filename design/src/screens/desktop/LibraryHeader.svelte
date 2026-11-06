@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	export { DOCK_GAP } from "./library/PageHeader.svelte";
+	export { dockGap } from "./library/PageHeader.svelte";
 </script>
 
 <script lang="ts">
@@ -25,7 +25,7 @@
 		type Sort,
 		type TitleMode,
 	} from "./library/library.svelte";
-	import PageHeader from "./library/PageHeader.svelte";
+	import PageHeader, { type Dock } from "./library/PageHeader.svelte";
 	import TagsPopover from "./library/TagsPopover.svelte";
 	import { formatLibraryTotal } from "./library/total";
 
@@ -67,8 +67,8 @@
 		pinHeight?: number;
 		/** Scroll: the title block's height, px. */
 		titleHeight?: number;
-		/** Docking: the title bar's height and what the toolbar keeps clear at its right end, px (implies Scroll). */
-		dock?: { bar: number; end: number } | null;
+		/** The title bar the page reaches under (S41, `PageHeader`'s `Dock`). */
+		dock?: Dock | null;
 	}
 
 	let {

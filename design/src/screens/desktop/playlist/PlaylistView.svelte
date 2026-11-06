@@ -5,6 +5,7 @@
 	import { tagStore } from "../../../data/tags.svelte";
 	import { library, type Track } from "../../../data/tracks";
 	import { libraryState, pageLook, sortValue } from "../library/library.svelte";
+	import type { Dock } from "../library/PageHeader.svelte";
 	import PageFrame from "../library/PageFrame.svelte";
 	import TrackRow from "../TrackRow.svelte";
 	import AddPicker from "./AddPicker.svelte";
@@ -49,7 +50,8 @@
 	 * Backdrop (S36a, b, d, S37; the "Playlist page" lab section): T38's
 	 * faint Tint, the cover's colour or the blurred cover behind the page's
 	 * column (the frame's backdrop layer: never over the sidebar, under the
-	 * title bar too when docking). How far it reaches into the list is the
+	 * title bar, which the page reaches up under, S41f; an Always bar's
+	 * backdrop covers it there). How far it reaches into the list is the
 	 * Fade into list setting (every version kept to compare, S37a):
 	 * - Header (the user's reference 2): it scrolls with the header and is
 	 *   gone by the toolbar's bottom (masked from 45% of the way down).
@@ -134,10 +136,16 @@
 	/** The scroller's gutter (`PageFrame`): the band's copy reaches under it, as the backdrop does. */
 	const GUTTER = 10;
 
-	const docking = $derived(pageLook.toolbarPlace === "titlebar" && titlebarHeight > 0);
-	const reach = $derived(docking ? titlebarHeight : 0);
+	/** The toolbar docks in the title bar row as the list scrolls (S32, S41c). */
+	const docking = $derived(pageLook.toolbarOnScroll === "bar" && titlebarHeight > 0);
+	/** How far the view reaches up under the title bar, px: the whole bar, in every setting (S41f). */
+	const reach = $derived(titlebarHeight);
 	const mode = $derived(docking ? "scroll" : pageLook.titleMode);
-	const pin = $derived(mode === "scroll" ? pinHeight : 0);
+	/** Scroll: the pinned block, and under the bar the bar over it. */
+	const pin = $derived(mode === "scroll" ? pinHeight + (docking ? 0 : titlebarHeight) : 0);
+	const dock = $derived<Dock | null>(
+		titlebarHeight > 0 ? { bar: titlebarHeight, end: toolbarEnd, toolbar: pageLook.toolbarOnScroll } : null,
+	);
 
 	const results = $derived(page.results);
 	const ids = $derived(results.map((t) => t.id));
@@ -193,8 +201,10 @@
 
 	function onscroll() {
 		if (!scroller) return;
-		capped = Math.min(1, Math.max(0, (scroller.scrollTop - (titleHeight - CAP_RAMP)) / CAP_RAMP));
-		bandTop = Math.max(0, titleHeight - scroller.scrollTop);
+		// Under the bar, the band sticks at the bar's foot, `under` px sooner.
+		const under = mode === "scroll" && !docking ? titlebarHeight : 0;
+		capped = Math.min(1, Math.max(0, (scroller.scrollTop - (titleHeight - under - CAP_RAMP)) / CAP_RAMP));
+		bandTop = Math.max(under, titleHeight - scroller.scrollTop);
 		if (mode !== "fold") {
 			collapsed = false;
 			return;
@@ -293,7 +303,7 @@
 	function edgeScroll() {
 		if (!drag || !scroller) return;
 		const r = scroller.getBoundingClientRect();
-		const top = r.top + reach + pin;
+		const top = r.top + (docking ? reach : 0) + pin;
 		const step = drag.y < top + 40 ? -10 : drag.y > r.bottom - 40 ? 10 : 0;
 		if (step !== 0) {
 			scroller.scrollTop += step;
@@ -465,7 +475,7 @@
 
 {#snippet head()}
 	<div bind:clientHeight={headHeight}>
-		<PlaylistHeader {page} {mode} {collapsed} {scrim} onPlay={play} onShuffle={shuffle} />
+		<PlaylistHeader {page} {mode} {collapsed} {scrim} onPlay={play} onShuffle={shuffle} {dock} />
 	</div>
 {/snippet}
 
@@ -561,7 +571,7 @@
 							{scrim}
 							onPlay={play}
 							onShuffle={shuffle}
-							dock={docking ? { bar: titlebarHeight, end: toolbarEnd } : null}
+							{dock}
 							{bandFill}
 							bandFrost={!!tones && bandDark}
 							bandLayer={tones && !fixed ? bandCap : undefined}

@@ -12,7 +12,7 @@
 	import ActiveFilters from "../library/ActiveFilters.svelte";
 	import ChoiceMenu from "../library/ChoiceMenu.svelte";
 	import { defaultDirection, pageLook, type Direction, type TitleMode } from "../library/library.svelte";
-	import PageHeader from "../library/PageHeader.svelte";
+	import PageHeader, { type Dock } from "../library/PageHeader.svelte";
 	import TagsPopover from "../library/TagsPopover.svelte";
 	import { formatLibraryTotal } from "../library/total";
 	import { sidebar } from "../sidebar/sidebar.svelte";
@@ -101,7 +101,7 @@
 		children?: Snippet;
 		pinHeight?: number;
 		titleHeight?: number;
-		dock?: { bar: number; end: number } | null;
+		dock?: Dock | null;
 		/** Over a backdrop (S36d): the band's fill, frost and layer, passed to `PageHeader`. */
 		bandFill?: string | null;
 		bandFrost?: boolean;

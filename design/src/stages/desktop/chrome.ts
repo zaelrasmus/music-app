@@ -1,26 +1,22 @@
-import type { TitlebarSize, TitlebarStyle } from "./desktop-settings.svelte";
-
-/** Window chrome sizes in CSS pixels. Approximate Windows 11 and macOS Sonoma. */
-
-/** Height of the title bar the stage draws above the content (0: none drawn). */
-export const TITLEBAR_HEIGHT: Record<TitlebarStyle, number> = { windows: 32, macos: 28, custom: 0, none: 0 };
-
-/** Same for the extra windows: a slimmer bar in the Windows style. */
-export const EXTRA_TITLEBAR_HEIGHT: Record<TitlebarStyle, number> = { windows: 30, macos: 28, custom: 0, none: 0 };
+/** Window chrome sizes in CSS pixels. Approximate Windows 11. */
 
 /**
- * Space the screen reserves at the top in the "custom" style
- * (`--lab-titlebar-height`), also the drag strip and the caption buttons'
- * height. "tall" is WinUI's tall title bar (48px); the buttons keep their width.
+ * The main window's title bar height (S41a): the space the screen reserves at
+ * the top (`--lab-titlebar-height`), the drag strip and the caption buttons'
+ * height. `min` is the standard bar; the user's slider goes up to `max`, and
+ * the screen may ask for more (`titlebarFloor`) to fit a toolbar docked in it.
+ * The buttons keep their width at every height.
  */
-export const CUSTOM_TITLEBAR_HEIGHT: Record<TitlebarSize, number> = { standard: 36, tall: 48 };
+export const TITLEBAR_RANGE = { min: 36, max: 72 } as const;
+
+/** Height of the extra windows' close / pin controls, shown on hover over their content. */
+export const EXTRA_CONTROLS_HEIGHT = 28;
 
 /** Corner radius of a restored window. */
-export const WINDOW_RADIUS: Record<TitlebarStyle, number> = { windows: 8, macos: 10, custom: 8, none: 8 };
+export const WINDOW_RADIUS = 8;
 
-/** Bottom of the screen taken by the taskbar (Windows) or the dock (macOS, with its margin). */
+/** Bottom of the screen taken by the taskbar. */
 export const TASKBAR_HEIGHT = 48;
-export const DOCK_HEIGHT = 74;
 
 export const MAIN_MIN_SIZE = { w: 480, h: 320 } as const;
 
@@ -32,9 +28,9 @@ export const SIZE_PRESETS = [
 
 /**
  * Anything a pointer can use; window drags never start on these. Anything
- * else in the custom style's top strip drags the window, so a toolbar docked
- * there (the library's, S32) keeps its gaps, and the title passing under
- * the bar, draggable.
+ * else in the top strip drags the window, so a toolbar docked there (the
+ * library's, S32) keeps its gaps, and the title passing under the bar,
+ * draggable.
  */
 export const INTERACTIVE =
 	"button, a, input, select, textarea, label, summary, [role='button'], [role='slider'], [role='tab'], [contenteditable], [data-no-drag]";

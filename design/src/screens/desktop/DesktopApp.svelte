@@ -5,6 +5,7 @@
 	import FullscreenLabSection from "../fullscreen/FullscreenLabSection.svelte";
 	import FullscreenPlayer from "../fullscreen/FullscreenPlayer.svelte";
 	import { fullscreen } from "../fullscreen/fullscreen.svelte";
+	import { titlebar } from "../../stages/desktop/titlebar.svelte";
 	import LibraryLabSection from "./library/LibraryLabSection.svelte";
 	import { pageLook } from "./library/library.svelte";
 	import LibraryView from "./LibraryView.svelte";
@@ -21,6 +22,7 @@
 	import SettingsView from "./settings/SettingsView.svelte";
 	import AppSidebar from "./sidebar/AppSidebar.svelte";
 	import SidebarLabSection from "./sidebar/SidebarLabSection.svelte";
+	import TitlebarLabSection from "./TitlebarLabSection.svelte";
 	import { sidebar, type View } from "./sidebar/sidebar.svelte";
 
 	/*
@@ -30,20 +32,24 @@
 	 *
 	 * Stage contract: the root paints `--window-surface` (the stage's Mica or
 	 * Acrylic material) and falls back to `--background`; the top
-	 * `--lab-titlebar-height` (36px with the stage's custom title bar, 48px
-	 * with its Tall size, 0px otherwise) holds the app's own title bar
-	 * controls, under the stage's overlaid window buttons.
+	 * `--lab-titlebar-height` (the stage's `titlebar.height`: the user's
+	 * 36-72px, S41a) holds the app's own title bar controls, under the
+	 * stage's overlaid window buttons.
 	 *
-	 * Docking header (S32): with the library's "Toolbar: Docks in title bar"
-	 * switch and the custom title bar, the library's column reaches up under
-	 * the strip (as a raised right panel does) and its own toolbar docks in
-	 * the title bar row as the list scrolls. The strip then goes on top for
-	 * its two buttons and lets every other pointer through, and the boxes
-	 * clip only sideways. The strip draws nothing for the library: no copy of
-	 * its toolbar, no label. The layout tells the library the bar's height and
-	 * what its toolbar keeps clear at its right end: the panel button and the
-	 * window buttons, or a panel that reaches the window top by its settings
-	 * (open or closed, so opening the panel never moves the toolbar).
+	 * Title bar (S41): every page (the library, a playlist, the Playlists
+	 * index, Search) reaches up under the strip, as a raised right panel
+	 * does, and draws the bar's backdrop itself (always, or once scrolled:
+	 * the "Title bar" lab section). The strip then goes on top for its two
+	 * buttons and lets every other pointer through, and the boxes clip only
+	 * sideways. The strip draws nothing for the page: no copy of its
+	 * toolbar, no label. With Toolbar on scroll In the bar, the page's own
+	 * toolbar docks in the title bar row as the list scrolls (S32), and the
+	 * layout asks the stage for a bar that fits it (`titlebar.floor`: the
+	 * controls' size and 10px over and under), per setting and view, never
+	 * per scroll. The layout tells the page the bar's height and what its
+	 * toolbar keeps clear at its right end: the panel button and the window
+	 * buttons, or a panel in the bar (open or closed, so opening the panel
+	 * never moves the toolbar).
 	 *
 	 * `?view=settings` (or another view) opens that view for one visit, for
 	 * screenshots; `?view=playlists&openPlaylist=<id>` opens a playlist's page.
@@ -83,19 +89,29 @@
 	 * sideways, so the panel can rise out of them.
 	 */
 	const raised = $derived(rightPanel.raisedNow);
-	/** The library's, a playlist page's, the Playlists index's or the Search page's column reaches up under the strip (S32, S35b, S38a, S40b). */
-	const docking = $derived(
-		(view === "library" || view === "playlists" || view === "search") && pageLook.toolbarPlace === "titlebar" && titlebarHeight > 0,
-	);
-	const rowOverflow = $derived(raised || docking ? "overflow-x-clip" : "overflow-hidden");
+	/** The library, a playlist page, the Playlists index or the Search page is open: its column reaches up under the strip (S41f). */
+	const pageView = $derived(view === "library" || view === "playlists" || view === "search");
+	const reaching = $derived(pageView && titlebarHeight > 0);
+	const rowOverflow = $derived(raised || reaching ? "overflow-x-clip" : "overflow-hidden");
+
+	/** Air over and under a toolbar docked in the bar, px (S41a). */
+	const DOCK_AIR = 10;
+	/** In the bar: the bar grows to fit the docked toolbar while a page that docks is open. */
+	$effect(() => {
+		titlebar.floor = pageView && pageLook.toolbarOnScroll === "bar" ? pageLook.toolbarSize + 2 * DOCK_AIR : 0;
+	});
+	// The stage outlives this screen: hand the bar back at the user's height.
+	$effect(() => () => {
+		titlebar.floor = 0;
+	});
 
 	/** The main view's width: the content box minus a docked panel (and its gaps). */
 	let mainWidth = $state(0);
 	/** The right panel's button (28px) and the stage's window buttons (3 x 46px), px. */
 	const BUTTONS_END = 144 + 28;
-	/** A docked region panel set to reach the window top takes its width of the strip, open or not. */
+	/** A docked panel in the bar takes its width of the strip, open or not. */
 	const panelReserve = $derived(
-		rightPanel.reachTop && rightPanel.frame === "region" && !rightPanel.floats(contentWidth) ? rightPanel.width : 0,
+		rightPanel.place === "bar" && !rightPanel.floats(contentWidth) ? rightPanel.width : 0,
 	);
 	/**
 	 * Docking: what the library's toolbar keeps clear at its right end, px,
@@ -134,6 +150,7 @@
 
 <svelte:window {onkeydown} />
 
+<TitlebarLabSection />
 <SidebarLabSection />
 <RightPanelLabSection />
 <PlayerBarLabSection />
@@ -151,7 +168,7 @@
 >
 	<!-- The app's `titlebar.svelte`, minus the window controls the stage draws. -->
 	<div
-		class="flex shrink-0 items-center overflow-hidden pl-1.5 {raised || docking ? 'pointer-events-none relative z-20' : ''}"
+		class="flex shrink-0 items-center overflow-hidden pl-1.5 {raised || reaching ? 'pointer-events-none relative z-20' : ''}"
 		style:height="var(--lab-titlebar-height, 0px)"
 		bind:clientHeight={titlebarHeight}
 	>
@@ -191,7 +208,7 @@
 
 		<!-- The main view and the right panel; a floating panel stays inside this box. -->
 		<div class="relative flex min-w-0 flex-1 {rowOverflow}" bind:clientWidth={contentWidth}>
-			<main class="relative min-w-0 flex-1 {docking ? 'overflow-x-clip' : 'overflow-hidden'}" bind:clientWidth={mainWidth}>
+			<main class="relative min-w-0 flex-1 {reaching ? 'overflow-x-clip' : 'overflow-hidden'}" bind:clientWidth={mainWidth}>
 				{#if view === "library"}
 					<LibraryView {titlebarHeight} {toolbarEnd} />
 				{:else if view === "settings"}

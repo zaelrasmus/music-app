@@ -5,7 +5,7 @@
 	import type { Snippet } from "svelte";
 	import { KIND_LABELS, KINDS, SOURCES } from "../../../data/catalogue";
 	import type { TitleMode } from "../library/library.svelte";
-	import PageHeader from "../library/PageHeader.svelte";
+	import PageHeader, { type Dock } from "../library/PageHeader.svelte";
 	import { searchState } from "./search.svelte";
 
 	/**
@@ -54,7 +54,7 @@
 		children?: Snippet;
 		pinHeight?: number;
 		titleHeight?: number;
-		dock?: { bar: number; end: number } | null;
+		dock?: Dock | null;
 		/** Focus the field on mount (not when the page opens on a result). */
 		autofocus?: boolean;
 	}
@@ -213,7 +213,7 @@
 	{/if}
 {/snippet}
 
-<div class="search-head" class:docking={!!dock}>
+<div class="search-head" class:docking={dock?.toolbar === "bar"}>
 	<PageHeader
 		{mode}
 		{collapsed}
@@ -256,9 +256,9 @@
 		display: contents;
 	}
 
-	/* Docked: the 36px field centred in the 48px bar row (6px over it), the chips under it as before. */
+	/* Docked: the field (the controls' size and 8px) centred in the bar row, 4px less over it; the chips under it as before. */
 	.search-head.docking :global(.pinned.docked) {
-		padding-top: 6px;
+		padding-top: calc(var(--dock-pad) - 4px);
 	}
 
 	.query {

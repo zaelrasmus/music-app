@@ -6,7 +6,7 @@
 	import type { Snippet } from "svelte";
 	import ChoiceMenu from "../library/ChoiceMenu.svelte";
 	import { pageLook, type TitleMode } from "../library/library.svelte";
-	import PageHeader from "../library/PageHeader.svelte";
+	import PageHeader, { type Dock } from "../library/PageHeader.svelte";
 	import { playlistNotice } from "../playlist/notice.svelte";
 	import {
 		KIND_FILTER_LABELS,
@@ -55,7 +55,7 @@
 		children?: Snippet;
 		pinHeight?: number;
 		titleHeight?: number;
-		dock?: { bar: number; end: number } | null;
+		dock?: Dock | null;
 	}
 
 	let {

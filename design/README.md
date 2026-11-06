@@ -54,12 +54,15 @@ A fake desktop: a generated wallpaper (or **Pick image…**, kept in IndexedDB),
 the app window, extra windows such as the mini player, and a look-only
 taskbar (Windows) or dock (macOS). Looks matter; behaviour is approximate.
 
-- Drag the window by its title bar (Custom and None styles: the empty top
-  36px strip), resize from edges and corners, double-click to maximize.
+- Drag the window by its title bar (the empty top strip, any spot that is
+  not a control), resize from edges and corners, double-click to maximize.
   Size presets and **Center** are in the panel. Geometry persists
   (`design-lab:desktop-windows`); **Reset positions** puts everything back.
-- **Title bar**: Windows, macOS, Custom (only the window controls, over the
-  content; the screen reserves `--lab-titlebar-height: 36px`), None.
+- **Title bar**: the app draws its own (only the window controls are the
+  stage's, over the content); the screen reserves `--lab-titlebar-height`,
+  the desktop screen's "Title bar" section's Height (36-72px, default 36),
+  grown while a toolbar docks in it. Its other settings (Always / Dynamic,
+  Toolbar on scroll, Right panel) are the screen's.
 - **Material**: Opaque, Mica (the wallpaper blurred and tinted behind the
   window) or Acrylic (blurs whatever is behind, other windows included),
   with Tint and Blur sliders. Screens paint
@@ -68,7 +71,7 @@ taskbar (Windows) or dock (macOS). Looks matter; behaviour is approximate.
 - Extra windows come to the front on click, can be closed and reopened from
   the panel, and pinned on top.
 - URL parameters set a state for one visit (for screenshots), e.g.
-  `?stage=desktop&wallpaper=busy&titlebar=macos&material=acrylic&taskbar=1`.
+  `?stage=desktop&wallpaper=busy&titlebarHeight=48&material=acrylic&taskbar=1`.
   Also `tint`, `blur`, `extras`, `theme`, `size=1280x800`, `maximized=1`.
 
 ### The phone stage
@@ -180,11 +183,11 @@ Adding a colour adds its utilities. All theme-independent variables stay on
 - **Desktop stage** `DesktopStage.svelte`: props
   `{ children: Snippet; extras?: ExtraWindow[] }` (`ExtraWindow` in
   `src/lab/types.ts`: `{ id, title, width, height, content: Snippet }`).
-  **Title bar:** Windows- or macOS-style title bars are drawn by the stage
-  above the content. In the "custom" style the stage overlays only the window
-  controls on top of the content and sets `--lab-titlebar-height: 36px` on the
-  content, so the screen can reserve that space; in other styles the variable
-  is `0px`.
+  **Title bar:** the stage overlays only the window controls on top of the
+  content and sets `--lab-titlebar-height` (`titlebar.height` in
+  `src/stages/desktop/titlebar.svelte.ts`: the user's 36-72px, or the
+  screen's `titlebar.floor` when that is more) on the content, so the screen
+  can reserve that space.
   **Material:** it also sets `--window-surface` on the content:
   `var(--background)` when opaque, `transparent` for Mica and Acrylic.
 - **Phone stage** `PhoneStage.svelte`: props `{ children: Snippet }`. Sets

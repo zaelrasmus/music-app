@@ -688,6 +688,39 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
     YouTube); fake latency ~400 ms; URL params for screenshots.
 - S11 Lyrics backdrop. User: "The background in the lyrics should use the
   cover but that filter similar to the original screen lyric."
+- S41 Title bar settings (lab), one group that replaces the stage's title
+  bar style switch. User (L81, L82, L83), verbatim per item:
+  - (a) Height slider. "the title bar have two version, Standard or Size,
+    but i suspect maybe i wanna more bigger even, so maybe a slider with the
+    minimum trheeshold and then maximize the title bar." and "my idea it is
+    the title bar height its adjust so when the toolbar becomes sticky and
+    stay in the bar, its adjust." Slider from today's Standard (36px) up to
+    72px; with the toolbar In the bar, the bar grows to fit the docked
+    toolbar when it does not fit; Under the bar keeps the slider height.
+  - (b) Always / Dynamic. "with always i mean the title bar always showing,
+    even if the toolbar stay sticky under the bar or place it in the bar.
+    With dynamic means the title bar become part of the content. So when i
+    enter to all songs in rest, the bar its part of the content of the page,
+    and when scrolling the toolbar stay sticky like today in the bar, or
+    under the bar like i said."
+  - (c) Toolbar on scroll: In the bar / Under the bar. "a configuration the
+    toolbar when scrolling keep below of the title bar." In the bar is
+    today's docking (T35). (b) and (c) combine freely: four states.
+  - (d) Right panel: In the bar / Card below. "I wanna rework it to decide
+    if the right panel icons its acopled in the title bar or it just card
+    and below of the title bar." and "I was imagining the current settings
+    overlap like region or card." Replaces the panel's Frame (region / card)
+    and Reaches title bar switches.
+  - (e) Replaces the style switch. "This settings should be replace the
+    title bar custom, or window, or macos or nothing. You can see the
+    majority of the settings just work when custom window its activated,
+    but this setting overlap". The custom bar is the only bar; the Size
+    switch (Standard / Tall) and the Library Toolbar switch (In content / In
+    title bar) go too. Explicit user exception to L65.
+  - (f) Every page. "if we enter to playlists or in all songs the title bar
+    its showing": Library, Playlist, Playlists index and Search behave the
+    same.
+  - (g) "build all the steps in once so i can feel it".
 
 ## Tasks
 
@@ -1173,6 +1206,35 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
       name. Not seen: Fold/Fixed, Standard bar, light, narrow, keyboard
       order. Open: half-typed queries that pause past 450 ms land in Recent
       searches. Commit: none yet.
+- [ ] T45 (S41 a-g) Title bar group: Always / Dynamic, Toolbar In the bar
+      / Under the bar, height slider 36-72 with growth, Right panel In the
+      bar / Card below; style, Size, Library Toolbar, panel Frame and
+      Reaches title bar switches removed. Commit: none yet.
+      - T45a (S41a, e) done by the parent, check 0/0: custom bar only;
+        `chrome.ts` TITLEBAR_RANGE 36-72, EXTRA_CONTROLS_HEIGHT 28,
+        WINDOW_RADIUS 8; `desktop.prefs.titlebarHeight` (`?titlebarHeight=`);
+        `stages/desktop/titlebar.svelte.ts` (`titlebar.floor` set by the
+        screen, `titlebar.height` = max(user, floor) capped at 72,
+        `titlebar.grown`); Window takes `titlebarHeight`; stage Dock and
+        TrafficLights removed (in 20c5a30).
+      - T45b (S41b, c, f) pages. Design: the page ALWAYS reaches up under
+        the bar (PageFrame `reach` = bar height) in all four states. A bar
+        backdrop sticky at top 0, bar tall (window surface + bottom
+        hairline), shown always (Always) or only once scrolled (Dynamic,
+        fades in). Toolbar sticky at top 0 (In the bar; DesktopApp sets
+        `titlebar.floor` = toolbar size + 2 x 10px air so the band fills
+        the bar exactly, band padding = (bar - size) / 2) or at top = bar
+        (Under the bar; floor 0, Title modes scroll / fold / fixed still
+        apply). Same on Library, Playlist, Playlists index, Search.
+        `ToolbarPlace` and `?libToolbar=` replaced by `barPresence`
+        always|dynamic (`?barPresence=`) and `toolbarOnScroll` bar|below
+        (`?toolbarOnScroll=`). Defaults: Always, In the bar, 36.
+      - T45c (S41d) right panel `place` bar|card (`?rightPanelPlace=`),
+        replacing Frame and Reaches title bar: bar = today's region
+        reaching the bar row, card = today's card under the bar; floating
+        stays a card. One "Title bar" lab section (DesktopApp) holds the
+        height slider (shows when the toolbar grew it), Title bar,
+        Toolbar on scroll and Right panel.
 - [ ] T5 (S6) Rail keeps Show/Sort from expanded mode. Deferred (`odd/later.md`).
 - [ ] T6 (S5) Bring the sidebar to the app. Not decided. Needs a pinned field in
       the core's `Playlist` (`src-tauri/core/src/playlists.rs`): stored data,
@@ -1695,3 +1757,46 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
   so i can resume in another session". Handoff "## Resume here" rewritten;
   open: T42, T39 leftovers, cleanups, user decisions (switch winners, app
   port, commits T7, T6).
+- L81 User (2026-11-06), verbatim: "continue desktop-ui-refresh, but in
+  this turn i wanna focus in concrete details, little to little. This is
+  for tune and the final version to do the design in production.  First,
+  the tittle bar window. You understand what i mean right? First, you
+  probably know the title bar have two version, Standard or Size, but i
+  suspect maybe i wanna more bigger even, so maybe a slider with the
+  minimum trheeshold and then maximize the title bar. Second idea, the
+  title bar can have the docked toolbar in the content or not  or have the
+  icons on the right panel or not. This is configuration. Third, a
+  configuration the toolbar when scrolling keep below of the title bar.
+  But the title bar is existing, and final, show the title bar in content
+  always, meaning if we enter to playlists or in all songs the title bar
+  its showing, or adjust dynamic meaning theres not title bar in the
+  content and when scrolling the toolbar positione in the tittle bar. I
+  write this very disorganized, but first i need you if you understand me
+  what you need to do". Parent restated it as height slider, two on/off
+  dockings and three scroll modes, proposed one merged Toolbar placement.
+- L82 User (2026-11-06), verbatim: "yeah i mean by that, and that setting
+  overlap with other settings. I wanna rework it to decide if the right
+  panel icons its acopled in the title bar or it just card and below of
+  the title bar. Also, my idea it is the title bar height its adjust so
+  when the toolbar becomes sticky and stay in the bar, its adjust. Also
+  the always dont work, with always i mean the title bar always showing,
+  even if the toolbar stay sticky under the bar or place it in the bar.
+  With dynamic means the title bar become part of the content. So when i
+  enter to all songs in rest, the bar its part of the content of the page,
+  and when scrolling the toolbar stay sticky like today in the bar, or
+  under the bar like i said. You undersandt me, you can explain me to plan
+  now, with your merge idea?" Parent planned four settings: Always /
+  Dynamic, Toolbar In the bar / Under the bar, height slider with growth,
+  Right panel In the bar / Card below.
+- L83 User (2026-11-06), verbatim: "yeah, before do a commit as refreshing
+  the ui lab. And build all the steps in once so i can feel it, about the
+  right panel in the bar / card below. I was imagining the current
+  settings overlap like region or card. This settings should be replace
+  the title bar custom, or window, or macos or nothing. You can see the
+  majority of the settings just work when custom window its activated, but
+  this setting overlap". Recorded as S41, built as T45.
+- L84 Parent committed the lab on new branch `feature/desktop-ui-refresh`
+  as 20c5a30 "feat(design): refresh the desktop UI lab" (design/ and this
+  document only; `src/`, `src-tauri/Cargo.toml`, `odd/later.md` and
+  `odd/tasks/fullscreen-player.md` left uncommitted). `bun run check` 0/0
+  before the commit.

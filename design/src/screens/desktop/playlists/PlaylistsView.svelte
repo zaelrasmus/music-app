@@ -4,6 +4,7 @@
 	import { onMount, tick, untrack } from "svelte";
 	import { player } from "../../../data/player.svelte";
 	import { pageLook } from "../library/library.svelte";
+	import type { Dock } from "../library/PageHeader.svelte";
 	import PageFrame from "../library/PageFrame.svelte";
 	import NoticeStrip from "../playlist/NoticeStrip.svelte";
 	import { playlistNotice } from "../playlist/notice.svelte";
@@ -62,10 +63,16 @@
 	let pinHeight = $state(0);
 	let titleHeight = $state(0);
 
-	const docking = $derived(pageLook.toolbarPlace === "titlebar" && titlebarHeight > 0);
-	const reach = $derived(docking ? titlebarHeight : 0);
+	/** The toolbar docks in the title bar row as the list scrolls (S32, S41c). */
+	const docking = $derived(pageLook.toolbarOnScroll === "bar" && titlebarHeight > 0);
+	/** How far the view reaches up under the title bar, px: the whole bar, in every setting (S41f). */
+	const reach = $derived(titlebarHeight);
 	const mode = $derived(docking ? "scroll" : pageLook.titleMode);
-	const pin = $derived(mode === "scroll" ? pinHeight : 0);
+	/** Scroll: the pinned block, and under the bar the bar over it. */
+	const pin = $derived(mode === "scroll" ? pinHeight + (docking ? 0 : titlebarHeight) : 0);
+	const dock = $derived<Dock | null>(
+		titlebarHeight > 0 ? { bar: titlebarHeight, end: toolbarEnd, toolbar: pageLook.toolbarOnScroll } : null,
+	);
 
 	const results = $derived(playlistsIndex.results);
 	const grid = $derived(playlistsIndex.view === "grid");
@@ -317,7 +324,7 @@
 {/snippet}
 
 {#snippet head()}
-	<PlaylistsHeader {mode} {collapsed} onnew={startNew} />
+	<PlaylistsHeader {mode} {collapsed} onnew={startNew} {dock} />
 {/snippet}
 
 {#snippet notice()}
@@ -329,7 +336,7 @@
 		<PlaylistsHeader
 			{mode}
 			onnew={startNew}
-			dock={docking ? { bar: titlebarHeight, end: toolbarEnd } : null}
+			{dock}
 			bind:pinHeight
 			bind:titleHeight
 		>

@@ -1,21 +1,20 @@
 <script lang="ts">
 	/*
 	 * The fake desktop (T2): a wallpaper, the main app window, extra floating
-	 * windows and a look-only taskbar or dock. Looks matter; behaviour is
-	 * approximate (S2, S5).
+	 * windows and a look-only taskbar. Looks matter; behaviour is approximate
+	 * (S2, S5).
 	 *
 	 * Contract:
 	 * - `children` is the main app window's content (screens/desktop/DesktopApp).
 	 *   It fills the window's content area.
 	 * - `extras` are further windows (mini player, pop-ups), each drawn as its
 	 *   own floating window of `width` x `height` content pixels titled `title`.
-	 * - Title bar: Windows- or macOS-style title bars are drawn by the stage
-	 *   ABOVE the content. In the "custom" style the stage overlays only the
-	 *   window controls on top of the content and sets
-	 *   `--lab-titlebar-height` on the content element (36px, or 48px with the
-	 *   "Tall" size), so the screen can reserve that space; in every other style it sets
-	 *   `--lab-titlebar-height: 0px`. Extra windows always get 0px (in the
-	 *   custom style their close and pin controls overlay the content on hover).
+	 * - Title bar: the app draws its own (S41e). The stage overlays only the
+	 *   window controls on top of the content and sets `--lab-titlebar-height`
+	 *   on the content element (`titlebar.height`: the user's 36-72px, or more
+	 *   when the screen sets `titlebar.floor`), so the screen can reserve that
+	 *   space. Extra windows get 0px (their close and pin controls overlay the
+	 *   content on hover).
 	 * - Material: the stage sets `--window-surface` on the content element:
 	 *   `var(--background)` for an opaque window, `transparent` for Mica and
 	 *   Acrylic. Screens paint their root with
@@ -34,19 +33,11 @@
 	import { settings } from "../../lab/settings.svelte";
 	import type { ExtraWindow } from "../../lab/types";
 	import { Section, Segmented, Select, Slider, Toggle, type Option } from "../../lab/ui";
-	import { DOCK_HEIGHT, EXTRA_TITLEBAR_HEIGHT, MAIN_MIN_SIZE, SIZE_PRESETS, TASKBAR_HEIGHT } from "./chrome";
-	import {
-		BLUR_RANGE,
-		desktop,
-		TINT_RANGE,
-		type Material,
-		type TitlebarSize,
-		type TitlebarStyle,
-		type WallpaperId,
-	} from "./desktop-settings.svelte";
-	import Dock from "./Dock.svelte";
+	import { MAIN_MIN_SIZE, SIZE_PRESETS, TASKBAR_HEIGHT } from "./chrome";
+	import { BLUR_RANGE, desktop, TINT_RANGE, type Material, type WallpaperId } from "./desktop-settings.svelte";
 	import LabButton from "./LabButton.svelte";
 	import Taskbar from "./Taskbar.svelte";
+	import { titlebar } from "./titlebar.svelte";
 	import { wallpaperImage } from "./wallpaper-image.svelte";
 	import { WALLPAPERS, wallpaperCss } from "./wallpapers";
 	import Window from "./Window.svelte";
@@ -60,8 +51,7 @@
 	let viewportHeight = $state(innerHeight);
 
 	const theme = $derived(desktop.theme ?? settings.theme);
-	const dock = $derived(prefs.titlebar === "macos");
-	const workInset = $derived(prefs.taskbar ? (dock ? DOCK_HEIGHT : TASKBAR_HEIGHT) : 0);
+	const workInset = $derived(prefs.taskbar ? TASKBAR_HEIGHT : 0);
 	const work = $derived({ w: viewportWidth, h: Math.max(200, viewportHeight - workInset) });
 
 	const wallpaperId = $derived<WallpaperId>(
@@ -88,7 +78,7 @@
 
 	function extraRect(extra: ExtraWindow, index: number): Rect {
 		const w = extra.width;
-		const h = extra.height + EXTRA_TITLEBAR_HEIGHT[prefs.titlebar];
+		const h = extra.height;
 		const saved = windows.extras[extra.id];
 		const x = saved?.x ?? work.w - w - 24 - index * 28;
 		const y = saved?.y ?? work.h - h - 24 - index * 28;
@@ -155,18 +145,6 @@
 		...(wallpaperImage.url ? [{ value: "image" as const, label: "My image" }] : []),
 	]);
 
-	const titlebarOptions: Option<TitlebarStyle>[] = [
-		{ value: "windows", label: "Windows" },
-		{ value: "macos", label: "macOS" },
-		{ value: "custom", label: "Custom" },
-		{ value: "none", label: "None" },
-	];
-
-	const titlebarSizeOptions: Option<TitlebarSize>[] = [
-		{ value: "standard", label: "Standard" },
-		{ value: "tall", label: "Tall" },
-	];
-
 	const materialOptions: Option<Material>[] = [
 		{ value: "opaque", label: "Opaque" },
 		{ value: "mica", label: "Mica" },
@@ -214,22 +192,10 @@
 			{/if}
 		</div>
 		{#if wallpaperImage.error}<p class="note">{wallpaperImage.error}</p>{/if}
-		<Toggle label={dock ? "Dock" : "Taskbar"} bind:checked={() => prefs.taskbar, (v) => desktop.set("taskbar", v)} />
+		<Toggle label="Taskbar" bind:checked={() => prefs.taskbar, (v) => desktop.set("taskbar", v)} />
 	</Section>
 
 	<Section title="Window">
-		<Segmented
-			label="Title bar"
-			options={titlebarOptions}
-			bind:value={() => prefs.titlebar, (v) => desktop.set("titlebar", v)}
-		/>
-		{#if prefs.titlebar === "custom"}
-			<Segmented
-				label="Title bar size"
-				options={titlebarSizeOptions}
-				bind:value={() => prefs.titlebarSize, (v) => desktop.set("titlebarSize", v)}
-			/>
-		{/if}
 		<Segmented
 			label="Material"
 			options={materialOptions}
@@ -289,8 +255,7 @@
 		<Window
 			kind="main"
 			title="Music"
-			style={prefs.titlebar}
-			titlebarSize={prefs.titlebarSize}
+			titlebarHeight={titlebar.height}
 			material={prefs.material}
 			{tuning}
 			{theme}
@@ -320,7 +285,6 @@
 		<Window
 			kind="extra"
 			title={extra.title}
-			style={prefs.titlebar}
 			material={prefs.material}
 			{tuning}
 			{theme}
@@ -341,15 +305,11 @@
 	{/each}
 
 	{#if prefs.taskbar}
-		{#if dock}
-			<Dock {theme} onapp={restoreMain} />
-		{:else}
-			<Taskbar
-				{theme}
-				app={windows.minimized ? "minimized" : activeId === "main" ? "active" : "open"}
-				onapp={onTaskbarApp}
-			/>
-		{/if}
+		<Taskbar
+			{theme}
+			app={windows.minimized ? "minimized" : activeId === "main" ? "active" : "open"}
+			onapp={onTaskbarApp}
+		/>
 	{/if}
 </div>
 

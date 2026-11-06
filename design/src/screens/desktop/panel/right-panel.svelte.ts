@@ -15,9 +15,8 @@
  * `?rightPanel=queue|lyrics|details|sound|closed`,
  * `&rightPanelMode=docked|floating|hybrid`, `&rightPanelQueue=next|history`
  * (the Queue tab's view), `&historyQuery=<text>` (Recently played's search),
- * `&rightPanelFrame=region|card`,
+ * `&rightPanelPlace=bar|card` (S41d),
  * `&rightPanelTint=0..10` (the cover tint on Queue and Details, %),
- * `&rightPanelTop=1|0` (the region reaches the title bar),
  * `&rightPanelLyricsBg=spotlight|mono|cover|plain`,
  * `&rightPanelSoundColour=mono|cover`, `&rightPanelSound=tab|details`
  * (where Sound lives), `&rightPanelSoundOpen=1` (Details' Sound section
@@ -30,18 +29,24 @@ export type PanelBehaviour = "docked" | "floating" | "hybrid";
 /** The Queue tab's two ends of one timeline: what comes next, what already played. */
 export type QueueView = "next" | "history";
 /**
- * What the docked panel looks like (floating is always a card):
- * - `region` (default): an area of the window, full height and flush with its
- *   right edge like the sidebar on the left, set apart by a slightly different
- *   tone only. No gap, no radius, no line.
- * - `card`: an object inset `CARD_GAP` with rounded corners on a lifted
- *   surface. Tried first (L10); read as a giant selected row (L11).
+ * Where the docked panel sits (S41d, the "Title bar" lab section; floating
+ * is always a card):
+ * - `bar` (default): a region of the window that runs up into the title
+ *   bar, its tabs in the bar's row beside the window buttons, so the right
+ *   side is one column top to bottom (L13); full height and flush with the
+ *   window's right edge like the sidebar on the left, set apart by a
+ *   slightly different tone only. No gap, no radius, no line.
+ * - `card`: under the title bar, an object inset `CARD_GAP` with rounded
+ *   corners on a lifted surface. Tried first (L10); read as a giant
+ *   selected row (L11).
+ * Replaces the Panel frame (region / card) and Reaches the title bar
+ * switches: a region always reached the bar, a card never did.
  */
-export type PanelFrame = "region" | "card";
+export type PanelPlace = "bar" | "card";
 
 export const TABS: readonly PanelTab[] = ["queue", "lyrics", "details", "sound"];
 export const BEHAVIOURS: readonly PanelBehaviour[] = ["docked", "floating", "hybrid"];
-export const FRAMES: readonly PanelFrame[] = ["region", "card"];
+export const PLACES: readonly PanelPlace[] = ["bar", "card"];
 
 /**
  * What sits behind the Lyrics tab (L15), a candidate Settings → Appearance
@@ -111,9 +116,8 @@ type Saved = {
 	open?: boolean;
 	tab?: PanelTab;
 	behaviour?: PanelBehaviour;
-	frame?: PanelFrame;
+	place?: PanelPlace;
 	quietTint?: number;
-	reachTop?: boolean;
 	lyricsBackdrop?: LyricsBackdrop;
 	soundColour?: SoundColour;
 	soundPlace?: SoundPlace;
@@ -133,9 +137,8 @@ function read(): Saved {
 			open: typeof saved.open === "boolean" ? saved.open : undefined,
 			tab: TABS.includes(saved.tab as PanelTab) ? (saved.tab as PanelTab) : undefined,
 			behaviour: BEHAVIOURS.includes(saved.behaviour as PanelBehaviour) ? (saved.behaviour as PanelBehaviour) : undefined,
-			frame: FRAMES.includes(saved.frame as PanelFrame) ? (saved.frame as PanelFrame) : undefined,
+			place: PLACES.includes(saved.place as PanelPlace) ? (saved.place as PanelPlace) : undefined,
 			quietTint: number(saved.quietTint),
-			reachTop: typeof saved.reachTop === "boolean" ? saved.reachTop : undefined,
 			lyricsBackdrop: LYRICS_BACKDROPS.includes(saved.lyricsBackdrop as LyricsBackdrop)
 				? (saved.lyricsBackdrop as LyricsBackdrop)
 				: undefined,
@@ -189,9 +192,9 @@ function tintFromUrl(): number | undefined {
 	return raw !== null && /^\d+$/.test(raw) ? Number(raw) : undefined;
 }
 
-function frameFromUrl(): PanelFrame | undefined {
-	const value = new URLSearchParams(location.search).get("rightPanelFrame") as PanelFrame | null;
-	return value !== null && FRAMES.includes(value) ? value : undefined;
+function placeFromUrl(): PanelPlace | undefined {
+	const value = new URLSearchParams(location.search).get("rightPanelPlace") as PanelPlace | null;
+	return value !== null && PLACES.includes(value) ? value : undefined;
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -205,13 +208,8 @@ class RightPanel {
 	#open = $state(this.#url?.open ?? this.#saved.open ?? false);
 	#tab = $state<PanelTab>(this.#url?.tab ?? this.#saved.tab ?? "queue");
 	#behaviour = $state<PanelBehaviour>(behaviourFromUrl() ?? this.#saved.behaviour ?? "hybrid");
-	#frame = $state<PanelFrame>(frameFromUrl() ?? this.#saved.frame ?? "region");
+	#place = $state<PanelPlace>(placeFromUrl() ?? this.#saved.place ?? "bar");
 	#quietTint = $state(clamp(tintFromUrl() ?? this.#saved.quietTint ?? 0, 0, QUIET_TINT_MAX));
-	#reachTop = $state<boolean>(
-		new URLSearchParams(location.search).has("rightPanelTop")
-			? new URLSearchParams(location.search).get("rightPanelTop") === "1"
-			: (this.#saved.reachTop ?? true),
-	);
 
 	#lyricsBackdrop = $state<LyricsBackdrop>(backdropFromUrl() ?? this.#saved.lyricsBackdrop ?? "spotlight");
 	#soundColour = $state<SoundColour>(soundColourFromUrl() ?? this.#saved.soundColour ?? "mono");
@@ -290,13 +288,14 @@ class RightPanel {
 		this.#save({ behaviour: value });
 	}
 
-	get frame(): PanelFrame {
-		return this.#frame;
+	/** In the bar (a region up to the window top) or a card below the bar; docked only, floating is a card. */
+	get place(): PanelPlace {
+		return this.#place;
 	}
 
-	set frame(value: PanelFrame) {
-		this.#frame = value;
-		this.#save({ frame: value });
+	set place(value: PanelPlace) {
+		this.#place = value;
+		this.#save({ place: value });
 	}
 
 	/** The cover tint behind Queue and Details, 0 to `QUIET_TINT_MAX` percent. */
@@ -307,20 +306,6 @@ class RightPanel {
 	set quietTint(value: number) {
 		this.#quietTint = clamp(value, 0, QUIET_TINT_MAX);
 		this.#save({ quietTint: this.#quietTint });
-	}
-
-	/**
-	 * Docked region only: the panel runs up to the window's top edge, its tabs
-	 * in the title bar's row beside the window buttons, so the right side is one
-	 * column top to bottom (L13). A card or a floating panel never does.
-	 */
-	get reachTop(): boolean {
-		return this.#reachTop;
-	}
-
-	set reachTop(value: boolean) {
-		this.#reachTop = value;
-		this.#save({ reachTop: value });
 	}
 
 	get lyricsBackdrop(): LyricsBackdrop {
@@ -373,7 +358,7 @@ class RightPanel {
 
 	/** The space a docked panel leaves on each side: the card's gap, or none. */
 	get gap(): number {
-		return this.#frame === "card" ? CARD_GAP : 0;
+		return this.#place === "card" ? CARD_GAP : 0;
 	}
 
 	get width(): number {

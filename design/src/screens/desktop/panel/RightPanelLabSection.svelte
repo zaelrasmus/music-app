@@ -12,7 +12,6 @@
 		type LyricsBackdrop,
 		type MetersStyle,
 		type PanelBehaviour,
-		type PanelFrame,
 		type PanelTab,
 		type SoundColour,
 		type SoundPlace,
@@ -21,19 +20,15 @@
 	/*
 	 * The lab panel's "Right panel" section: docked, floating or hybrid, open
 	 * or not, which tab, and hybrid's threshold, with a line saying which one
-	 * applies at the window's current size. Renders nothing in the window.
+	 * applies at the window's current size. Where the docked panel sits (in
+	 * the bar or a card below it) is the "Title bar" section's. Renders
+	 * nothing in the window.
 	 */
 
 	const behaviours: Option<PanelBehaviour>[] = [
 		{ value: "docked", label: "Docked" },
 		{ value: "floating", label: "Floating" },
 		{ value: "hybrid", label: "Hybrid" },
-	];
-
-	/** The docked panel's look; floating is always a card. */
-	const frames: Option<PanelFrame>[] = [
-		{ value: "region", label: "Region" },
-		{ value: "card", label: "Card" },
 	];
 
 	/** What sits behind the Lyrics tab; a candidate Settings → Appearance choice. */
@@ -72,7 +67,6 @@
 {#snippet section()}
 	<Section title="Right panel">
 		<Segmented label="Behaviour" options={behaviours} bind:value={() => rightPanel.behaviour, (v) => (rightPanel.behaviour = v)} />
-		<Segmented label="Panel frame" options={frames} bind:value={() => rightPanel.frame, (v) => (rightPanel.frame = v)} />
 		<Segmented
 			label="Lyrics background"
 			options={backdrops}
@@ -91,10 +85,6 @@
 			max={QUIET_TINT_MAX}
 			unit="%"
 			bind:value={() => rightPanel.quietTint, (v) => (rightPanel.quietTint = v)}
-		/>
-		<Toggle
-			label="Reaches the title bar"
-			bind:checked={() => rightPanel.reachTop, (v) => (rightPanel.reachTop = v)}
 		/>
 		<Toggle label="Open" bind:checked={() => rightPanel.open, (v) => (rightPanel.open = v)} />
 		<Segmented label="Tab" options={tabs} bind:value={() => rightPanel.tab, (v) => (rightPanel.tab = v)} />

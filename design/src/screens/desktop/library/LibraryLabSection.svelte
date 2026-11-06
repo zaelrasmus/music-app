@@ -9,7 +9,6 @@
 		type TagStyle,
 		type TitleMode,
 		type ToolbarLabels,
-		type ToolbarPlace,
 		type ToolbarSize,
 		type ToolbarStyle,
 	} from "./library.svelte";
@@ -17,9 +16,8 @@
 	/*
 	 * The lab panel's "Library" section (S29, S30a): what the title does as
 	 * the list scrolls (scrolls away under a pinned toolbar, folds as T31's
-	 * did, or stays fixed), whether the toolbar docks (S32: stays in the
-	 * content, or docks in the custom title bar as the list scrolls), the
-	 * toolbar's control height and corners (S33, S34a), its style, labels,
+	 * did, or stays fixed; the "Title bar" section's Toolbar on scroll, In
+	 * the bar, makes it Scrolls away), the toolbar's control height and corners (S33, S34a), its style, labels,
 	 * filter and docked name (S34b-e), how tags are drawn in rows and filters (a neutral
 	 * chip with a colour dot, or the app's tinted chip), and whether the
 	 * letter rail shows. Renders nothing in the window itself.
@@ -29,11 +27,6 @@
 		{ value: "scroll", label: "Scrolls away" },
 		{ value: "fold", label: "Folds" },
 		{ value: "fixed", label: "Fixed" },
-	];
-
-	const toolbarPlaces: Option<ToolbarPlace>[] = [
-		{ value: "content", label: "In content" },
-		{ value: "titlebar", label: "Docks in title bar" },
 	];
 
 	/** Segmented takes strings; the size is a number of px. */
@@ -76,20 +69,14 @@
 {#snippet section()}
 	<Section title="Library">
 		<Segmented label="Title" options={titleModes} bind:value={() => libraryState.titleMode, (v) => (libraryState.titleMode = v)} />
-		<p class="hint">Scrolls away keeps the toolbar pinned and the rows still; Folds shrinks the head while scrolling.</p>
-		<Segmented
-			label="Toolbar"
-			options={toolbarPlaces}
-			bind:value={() => libraryState.toolbarPlace, (v) => (libraryState.toolbarPlace = v)}
-		/>
-		<p class="hint">Docks needs the Custom title bar: the head starts as In content, and scrolling carries the toolbar up into the title bar row (Title acts as Scrolls away).</p>
+		<p class="hint">Scrolls away keeps the toolbar pinned and the rows still; Folds shrinks the head while scrolling. With the toolbar docking In the bar (Title bar section), the title always scrolls away.</p>
 		<Segmented
 			label="Toolbar size"
 			options={toolbarSizes}
 			bind:value={() => `${libraryState.toolbarSize}`, (v) => (libraryState.toolbarSize = Number(v) as ToolbarSize)}
 		/>
 		<Segmented label="Corners" options={corners} bind:value={() => libraryState.corners, (v) => (libraryState.corners = v)} />
-		<p class="hint">Controls' height in px, the same at rest and docked (28 leaves 10px over and under them in the 48px band, the raised panel tabs' edges). Corners: Pill, Soft 10px, Rounded 8px; tag chips stay round.</p>
+		<p class="hint">Controls' height in px, the same at rest and docked (docked in the bar, the bar is at least the size plus 10px over and under: 48px at 28, the raised panel tabs' edges). Corners: Pill, Soft 10px, Rounded 8px; tag chips stay round.</p>
 		<Segmented label="Style" options={toolbarStyles} bind:value={() => libraryState.toolbarStyle, (v) => (libraryState.toolbarStyle = v)} />
 		<Segmented label="Labels" options={labelModes} bind:value={() => libraryState.labels, (v) => (libraryState.labels = v)} />
 		<Segmented label="Filter" options={filterKinds} bind:value={() => libraryState.filter, (v) => (libraryState.filter = v)} />

@@ -8,7 +8,7 @@
 	import { formatTotal, songs } from "../../../data/format";
 	import ChoiceMenu from "../library/ChoiceMenu.svelte";
 	import { pageLook, type TitleMode } from "../library/library.svelte";
-	import PageHeader from "../library/PageHeader.svelte";
+	import PageHeader, { type Dock } from "../library/PageHeader.svelte";
 	import { playlistCover } from "../playlist/covers.svelte";
 	import { openOn, playCollection, toggleSaved } from "./actions";
 	import { searchState } from "./search.svelte";
@@ -45,7 +45,7 @@
 		children?: Snippet;
 		pinHeight?: number;
 		titleHeight?: number;
-		dock?: { bar: number; end: number } | null;
+		dock?: Dock | null;
 	}
 
 	let {

@@ -1,4 +1,5 @@
 import type { Theme } from "../../lab/types";
+import { TITLEBAR_RANGE } from "./chrome";
 
 /**
  * Desktop stage settings, persisted to localStorage (`design-lab:desktop`).
@@ -8,18 +9,18 @@ import type { Theme } from "../../lab/types";
  * screenshots):
  *
  *   ?wallpaper=bloom-dark|bloom-light|macos|plain-dark|plain-light|busy|image
- *   &titlebar=windows|macos|custom|none   &titlebarSize=standard|tall
+ *   &titlebarHeight=36..72
  *   &material=opaque|mica|acrylic   &tint=0..100   &blur=0..120
  *   &taskbar=0|1   &extras=0|1   &theme=dark|light
  *
- * `titlebarSize` only matters in the custom style (36px or 48px).
+ * The app draws its own title bar (S41e): the stage overlays only the caption
+ * buttons; `titlebarHeight` is that bar's height (the screen may grow it to
+ * fit a docked toolbar, see titlebar.svelte.ts).
  * `tint` and `blur` tune the material picked (they are kept per material).
  * `theme` forces the lab theme while the desktop stage is shown; it is never
  * saved. Window geometry params (`size`, `maximized`) live in windows.svelte.ts.
  */
 
-export type TitlebarStyle = "windows" | "macos" | "custom" | "none";
-export type TitlebarSize = "standard" | "tall";
 export type Material = "opaque" | "mica" | "acrylic";
 export type WallpaperId = "bloom-dark" | "bloom-light" | "macos" | "plain-dark" | "plain-light" | "busy" | "image";
 
@@ -28,9 +29,8 @@ export type Tuning = { tint: number; blur: number };
 
 export type DesktopPrefs = {
 	wallpaper: WallpaperId;
-	titlebar: TitlebarStyle;
-	/** Height of the custom title bar: standard 36px, tall 48px. */
-	titlebarSize: TitlebarSize;
+	/** Height of the title bar, px, in `TITLEBAR_RANGE`. */
+	titlebarHeight: number;
 	material: Material;
 	tuning: Record<Exclude<Material, "opaque">, Tuning>;
 	taskbar: boolean;
@@ -51,8 +51,6 @@ export const WALLPAPER_IDS: readonly WallpaperId[] = [
 	"busy",
 	"image",
 ];
-export const TITLEBAR_STYLES: readonly TitlebarStyle[] = ["windows", "macos", "custom", "none"];
-export const TITLEBAR_SIZES: readonly TitlebarSize[] = ["standard", "tall"];
 export const MATERIALS: readonly Material[] = ["opaque", "mica", "acrylic"];
 const THEMES: readonly Theme[] = ["dark", "light"];
 
@@ -61,8 +59,7 @@ export const BLUR_RANGE = { min: 0, max: 120 } as const;
 
 const DEFAULTS: DesktopPrefs = {
 	wallpaper: "bloom-dark",
-	titlebar: "windows",
-	titlebarSize: "standard",
+	titlebarHeight: TITLEBAR_RANGE.min,
 	material: "opaque",
 	tuning: { mica: { tint: 72, blur: 80 }, acrylic: { tint: 55, blur: 30 } },
 	taskbar: true,
@@ -106,8 +103,7 @@ function readSaved(): DesktopPrefs {
 	const savedTuning = (typeof raw.tuning === "object" && raw.tuning !== null ? raw.tuning : {}) as Record<string, unknown>;
 	return {
 		wallpaper: oneOf(WALLPAPER_IDS, raw.wallpaper) ?? DEFAULTS.wallpaper,
-		titlebar: oneOf(TITLEBAR_STYLES, raw.titlebar) ?? DEFAULTS.titlebar,
-		titlebarSize: oneOf(TITLEBAR_SIZES, raw.titlebarSize) ?? DEFAULTS.titlebarSize,
+		titlebarHeight: clampNumber(raw.titlebarHeight, TITLEBAR_RANGE) ?? DEFAULTS.titlebarHeight,
 		material: oneOf(MATERIALS, raw.material) ?? DEFAULTS.material,
 		tuning: {
 			mica: tuning(savedTuning.mica, DEFAULTS.tuning.mica),
@@ -132,10 +128,8 @@ function readParams(saved: DesktopPrefs): { prefs: Partial<DesktopPrefs>; theme?
 	const prefs: Partial<DesktopPrefs> = {};
 	const wallpaper = oneOf(WALLPAPER_IDS, params.get("wallpaper"));
 	if (wallpaper) prefs.wallpaper = wallpaper;
-	const titlebar = oneOf(TITLEBAR_STYLES, params.get("titlebar"));
-	if (titlebar) prefs.titlebar = titlebar;
-	const titlebarSize = oneOf(TITLEBAR_SIZES, params.get("titlebarSize"));
-	if (titlebarSize) prefs.titlebarSize = titlebarSize;
+	const titlebarHeight = clampNumber(params.get("titlebarHeight") ?? undefined, TITLEBAR_RANGE);
+	if (titlebarHeight !== undefined) prefs.titlebarHeight = titlebarHeight;
 	const material = oneOf(MATERIALS, params.get("material"));
 	if (material) prefs.material = material;
 	const tint = clampNumber(params.get("tint") ?? undefined, TINT_RANGE);

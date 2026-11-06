@@ -32,10 +32,17 @@
 	 * (L38). `aside` sits beside the scroller in a wrapper that does not
 	 * scroll (the library's letter rail), `--rail-top` from `railTop`.
 	 *
-	 * Docking header (S32, `reach` > 0): the frame reaches up under the title
-	 * bar by its height, as a raised right panel does: the scroller starts at
-	 * the window top, between the sidebar and the panel or the window
-	 * buttons, and its scrollbar's track starts under the bar.
+	 * Title bar (S41f, `reach` > 0): every page reaches up under the title
+	 * bar by its height, whatever the Title bar and Toolbar on scroll
+	 * settings, as a raised right panel does: the column starts at the
+	 * window top, between the sidebar and the panel or the window buttons.
+	 * With the head inside the scroller (Scroll, docking) the scroller
+	 * starts there too, and its scrollbar's track starts under the bar. The
+	 * root carries `scrolled` once the list has left the top: the bar's
+	 * backdrop (the head's `bar-shade`) fades in on it with Dynamic. The
+	 * scroller cannot paint in its scrollbar's gutter, so the backdrop goes
+	 * on there as a cap of the same look (`gutter-cap`), or the bar's
+	 * hairline would stop 10px short of the column's edge.
 	 *
 	 * Backdrop (S36, the playlist page's, `backdrop`): a layer behind the
 	 * whole column, the head, the scroller and its scrollbar's gutter,
@@ -50,7 +57,7 @@
 	 * library lays out and paints as before.
 	 */
 	interface Props {
-		/** Docking: how far the page reaches up under the title bar, px (0: not docking). */
+		/** How far the page reaches up under the title bar, px: the bar's height (0: no bar). */
 		reach?: number;
 		/** The pinned block's height, px (scroll padding). */
 		pin?: number;
@@ -83,20 +90,35 @@
 		backdropScrolls = false,
 	}: Props = $props();
 
-	const docking = $derived(reach > 0);
+	/** The column reaches under the bar; with no head above it, the scroller does too. */
+	const reaching = $derived(reach > 0);
+	const scrollerReaches = $derived(reaching && !head);
+	/** The list has left the top (Dynamic shows the bar's backdrop from then on). */
+	let scrolled = $state(false);
+
+	$effect(() => {
+		const el = scroller;
+		if (!el) return;
+		const update = () => (scrolled = el.scrollTop > 0);
+		update();
+		el.addEventListener("scroll", update, { passive: true });
+		return () => el.removeEventListener("scroll", update);
+	});
+
 	const padding = $derived(TOOLBAR_PADDING[pageLook.toolbarSize]);
 </script>
 
 <div
 	class="library flex h-full min-h-0 flex-col"
 	class:filled={pageLook.toolbarStyle === "filled"}
+	class:scrolled
 	style:--lib-control="{pageLook.toolbarSize}px"
 	style:--lib-radius="{CORNER_RADIUS[pageLook.corners]}px"
 	style:--lib-pad="{padding.pad}px"
 	style:--lib-pad-start="{padding.start}px"
 	style:--lib-pad-end="{padding.end}px"
-	style:margin-top={docking ? `${-reach}px` : undefined}
-	style:height={docking ? `calc(100% + ${reach}px)` : undefined}
+	style:margin-top={reaching ? `${-reach}px` : undefined}
+	style:height={reaching ? `calc(100% + ${reach}px)` : undefined}
 	style:position={backdrop ? "relative" : undefined}
 	style:isolation={backdrop ? "isolate" : undefined}
 	style:timeline-scope={backdrop && backdropScrolls ? "--page-scroll" : undefined}
@@ -120,7 +142,7 @@
 		<div
 			bind:this={scroller}
 			class="scroller h-full overflow-y-auto"
-			class:docking
+			class:reaching={scrollerReaches}
 			style:scroll-padding-top="{pin}px"
 			style:--reach="{reach}px"
 			style:scroll-timeline={backdrop && backdropScrolls ? "--page-scroll block" : undefined}
@@ -128,6 +150,15 @@
 		>
 			{@render children()}
 		</div>
+
+		{#if scrollerReaches}
+			<div
+				class="gutter-cap"
+				class:always={pageLook.barPresence === "always"}
+				style:height="{reach}px"
+				aria-hidden="true"
+			></div>
+		{/if}
 
 		{@render aside?.()}
 	</div>
@@ -212,9 +243,29 @@
 		background: transparent;
 	}
 
-	/* Docking: the thumb never runs up into the title bar. */
-	.scroller.docking::-webkit-scrollbar-track {
+	/* Reaching: the thumb never runs up into the title bar. */
+	.scroller.reaching::-webkit-scrollbar-track {
 		margin-top: var(--reach);
+	}
+
+	/* The bar's backdrop over the scrollbar's gutter, shown as the head's `bar-shade` is (S41b). */
+	.gutter-cap {
+		position: absolute;
+		top: 0;
+		right: 0;
+		z-index: 3;
+		width: 10px;
+		background: var(--window-surface, var(--background));
+		box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--border) 60%, transparent);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 150ms var(--ease-standard);
+	}
+
+	.gutter-cap.always,
+	.scrolled .gutter-cap {
+		opacity: 1;
+		pointer-events: auto;
 	}
 
 	.scroller::-webkit-scrollbar-thumb {

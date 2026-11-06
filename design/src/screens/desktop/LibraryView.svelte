@@ -3,9 +3,10 @@
 	import { player } from "../../data/player.svelte";
 	import { tagStore } from "../../data/tags.svelte";
 	import { directional, letterOf, libraryState, sortValue } from "./library/library.svelte";
+	import type { Dock } from "./library/PageHeader.svelte";
 	import LetterRail from "./library/LetterRail.svelte";
 	import PageFrame from "./library/PageFrame.svelte";
-	import LibraryHeader, { DOCK_GAP } from "./LibraryHeader.svelte";
+	import LibraryHeader, { dockGap } from "./LibraryHeader.svelte";
 	import TrackRow from "./TrackRow.svelte";
 
 	/**
@@ -27,16 +28,15 @@
 	 * head's top spacing follows the right panel's settings, not whether it is
 	 * open (S30b, `PageHeader`).
 	 *
-	 * Docking header (S32): with the lab's "Toolbar: Docks in title bar" and
-	 * the stage's custom title bar (`titlebarHeight` > 0), the head lays out
-	 * as Scroll whatever the Title switch, and the view reaches up under the
-	 * title bar by its height (`reach`), as a raised right panel does. The
-	 * head pads its title down by the bar, so at rest everything sits where
-	 * Scroll puts it under the bar, and the same pinned toolbar (with the
-	 * filters strip) scrolls up until it docks in the title bar row. The rail
-	 * starts below the head at rest, as in Scroll, and its jumps land under
-	 * the docked band. Otherwise (a native title bar, or "In content") nothing
-	 * changes.
+	 * Title bar (S41): the view reaches up under the title bar by its height
+	 * (`reach`) in every setting, as a raised right panel does, and the head
+	 * pads itself down by the bar, so at rest everything sits under the bar.
+	 * Toolbar on scroll, In the bar (S32): the head lays out as Scroll
+	 * whatever the Title switch, and the same pinned toolbar (with the
+	 * filters strip) scrolls up until it docks in the title bar row. Under
+	 * the bar: the Title switch applies, and Scroll's pinned toolbar sticks
+	 * under the bar (`pin` counts the bar). The rail starts below the head
+	 * at rest, as in Scroll, and its jumps land under the pinned toolbar.
 	 *
 	 * Rows carry tags and the sorted value only while the View menu shows
 	 * them (S30c).
@@ -50,7 +50,7 @@
 	 */
 
 	interface Props {
-		/** The custom title bar's height, px (0 when the stage draws its own title bar, or none). */
+		/** The title bar's height, px (0 until measured). */
 		titlebarHeight?: number;
 		/** Docking: what the toolbar keeps clear at its right end, px (the layout's, by settings). */
 		toolbarEnd?: number;
@@ -63,15 +63,18 @@
 	let pinHeight = $state(0);
 	let titleHeight = $state(0);
 
-	const docking = $derived(libraryState.toolbarPlace === "titlebar" && titlebarHeight > 0);
-	/** How far the view reaches up under the title bar, px. */
-	const reach = $derived(docking ? titlebarHeight : 0);
+	/** The toolbar docks in the title bar row as the list scrolls (S32, S41c). */
+	const docking = $derived(libraryState.toolbarOnScroll === "bar" && titlebarHeight > 0);
+	/** How far the view reaches up under the title bar, px: the whole bar, in every setting (S41f). */
+	const reach = $derived(titlebarHeight);
 	const mode = $derived(docking ? "scroll" : libraryState.titleMode);
-	const pin = $derived(mode === "scroll" ? pinHeight : 0);
-	/** Scroll: the rail starts below the head at rest, so it never sits beside the toolbar (docking: past the gap under the band too). */
-	const railTop = $derived(
-		mode === "scroll" ? titleHeight + pinHeight + (docking ? DOCK_GAP : 0) + 8 : 8,
+	/** Scroll: the pinned block, and under the bar the bar over it. */
+	const pin = $derived(mode === "scroll" ? pinHeight + (docking ? 0 : titlebarHeight) : 0);
+	const dock = $derived<Dock | null>(
+		titlebarHeight > 0 ? { bar: titlebarHeight, end: toolbarEnd, toolbar: libraryState.toolbarOnScroll } : null,
 	);
+	/** Scroll: the rail starts below the head at rest, so it never sits beside the toolbar (docking: past the gap under the band too). */
+	const railTop = $derived(mode === "scroll" ? titleHeight + pinHeight + (docking ? dockGap(titlebarHeight) : 0) + 8 : 8);
 
 	const ids = $derived(libraryState.shown.map((t) => t.id));
 	const flat = $derived(libraryState.layout === "flat");
@@ -216,7 +219,7 @@
 
 <!-- Fold, Fixed: the head above the scroller. -->
 {#snippet head()}
-	<LibraryHeader {mode} {collapsed} empty={ids.length === 0} onPlay={() => player.playQueue(ids, 0)} onShuffle={shuffleAll} />
+	<LibraryHeader {mode} {collapsed} empty={ids.length === 0} onPlay={() => player.playQueue(ids, 0)} onShuffle={shuffleAll} {dock} />
 {/snippet}
 
 {#snippet rail()}
@@ -230,7 +233,7 @@
 			empty={ids.length === 0}
 			onPlay={() => player.playQueue(ids, 0)}
 			onShuffle={shuffleAll}
-			dock={docking ? { bar: titlebarHeight, end: toolbarEnd } : null}
+			{dock}
 			bind:pinHeight
 			bind:titleHeight
 		>
