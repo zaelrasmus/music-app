@@ -1247,7 +1247,8 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
         panel, Playlists index, live toggling, keyboard order. Past a 68px
         bar In the bar, the rest gap above the toolbar grows a few px
         (setting-driven). Old saved `toolbarPlace` / `frame` / `reachTop`
-        are ignored. Commit: 759d7c2.
+        are ignored. Commit: 759d7c2. Independent verification: unavailable
+        (L86); open.
 - [ ] T5 (S6) Rail keeps Show/Sort from expanded mode. Deferred (`odd/later.md`).
 - [ ] T6 (S5) Bring the sidebar to the app. Not decided. Needs a pinned field in
       the core's `Playlist` (`src-tauri/core/src/playlists.rs`): stored data,
@@ -1817,3 +1818,10 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
   terminal crash killed the first explorer) and checked by the parent;
   committed as 759d7c2 "feat(design): one title bar group for the desktop
   lab". Next: the user tries the four settings and tunes details.
+- L86 Risk: item 6 (visual lab, svelte-check only). Independent verifier
+  gentle-ai-verify mw5dzxka-4-vl5w reported check 0/0 and, from the diff,
+  one suspected defect (PageFrame `gutter-cap` paints the window surface
+  over the playlist band's gutter copy when docked on a backdrop page)
+  plus stale comments, then failed as unavailable before its verdict. Not
+  retried. Its 46 shots, `t45v-cdp.ts` and Edge profile deleted by name.
+  Needs the user's decision.
