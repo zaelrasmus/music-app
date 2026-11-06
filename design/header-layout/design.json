@@ -1,0 +1,34 @@
+{
+  "title": "Header layout",
+  "brief": "Size of the title bar and its icons if the Sonora-style icon groups (back/forward/refresh, filter/sort/search, right panel) were added. Black and white, soft window glyphs. Sizing only: which icons to add is not decided.",
+  "artboards": [
+    {
+      "file": "01-current-36.html",
+      "title": "A · Today's sizes, 36px",
+      "tradeoff": "No change to what exists; toolbar and window buttons keep two different widths",
+      "width": 1280,
+      "height": 820
+    },
+    {
+      "file": "02-one-grid-40.html",
+      "title": "B · One grid, 40px",
+      "tradeoff": "One even rhythm with large targets; the tallest bar, 4px more than today",
+      "width": 1280,
+      "height": 820
+    },
+    {
+      "file": "03-compact-34.html",
+      "title": "C · Sonora proportions, 34px",
+      "tradeoff": "Tightest and calmest; smallest targets (35px) and the least room for the drag area",
+      "width": 1280,
+      "height": 820
+    },
+    {
+      "file": "04-tuner.html",
+      "title": "Tuner · header sizes",
+      "tradeoff": "Tune height, widths, icon sizes and groups against the measured reference; copy the result as a prompt",
+      "width": 1280,
+      "height": 1020
+    }
+  ]
+}

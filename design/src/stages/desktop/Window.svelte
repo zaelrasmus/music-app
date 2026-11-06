@@ -6,7 +6,7 @@
 	import type { Theme } from "../../lab/types";
 	import CaptionButtons from "./CaptionButtons.svelte";
 	import { CUSTOM_TITLEBAR_HEIGHT, EXTRA_TITLEBAR_HEIGHT, INTERACTIVE, TITLEBAR_HEIGHT, WINDOW_RADIUS } from "./chrome";
-	import type { Material, TitlebarStyle, Tuning } from "./desktop-settings.svelte";
+	import type { Material, TitlebarSize, TitlebarStyle, Tuning } from "./desktop-settings.svelte";
 	import TrafficLights from "./TrafficLights.svelte";
 	import type { Rect } from "./windows.svelte";
 
@@ -17,8 +17,9 @@
 	 * `onrect` and the stage stores them.
 	 *
 	 * Content container contract (both window kinds):
-	 * - `--lab-titlebar-height`: 36px for the main window in the "custom" style
-	 *   (the controls overlay the content), 0px otherwise. Extra windows always
+	 * - `--lab-titlebar-height`: 36px (standard) or 48px (tall) for the main
+	 *   window in the "custom" style (the controls overlay the content), 0px
+	 *   otherwise. Extra windows always
 	 *   get 0px; in the custom style their close/pin overlay shows on hover.
 	 * - `--window-surface`: `var(--background)` when opaque, `transparent` for
 	 *   Mica and Acrylic so the material shows through the screen's root.
@@ -31,6 +32,7 @@
 		kind,
 		title,
 		style,
+		titlebarSize = "standard",
 		material,
 		tuning,
 		theme,
@@ -55,6 +57,8 @@
 		kind: "main" | "extra";
 		title: string;
 		style: TitlebarStyle;
+		/** Custom style only: height of the overlaid title bar strip. */
+		titlebarSize?: TitlebarSize;
 		material: Material;
 		tuning: Tuning;
 		theme: Theme;
@@ -84,7 +88,9 @@
 
 	const isMain = $derived(kind === "main");
 	const barHeight = $derived((isMain ? TITLEBAR_HEIGHT : EXTRA_TITLEBAR_HEIGHT)[style]);
-	const reserve = $derived(isMain && style === "custom" ? CUSTOM_TITLEBAR_HEIGHT : 0);
+	// The size is the custom style's; the "none" style's drag strip stays standard.
+	const customHeight = $derived(CUSTOM_TITLEBAR_HEIGHT[style === "custom" ? titlebarSize : "standard"]);
+	const reserve = $derived(isMain && style === "custom" ? customHeight : 0);
 	// Windows 11 squares the corners of a maximized window; macOS keeps them.
 	const radius = $derived(maximized && style !== "macos" ? 0 : WINDOW_RADIUS[style]);
 	const tuned = $derived(material !== "opaque");
@@ -92,14 +98,19 @@
 
 	let frame: HTMLDivElement;
 
-	/** Where a drag may start: the drawn title bar, else (custom, none) a top strip or, for extras, any empty spot. */
+	/**
+	 * Where a drag may start: the drawn title bar, else (custom, none) a top
+	 * strip as tall as the custom title bar (36px or 48px) or, for extras, any
+	 * empty spot. Never on an `INTERACTIVE` element, so a toolbar docked in the
+	 * strip (S32) keeps its controls clickable and its gaps draggable.
+	 */
 	function inDragRegion(event: MouseEvent): boolean {
 		const target = event.target as Element | null;
 		if (!target || target.closest(INTERACTIVE)) return false;
 		if (target.closest("[data-drag-region]")) return true;
 		if (style !== "custom" && style !== "none") return false;
 		if (!isMain) return true;
-		return event.clientY - frame.getBoundingClientRect().top < CUSTOM_TITLEBAR_HEIGHT;
+		return event.clientY - frame.getBoundingClientRect().top < customHeight;
 	}
 
 	/** Pointer gesture helper: `move(dx, dy)` after a 4px threshold, `end()` if it moved. */
@@ -251,7 +262,7 @@
 		{#if style === "custom"}
 			<div class="overlay" class:hover-only={!isMain}>
 				<CaptionButtons
-					height={isMain ? CUSTOM_TITLEBAR_HEIGHT : 28}
+					height={isMain ? customHeight : 28}
 					{controls}
 					{maximized}
 					{pinned}

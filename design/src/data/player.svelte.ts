@@ -1,12 +1,26 @@
+import { playlists } from "./playlists";
 import { byId, library, type Track } from "./tracks";
 
 /**
  * A fake player. One instance drives every screen (desktop, mini player,
  * phone), so they stay in sync the way the real app's windows do. Nothing
  * plays: the position ticks on a timer while "playing".
+ *
+ * `source` says where the queue came from (the library, or a playlist), so
+ * the desktop can mark the playing source in the sidebar and on its page
+ * header (S23). `contextName` stays the label ("Next from …").
+ *
+ * Lab only, for screenshots: `?playingFrom=library|playlist:<id>` sets the
+ * source once at load; a playlist also loads its tracks as the queue (first
+ * track, same position as the default). Unknown values are ignored.
  */
 
 export type Repeat = "off" | "all" | "one";
+
+/** Where the queue came from. */
+export type PlaySource = { kind: "library" } | { kind: "playlist"; id: number };
+
+const LIBRARY: PlaySource = { kind: "library" };
 
 /** "Previous" restarts the track once it is this far in, like most players. */
 const RESTART_AFTER_SECS = 3;
@@ -17,6 +31,8 @@ class FakePlayer {
 	queue = $state<number[]>(library.map((t) => t.id));
 	/** Shown as "Next from …". */
 	contextName = $state("your library");
+	/** Where `queue` came from. */
+	source = $state<PlaySource>(LIBRARY);
 	/** Position in `queue`; -1 when nothing is loaded. */
 	index = $state(2);
 	playing = $state(false);
@@ -42,6 +58,13 @@ class FakePlayer {
 			Math.max(this.durationSecs - this.positionSecs, 0),
 	);
 
+	/**
+	 * Asked when a track reaches its end on its own (not on a skip): true
+	 * pauses there instead of moving on. The sleep timer's "End of this
+	 * track" sets it (`sleep.svelte.ts`); unset, the end behaves as before.
+	 */
+	endHook: (() => boolean) | null = null;
+
 	#timer: ReturnType<typeof setInterval> | null = null;
 	#lastTick = 0;
 
@@ -49,10 +72,17 @@ class FakePlayer {
 		return this.trackId === id;
 	}
 
+	/** True while a track is loaded from `source` (a playlist by id, or the library). */
+	isPlayingFrom(kind: PlaySource["kind"], id?: number): boolean {
+		if (this.trackId === null || this.source.kind !== kind) return false;
+		return this.source.kind === "library" || this.source.id === id;
+	}
+
 	/** Start `ids` at `index`, as clicking a row does. */
-	playQueue(ids: number[], index: number, contextName = "your library") {
+	playQueue(ids: number[], index: number, contextName = "your library", source: PlaySource = LIBRARY) {
 		this.queue = ids;
 		this.contextName = contextName;
+		this.source = source;
 		this.#load(index);
 		this.play();
 	}
@@ -181,6 +211,9 @@ class FakePlayer {
 		const next = this.positionSecs + elapsed;
 		if (next < this.durationSecs) {
 			this.positionSecs = next;
+		} else if (this.endHook?.()) {
+			this.positionSecs = this.durationSecs;
+			this.pause();
 		} else if (this.repeat === "one") {
 			this.positionSecs = 0;
 		} else {
@@ -190,6 +223,19 @@ class FakePlayer {
 }
 
 export const player = new FakePlayer();
+
+// `?playingFrom=`: see the header. Sets the state without playing; `?playing=1` plays.
+{
+	const from = new URLSearchParams(location.search).get("playingFrom");
+	const match = from?.match(/^playlist:(\d+)$/);
+	const playlist = match ? playlists.find((p) => p.id === Number(match[1])) : undefined;
+	if (playlist) {
+		player.queue = playlist.trackIds;
+		player.contextName = playlist.name;
+		player.source = { kind: "playlist", id: playlist.id };
+		player.index = 0;
+	}
+}
 
 // A hot reload of this module must not leave the old timer ticking.
 import.meta.hot?.dispose(() => player.pause());

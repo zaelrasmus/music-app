@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Window controls · A · Windows baseline (current)</title>
+<style>
+  :root {
+    --page: oklch(0.24 0 0);
+    --page-fg: oklch(0.93 0 0);
+    --page-muted: oklch(0.74 0 0);
+    --page-line: oklch(1 0 0 / 10%);
+    --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  }
+  /* Values from design/tokens.json (background, foreground, titlebar-foreground, muted-foreground, destructive, border). */
+  .theme-dark { --bg: oklch(0.115 0 0); --fg: oklch(0.97 0 0); --bar-fg: oklch(0.66 0 0); --muted: oklch(0.63 0 0); --danger: oklch(0.66 0.19 24); --danger-fg: oklch(0.14 0 0); --line: oklch(1 0 0 / 10%); }
+  .theme-light { --bg: oklch(0.975 0 0); --fg: oklch(0.16 0 0); --bar-fg: oklch(0.45 0 0); --muted: oklch(0.50 0 0); --danger: oklch(0.57 0.21 27); --danger-fg: oklch(0.99 0 0); --line: oklch(0 0 0 / 11%); }
+
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--page); color: var(--page-fg); font: 13px/1.45 var(--sans); -webkit-font-smoothing: antialiased; padding: 28px 32px 36px; }
+  button, select, input { font: inherit; color: inherit; }
+  .intro h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+  .intro p { color: var(--page-muted); max-width: 760px; margin-top: 4px; }
+  .spec { font: 12px/1 var(--mono); color: var(--page-muted); margin-top: 10px; }
+  h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--page-muted); margin: 24px 0 10px; }
+
+  .windows { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .window { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: 0 20px 40px -20px oklch(0 0 0 / 60%); }
+  .bar { display: flex; align-items: stretch; height: var(--bar-h); }
+  .tb { align-self: center; margin-left: 6px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 6px; color: var(--bar-fg); background: none; border: 0; cursor: pointer; }
+  .tb:hover { background: color-mix(in oklch, var(--fg) 10%, transparent); color: var(--fg); }
+  .drag { flex: 1; }
+  .controls { display: flex; align-items: stretch; }
+  .wc { display: grid; place-items: center; width: var(--btn-w); border: 0; background: transparent; color: var(--bar-fg); cursor: pointer; transition: background 75ms, color 75ms; }
+  .wc:hover, .wc.is-hover { background: color-mix(in oklch, var(--fg) 10%, transparent); color: var(--fg); }
+  .wc:active, .wc.is-active { background: color-mix(in oklch, var(--fg) 16%, transparent); color: var(--fg); }
+  .wc.close:hover, .wc.close.is-hover { background: var(--danger); color: var(--danger-fg); }
+  .wc.close:active, .wc.close.is-active { background: color-mix(in oklch, var(--danger) 85%, transparent); color: var(--danger-fg); }
+  .controls.circle { align-items: center; gap: 8px; padding-right: 10px; }
+  .controls.circle .wc { width: var(--btn-w); height: var(--btn-w); border-radius: 50%; background: color-mix(in oklch, var(--fg) 9%, transparent); }
+  .controls.circle .wc:hover, .controls.circle .wc.is-hover { background: color-mix(in oklch, var(--fg) 16%, transparent); }
+  .controls.circle .wc:active, .controls.circle .wc.is-active { background: color-mix(in oklch, var(--fg) 22%, transparent); }
+  .controls.circle .wc.close:hover, .controls.circle .wc.close.is-hover { background: color-mix(in oklch, var(--fg) 16%, transparent); color: var(--fg); }
+  .is-inactive .wc { opacity: 0.45; }
+  .wc:focus-visible, .tb:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+  .wc svg, .tb svg { overflow: visible; fill: none; stroke: currentColor; }
+
+  .content { padding: 18px 22px 22px; }
+  .content b { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .content p { color: var(--muted); }
+  .rows { margin-top: 14px; display: grid; gap: 8px; }
+  .rows div { display: flex; align-items: center; gap: 10px; }
+  .rows i { width: 28px; height: 28px; border-radius: 4px; background: linear-gradient(140deg, oklch(0.74 0.12 var(--h)), oklch(0.42 0.11 calc(var(--h) + 45))); }
+  .rows span { font-weight: 500; }
+  .rows small { color: var(--muted); margin-left: 6px; }
+
+  .zoom { display: grid; gap: 20px; max-width: 760px; }
+  .zoom table { width: 100%; border-collapse: collapse; background: var(--bg); color: var(--muted); border-radius: 8px; overflow: hidden; border: 1px solid var(--line); }
+  .zoom th { font-weight: 500; font-size: 12px; padding: 8px 6px; text-align: center; color: var(--muted); }
+  .zoom th[scope="row"] { text-align: left; padding-left: 12px; width: 84px; }
+  .zoom td { padding: 6px; text-align: center; }
+  .cell { display: inline-flex; height: calc(var(--bar-h) * var(--z)); }
+  .cell .controls { height: 100%; }
+
+  .tuner { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 14px 24px; align-items: end; padding: 16px 18px; border: 1px solid var(--page-line); border-radius: 10px; margin-top: 18px; background: oklch(0.21 0 0); }
+  .tuner label { display: grid; gap: 6px; color: var(--page-muted); font-size: 12px; }
+  .tuner output { color: var(--page-fg); font-family: var(--mono); }
+  .tuner select { height: 32px; border-radius: 6px; border: 1px solid var(--page-line); background: oklch(0.27 0 0); padding: 0 8px; }
+  .tuner input[type="range"] { accent-color: oklch(0.93 0 0); }
+  .tuner fieldset { border: 0; padding: 0; display: grid; gap: 6px; color: var(--page-muted); font-size: 12px; }
+  .tuner fieldset div { display: flex; gap: 12px; color: var(--page-fg); }
+  .copy { height: 34px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--page-fg); color: var(--page); font-weight: 600; cursor: pointer; }
+  .copy:focus-visible, .tuner select:focus-visible, .tuner input:focus-visible { outline: 2px solid var(--page-fg); outline-offset: 2px; }
+  #copied { grid-column: 1 / -1; color: var(--page-muted); font-size: 12px; min-height: 1em; }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="intro">
+  <h1>A · Windows baseline (current)</h1>
+  <p>The glyphs the app draws today, copied from src/components/window-controls.svelte. Square ends, 1px hairlines, the shapes Windows itself draws.</p>
+  <p class="spec" id="spec"></p>
+</header>
+
+<h2>In the window (hover and click the buttons; maximise toggles restore)</h2>
+<div class="windows">
+  <section class="window theme-dark" aria-label="Dark theme window"></section>
+  <section class="window theme-light" aria-label="Light theme window"></section>
+</div>
+<h2>Close-up, 3× (static states)</h2>
+<div class="zoom">
+  <table class="theme-dark" aria-label="Dark theme states"></table>
+  <table class="theme-light" aria-label="Light theme states"></table>
+</div>
+
+<script>
+  /*
+   * Glyph paths. Windows: src/components/window-controls.svelte. Lucide:
+   * node_modules/@lucide/svelte (minus, square, copy, x). Tabler: tabler-icons
+   * outline (minus, square, copy, x). Phosphor: core, light weight (minus,
+   * square, copy-simple, x). Soft: drawn for this board.
+   * Strokes use vector-effect so the stroke width is in screen pixels whatever
+   * the viewBox, which is what makes the sets comparable.
+   */
+  const SETS = {
+    windows: { label: "Windows (current)", vb: 10, cap: "butt", join: "miter",
+      min: '<path d="M0 5h10"/>',
+      max: '<rect x="0.5" y="0.5" width="9" height="9"/>',
+      restore: '<path d="M2.5 2.5V0.5h7v7h-2"/><rect x="0.5" y="2.5" width="7" height="7"/>',
+      close: '<path d="M0 0l10 10M10 0L0 10"/>' },
+    lucide: { label: "Lucide", vb: 24, cap: "round", join: "round",
+      min: '<path d="M5 12h14"/>',
+      max: '<rect width="18" height="18" x="3" y="3" rx="2"/>',
+      restore: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+      close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>' },
+    tabler: { label: "Tabler", vb: 24, cap: "round", join: "round",
+      min: '<path d="M5 12l14 0"/>',
+      max: '<path d="M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14"/>',
+      restore: '<path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666"/><path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1"/>',
+      close: '<path d="M18 6l-12 12"/><path d="M6 6l12 12"/>' },
+    phosphor: { label: "Phosphor", vb: 256, cap: "round", join: "round",
+      min: '<line x1="40" y1="128" x2="216" y2="128"/>',
+      max: '<rect x="40" y="40" width="176" height="176" rx="8"/>',
+      restore: '<rect x="40" y="72" width="144" height="144"/><polyline points="72 40 216 40 216 184"/>',
+      close: '<line x1="200" y1="56" x2="56" y2="200"/><line x1="200" y1="200" x2="56" y2="56"/>' },
+    soft: { label: "Soft", vb: 12, cap: "round", join: "round",
+      min: '<path d="M2.5 6h7"/>',
+      max: '<rect x="2" y="2" width="8" height="8" rx="2.5"/>',
+      restore: '<rect x="1.75" y="3.75" width="6.5" height="6.5" rx="2"/><path d="M4 1.75h4.25a2 2 0 0 1 2 2V8"/>',
+      close: '<path d="M3 3l6 6M9 3L3 9"/>' },
+  };
+  const LUCIDE_PANEL = '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>';
+
+  const cfg = {"set":"windows","size":10,"stroke":1,"btnW":46,"barH":36,"shape":"rect"};
+  let maximised = false;
+
+  const nonScaling = (markup) => markup.replace(/<(path|rect|line|polyline)/g, '<$1 vector-effect="non-scaling-stroke"');
+  function glyph(kind, z = 1) {
+    const s = SETS[cfg.set];
+    const px = cfg.size * z;
+    return `<svg width="${px}" height="${px}" viewBox="0 0 ${s.vb} ${s.vb}" stroke-width="${cfg.stroke * z}" stroke-linecap="${s.cap}" stroke-linejoin="${s.join}" aria-hidden="true">${nonScaling(s[kind])}</svg>`;
+  }
+  function controls(z = 1, state = "", forceRestore = false) {
+    const restore = forceRestore || maximised;
+    const cls = (k) => `wc ${k} ${state === k ? "is-" + (cfg._state || "hover") : ""}`;
+    return `<div class="controls ${cfg.shape}" style="--btn-w:${cfg.btnW * z}px">
+      <button type="button" class="${cls("min")}" aria-label="Minimise" title="Minimise">${glyph("min", z)}</button>
+      <button type="button" class="${cls("max")}" aria-label="${restore ? "Restore" : "Maximise"}" title="${restore ? "Restore" : "Maximise"}" data-act="max">${glyph(restore ? "restore" : "max", z)}</button>
+      <button type="button" class="${cls("close")}" aria-label="Close" title="Close">${glyph("close", z)}</button>
+    </div>`;
+  }
+  function windowMarkup() {
+    return `<div class="bar" style="--bar-h:${cfg.barH}px">
+        <button type="button" class="tb" aria-label="Collapse sidebar to icons" title="Collapse sidebar to icons (Ctrl+B)">
+          <svg width="15" height="15" viewBox="0 0 24 24" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${nonScaling(LUCIDE_PANEL)}</svg>
+        </button>
+        <div class="drag"></div>${controls()}
+      </div>
+      <div class="content"><b>Library</b><p>10,000 songs · 665 hr 13 min</p>
+        <div class="rows">
+          <div><i style="--h:300"></i><span>Glass Satellite</span><small>Felix Aurand</small></div>
+          <div><i style="--h:165"></i><span>Velvet Harbor</span><small>Felix Aurand</small></div>
+        </div>
+      </div>`;
+  }
+  function zoomMarkup() {
+    const Z = 3;
+    const states = [["Rest", ""], ["Hover", "hover"], ["Pressed", "active"], ["Inactive", "inactive"]];
+    const head = `<tr><th scope="col"></th>${states.map(([l]) => `<th scope="col">${l}</th>`).join("")}</tr>`;
+    const rows = [["Minimise", "min", false], ["Maximise", "max", false], ["Restore", "max", true], ["Close", "close", false]].map(([label, kind, restore]) => {
+      const cells = states.map(([, st]) => {
+        cfg._state = st;
+        const target = st && st !== "inactive" ? kind : "";
+        const html = controls(Z, target, restore);
+        const only = html.replace(/<button[^>]*class="wc (min|max|close)[\s\S]*?<\/button>/g, (m, k) => (k === kind ? m : ""));
+        return `<td><span class="cell ${st === "inactive" ? "is-inactive" : ""}" style="--bar-h:${cfg.barH}px;--z:${Z}">${only.replace(/<button /g, '<button tabindex="-1" ')}</span></td>`;
+      }).join("");
+      cfg._state = "";
+      return `<tr><th scope="row">${label}</th>${cells}</tr>`;
+    }).join("");
+    return `<thead>${head}</thead><tbody>${rows}</tbody>`;
+  }
+  function specText() {
+    const shape = cfg.shape === "circle" ? `${cfg.btnW}×${cfg.btnW} circle` : `${cfg.btnW}×${cfg.barH} full-height`;
+    return `${SETS[cfg.set].label} · glyph ${cfg.size}px · stroke ${cfg.stroke}px · ${SETS[cfg.set].cap} caps · button ${shape}`;
+  }
+  function render() {
+    document.querySelectorAll(".window").forEach((w) => (w.innerHTML = windowMarkup()));
+    document.querySelectorAll(".zoom table").forEach((t) => (t.innerHTML = zoomMarkup()));
+    document.getElementById("spec").textContent = specText();
+  }
+  document.querySelector(".windows").addEventListener("click", (e) => {
+    if (e.target.closest('[data-act="max"]')) { maximised = !maximised; render(); document.querySelector('.window [data-act="max"]')?.focus(); }
+  });
+
+  const form = document.getElementById("tuner");
+  if (form) {
+    const sync = () => {
+      for (const k of ["set", "size", "stroke", "btnW", "barH"]) form.elements[k].value = cfg[k];
+      form.querySelector(`input[name="shape"][value="${cfg.shape}"]`).checked = true;
+      form.elements.sizeOut.value = cfg.size + "px";
+      form.elements.strokeOut.value = cfg.stroke + "px";
+      form.elements.btnWOut.value = cfg.btnW + "px";
+      form.elements.barHOut.value = cfg.barH + "px";
+    };
+    form.addEventListener("input", (e) => {
+      const { name, value } = e.target;
+      if (name === "shape") {
+        cfg.shape = value;
+        if (value === "circle" && cfg.btnW > 32) cfg.btnW = 24;
+        if (value === "rect" && cfg.btnW < 36) cfg.btnW = 46;
+      } else if (name === "set") cfg.set = value;
+      else if (name in cfg) cfg[name] = Number(value);
+      sync(); render();
+    });
+    document.getElementById("copy").addEventListener("click", async () => {
+      const prompt = `Window controls for the desktop title bar (Windows and Linux client-side decorations; macOS keeps native traffic lights): ${specText()}. Keep the order minimise, maximise, close; close turns red only on hover; restore uses the ${SETS[cfg.set].label} restore glyph.`;
+      const status = document.getElementById("copied");
+      try { await navigator.clipboard.writeText(prompt); status.textContent = "Copied: " + prompt; }
+      catch { status.textContent = "Copy failed, select this text: " + prompt; }
+    });
+    sync();
+  }
+  render();
+</script>
+</body>
+</html>

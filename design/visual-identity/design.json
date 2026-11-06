@@ -1,0 +1,9 @@
+{
+  "title": "Visual identity",
+  "brief": "New visual identity for the music app: a beautiful UI that is pleasant to the eyes, with a smooth, dependable UX. Same desktop library screen and songs in every direction, so only the identity changes.",
+  "artboards": [
+    { "file": "01-listening-room.html", "title": "Listening room", "tradeoff": "Warm, calm and distinctive, like vinyl liner notes; needs a bundled serif in gpui-ce and Compose, and the album shelf pushes the song list down", "width": 1440, "height": 900 },
+    { "file": "02-ambient-glass.html", "title": "Ambient glass", "tradeoff": "Most alive: the chrome takes the colour of the playing cover and matches the fullscreen player; blur and live colour are the hardest to rebuild natively, and every cover needs a contrast guard", "width": 1440, "height": 900 },
+    { "file": "03-studio-grid.html", "title": "Studio grid", "tradeoff": "Fastest to scan 10,000 songs, with the most information on screen, and the easiest to rebuild natively; colder, more like a tool than a place to listen", "width": 1440, "height": 900 }
+  ]
+}

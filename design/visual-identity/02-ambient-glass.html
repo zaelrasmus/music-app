@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction 2 · Ambient glass</title>
+<style>
+  @property --h { syntax: "<number>"; inherits: true; initial-value: 165; }
+  :root {
+    --h: 165;
+    --base: oklch(0.13 0.015 var(--h));
+    --glass: oklch(0.24 0.025 var(--h) / 0.42);
+    --glass-strong: oklch(0.22 0.03 var(--h) / 0.68);
+    --edge: oklch(1 0 0 / 0.09);
+    --hover: oklch(1 0 0 / 0.06);
+    --text: oklch(0.97 0.01 var(--h));
+    --muted: oklch(0.8 0.025 var(--h));
+    --faint: oklch(0.7 0.025 var(--h));
+    --accent: oklch(0.86 0.12 var(--h));
+    --accent-ink: oklch(0.2 0.04 var(--h));
+    --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    transition: --h 700ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    color: var(--text); font: 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden;
+    background:
+      radial-gradient(55% 65% at 12% 8%, oklch(0.5 0.13 var(--h) / 0.55), transparent 70%),
+      radial-gradient(45% 55% at 92% 95%, oklch(0.42 0.13 calc(var(--h) + 55) / 0.5), transparent 70%),
+      radial-gradient(40% 40% at 70% 20%, oklch(0.35 0.08 calc(var(--h) - 30) / 0.35), transparent 70%),
+      var(--base);
+  }
+  button, input { font: inherit; color: inherit; background: none; border: 0; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+  .i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .fill { fill: currentColor; stroke: none; }
+  .glass { background: var(--glass); backdrop-filter: blur(28px) saturate(1.5); -webkit-backdrop-filter: blur(28px) saturate(1.5); border: 1px solid var(--edge); }
+
+  .app { position: relative; display: grid; grid-template-rows: 40px 1fr; grid-template-columns: 236px 1fr; gap: 0 12px; height: 100vh; padding: 0 12px 12px; }
+  .titlebar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding-left: 8px; color: var(--faint); font-size: 12px; }
+  .winctl { display: flex; height: 100%; margin-right: -12px; }
+  .winctl span { width: 46px; display: grid; place-items: center; }
+  .winctl .i { width: 14px; height: 14px; stroke-width: 1.2; }
+
+  .side { border-radius: 22px; padding: 18px 12px; display: flex; flex-direction: column; gap: 26px; overflow: auto; margin-bottom: 104px; }
+  .side ul { list-style: none; padding: 0; display: grid; gap: 2px; }
+  .nav a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--muted); text-decoration: none; font-weight: 500; transition: background 150ms, color 150ms; }
+  .nav a:hover { background: var(--hover); color: var(--text); }
+  .nav a[aria-current="page"] { background: oklch(1 0 0 / 0.1); color: var(--text); }
+  .side h2 { font: 600 12px/1 var(--sans); color: var(--faint); padding: 0 12px 10px; display: flex; justify-content: space-between; align-items: center; }
+  .side h2 button { display: grid; color: var(--faint); }
+  .side h2 button:hover { color: var(--text); }
+  .pl a { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 12px; color: var(--text); text-decoration: none; }
+  .pl a:hover { background: var(--hover); }
+  .pl .tile { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+  .pl small { display: block; color: var(--faint); font-size: 12px; }
+
+  main { overflow: auto; padding: 14px 20px 120px; border-radius: 22px; scrollbar-width: thin; scrollbar-color: oklch(1 0 0 / 0.15) transparent; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+  h1 { font: 700 44px/1 var(--display); letter-spacing: -0.025em; }
+  .meta { color: var(--muted); margin-top: 8px; }
+  .search { display: flex; align-items: center; gap: 10px; width: 320px; height: 44px; padding: 0 16px; border-radius: 999px; color: var(--faint); }
+  .search:focus-within { border-color: var(--accent); }
+  .search input { flex: 1; color: var(--text); outline: none; }
+  .search input::placeholder { color: var(--faint); }
+  .chips { display: flex; gap: 8px; margin: 22px 0 28px; }
+  .chip { height: 34px; padding: 0 16px; border-radius: 999px; color: var(--muted); font-weight: 500; transition: background 150ms; }
+  .chip:hover { background: var(--hover); color: var(--text); }
+  .chip[aria-pressed="true"] { background: var(--text); color: var(--base); }
+
+  h2.row-title { font: 650 20px/1 var(--display); letter-spacing: -0.01em; margin-bottom: 14px; }
+  .mixes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; list-style: none; padding: 0; margin-bottom: 32px; }
+  .mix a { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 18px; color: inherit; text-decoration: none; transition: background 200ms, transform 200ms cubic-bezier(0.2, 0, 0, 1); }
+  .mix a:hover { background: oklch(1 0 0 / 0.1); transform: translateY(-2px); }
+  .mix .tile { width: 64px; height: 64px; border-radius: 14px; flex: none; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
+  .mix b { display: block; font-weight: 600; }
+  .mix small { color: var(--muted); font-size: 13px; }
+
+  .songs-head { display: flex; justify-content: space-between; align-items: center; }
+  .sort { display: inline-flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; padding: 6px 10px; border-radius: 999px; }
+  .sort:hover { background: var(--hover); color: var(--text); }
+  .sort .i { width: 15px; height: 15px; }
+  .songs { list-style: none; padding: 0; display: grid; gap: 2px; font-variant-numeric: tabular-nums; }
+  .songs li { display: grid; grid-template-columns: 48px 1fr 30% 64px; align-items: center; gap: 14px; padding: 6px 14px 6px 6px; border-radius: 14px; transition: background 150ms; }
+  .songs li:hover { background: var(--hover); }
+  .songs li.current { background: oklch(0.86 0.12 var(--h) / 0.14); }
+  .songs .cover { width: 48px; height: 48px; border-radius: 10px; display: grid; place-items: center; }
+  .songs b { display: block; font-weight: 600; }
+  .songs small, .songs .al { color: var(--muted); font-size: 13px; }
+  .songs .t { color: var(--faint); text-align: right; font-size: 13px; }
+  .songs li.current b { color: var(--accent); }
+  .bars { display: inline-flex; gap: 3px; align-items: flex-end; height: 16px; }
+  .bars i { height: 60%; width: 3px; background: #fff; border-radius: 2px; animation: eq 1s ease-in-out infinite; }
+  .bars i:nth-child(2) { animation-delay: -0.4s; }
+  .bars i:nth-child(3) { animation-delay: -0.7s; }
+  @keyframes eq { 0%, 100% { height: 30%; } 50% { height: 100%; } }
+
+  .dock { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 92px; border-radius: 26px; background: var(--glass-strong); display: grid; grid-template-columns: 1fr minmax(420px, 540px) 1fr; align-items: center; gap: 28px; padding: 0 18px 0 14px; box-shadow: 0 24px 60px -20px oklch(0 0 0 / 0.6); }
+  .now { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .now .cover { width: 64px; height: 64px; border-radius: 16px; flex: none; box-shadow: 0 10px 24px -8px oklch(0.5 0.15 var(--h) / 0.7); }
+  .now b { display: block; font: 650 16px/1.25 var(--display); }
+  .now small { color: var(--muted); font-size: 13px; }
+  .icon-btn { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 999px; color: var(--muted); transition: color 150ms, background 150ms; }
+  .icon-btn:hover { color: var(--text); background: var(--hover); }
+  .icon-btn[aria-pressed="true"] { color: var(--accent); }
+  .center { display: grid; gap: 8px; }
+  .controls { display: flex; justify-content: center; align-items: center; gap: 16px; }
+  .play { width: 48px; height: 48px; border-radius: 999px; display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); transition: transform 150ms; box-shadow: 0 8px 22px -6px oklch(0.86 0.12 var(--h) / 0.6); }
+  .play:hover { transform: scale(1.06); }
+  .play:active { transform: scale(0.96); }
+  .progress { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .track { position: relative; flex: 1; height: 5px; border-radius: 3px; background: oklch(1 0 0 / 0.14); }
+  .track span { position: absolute; inset: 0 auto 0 0; width: 25%; border-radius: 3px; background: var(--text); }
+  .right { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+  .volume { width: 104px; flex: none; margin-left: 4px; }
+  .volume span { width: 70%; }
+
+  .demo { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); padding-block: 4px !important; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border-radius: 999px; font-size: 12px; color: var(--muted); }
+  .demo button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; }
+  .demo button[aria-pressed="true"] { border-color: var(--text); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    :root { transition: none; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.5"/><rect x="14" y="4.5" width="4" height="15" rx="1.5"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M18 19 8 12l10-7z"/><rect x="5" y="5" width="2.5" height="14" rx="1"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M6 5l10 7-10 7z"/><rect x="16.5" y="5" width="2.5" height="14" rx="1"/></symbol>
+  <symbol id="shuffle" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
+  <symbol id="repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14.5 4.5l4.5 15"/></symbol>
+  <symbol id="queue" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M20 17.5V9l2 1"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+  <symbol id="lyrics" viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h9"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 12 6a5.5 5.5 0 0 0-10 2.5c0 2.3 1.5 4 3 5.5l7 7z"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div class="app">
+  <div class="titlebar">
+    <span>Music</span>
+    <div class="winctl" aria-hidden="true">
+      <span><svg class="i"><use href="#min"/></svg></span>
+      <span><svg class="i"><use href="#max"/></svg></span>
+      <span><svg class="i"><use href="#close"/></svg></span>
+    </div>
+  </div>
+
+  <aside class="side glass" aria-label="Navigation">
+    <nav class="nav" aria-label="Main">
+      <ul>
+        <li><a href="#" aria-current="page"><svg class="i"><use href="#library"/></svg>Library</a></li>
+        <li><a href="#"><svg class="i"><use href="#search"/></svg>Search</a></li>
+        <li><a href="#"><svg class="i"><use href="#queue"/></svg>Queue</a></li>
+        <li><a href="#"><svg class="i"><use href="#history"/></svg>History</a></li>
+        <li><a href="#"><svg class="i"><use href="#settings"/></svg>Settings</a></li>
+      </ul>
+    </nav>
+    <nav class="pl" aria-labelledby="pl-head">
+      <h2 id="pl-head">Playlists <button aria-label="New playlist"><svg class="i"><use href="#plus"/></svg></button></h2>
+      <ul id="playlists"></ul>
+    </nav>
+  </aside>
+
+  <main>
+    <div class="top">
+      <div>
+        <h1>Library</h1>
+        <p class="meta">10,000 songs · 665 hr 13 min</p>
+      </div>
+      <label class="search glass"><svg class="i"><use href="#search"/></svg><input type="search" placeholder="Search titles and artists" aria-label="Search titles and artists"></label>
+    </div>
+    <div class="chips" role="group" aria-label="Show">
+      <button class="chip" aria-pressed="true">Songs</button>
+      <button class="chip">Albums</button>
+      <button class="chip">Artists</button>
+      <button class="chip">Playlists</button>
+    </div>
+
+    <section aria-labelledby="mix-head">
+      <h2 class="row-title" id="mix-head">Jump back in</h2>
+      <ul class="mixes" id="mixes"></ul>
+    </section>
+
+    <section aria-labelledby="songs-head">
+      <div class="songs-head">
+        <h2 class="row-title" id="songs-head">Songs</h2>
+        <button class="sort" aria-label="Sort by date added, newest first">Date added <svg class="i"><use href="#chev"/></svg></button>
+      </div>
+      <ul class="songs" id="rows"></ul>
+    </section>
+  </main>
+
+  <footer class="dock glass" aria-label="Player">
+    <div class="now">
+      <div class="cover" id="now-cover"></div>
+      <div><b id="now-title">Velvet Harbor</b><small id="now-artist">Felix Aurand · Dry Season</small></div>
+      <button class="icon-btn" aria-label="Like"><svg class="i"><use href="#heart"/></svg></button>
+    </div>
+    <div class="center">
+      <div class="controls">
+        <button class="icon-btn" aria-label="Shuffle" aria-pressed="false"><svg class="i"><use href="#shuffle"/></svg></button>
+        <button class="icon-btn" aria-label="Previous"><svg class="i fill"><use href="#prev"/></svg></button>
+        <button class="play" aria-label="Pause"><svg class="i fill"><use href="#pause"/></svg></button>
+        <button class="icon-btn" aria-label="Next"><svg class="i fill"><use href="#next"/></svg></button>
+        <button class="icon-btn" aria-label="Repeat" aria-pressed="true"><svg class="i"><use href="#repeat"/></svg></button>
+      </div>
+      <div class="progress"><span>0:48</span><div class="track" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="192" aria-valuenow="48" aria-valuetext="0:48 of 3:12"><span></span></div><span>3:12</span></div>
+    </div>
+    <div class="right">
+      <button class="icon-btn" aria-label="Lyrics"><svg class="i"><use href="#lyrics"/></svg></button>
+      <button class="icon-btn" aria-label="Queue"><svg class="i"><use href="#queue"/></svg></button>
+      <button class="icon-btn" aria-label="Mute"><svg class="i"><use href="#volume"/></svg></button>
+      <div class="track volume" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70"><span></span></div>
+    </div>
+  </footer>
+
+  <div class="demo glass" role="group" aria-label="Demo: play a different song to see the colour follow the cover">
+    <span>Demo · now playing</span>
+    <span id="demo"></span>
+  </div>
+</div>
+
+<script>
+  const cover = (h) => `linear-gradient(140deg, oklch(0.76 0.13 ${h}), oklch(0.44 0.12 ${h + 45}))`;
+  const songs = [
+    ["Glass Satellite", "Felix Aurand", "Second Light", "2:30", 300],
+    ["Paper Lanterns", "Felix Aurand", "Second Light", "4:51", 40],
+    ["Velvet Harbor", "Felix Aurand", "Dry Season", "3:12", 165],
+    ["Hollow Horizon", "Felix Aurand", "Dry Season", "5:32", 350],
+    ["Last Tides", "Nico Ferrante", "Open Water", "3:53", 230],
+    ["Slow Garden", "Nico Ferrante", "Open Water", "2:13", 130],
+    ["Northern Echoes", "Mara Vell", "Blue Hour", "4:07", 260],
+    ["Midnight Orbit", "Kite District", "Afterglow", "3:41", 20],
+    ["Quiet Engine", "Juno Park", "Small Hours", "3:05", 200],
+    ["Crimson Window", "Saskia Bloom", "Weathervane", "4:22", 10],
+  ];
+  const lists = [["Late night drive", 42, 280], ["Focus", 118, 200], ["Sunday morning", 23, 60], ["Running", 64, 20], ["Rainy days", 31, 240], ["Road trip", 87, 100], ["Old favourites", 56, 330]];
+  let current = "Velvet Harbor";
+
+  document.getElementById("playlists").innerHTML = lists.map(([n, c, h]) =>
+    `<li><a href="#"><span class="tile" style="background:${cover(h)}"></span><span>${n}<small>${c} songs</small></span></a></li>`).join("");
+  document.getElementById("mixes").innerHTML = lists.slice(0, 4).map(([n, c, h]) =>
+    `<li class="mix glass" style="border-radius:18px"><a href="#"><span class="tile">${[0, 30, 60, 90].map((d) => `<span style="background:${cover(h + d)}"></span>`).join("")}</span><span><b>${n}</b><small>${c} songs</small></span></a></li>`).join("");
+
+  function render() {
+    document.getElementById("rows").innerHTML = songs.map(([t, ar, al, d, h]) => {
+      const cur = t === current;
+      return `<li class="${cur ? "current" : ""}"${cur ? ' aria-current="true"' : ""}>
+        <div class="cover" style="background:${cover(h)}">${cur ? '<span class="bars" aria-label="Playing"><i></i><i></i><i></i></span>' : ""}</div>
+        <div><b>${t}</b><small>${ar}</small></div><span class="al">${al}</span><span class="t">${d}</span></li>`;
+    }).join("");
+    const [t, ar, al, , h] = songs.find((s) => s[0] === current);
+    document.getElementById("now-cover").style.background = cover(h);
+    document.getElementById("now-title").textContent = t;
+    document.getElementById("now-artist").textContent = `${ar} · ${al}`;
+    document.documentElement.style.setProperty("--h", h);
+    document.getElementById("demo").innerHTML = ["Velvet Harbor", "Paper Lanterns", "Glass Satellite", "Last Tides"].map((name) => {
+      const s = songs.find((x) => x[0] === name);
+      return `<button aria-label="Play ${name}" aria-pressed="${name === current}" style="background:${cover(s[4])}" data-name="${name}"></button>`;
+    }).join(" ");
+  }
+  document.getElementById("demo").addEventListener("click", (e) => {
+    const name = e.target.closest("button")?.dataset.name;
+    if (name) { current = name; render(); }
+  });
+  render();
+</script>
+</body>
+</html>

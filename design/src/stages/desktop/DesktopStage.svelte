@@ -12,8 +12,8 @@
 	 * - Title bar: Windows- or macOS-style title bars are drawn by the stage
 	 *   ABOVE the content. In the "custom" style the stage overlays only the
 	 *   window controls on top of the content and sets
-	 *   `--lab-titlebar-height: 36px` on the content element, so the screen can
-	 *   reserve that space; in every other style it sets
+	 *   `--lab-titlebar-height` on the content element (36px, or 48px with the
+	 *   "Tall" size), so the screen can reserve that space; in every other style it sets
 	 *   `--lab-titlebar-height: 0px`. Extra windows always get 0px (in the
 	 *   custom style their close and pin controls overlay the content on hover).
 	 * - Material: the stage sets `--window-surface` on the content element:
@@ -40,6 +40,7 @@
 		desktop,
 		TINT_RANGE,
 		type Material,
+		type TitlebarSize,
 		type TitlebarStyle,
 		type WallpaperId,
 	} from "./desktop-settings.svelte";
@@ -161,6 +162,11 @@
 		{ value: "none", label: "None" },
 	];
 
+	const titlebarSizeOptions: Option<TitlebarSize>[] = [
+		{ value: "standard", label: "Standard" },
+		{ value: "tall", label: "Tall" },
+	];
+
 	const materialOptions: Option<Material>[] = [
 		{ value: "opaque", label: "Opaque" },
 		{ value: "mica", label: "Mica" },
@@ -217,6 +223,13 @@
 			options={titlebarOptions}
 			bind:value={() => prefs.titlebar, (v) => desktop.set("titlebar", v)}
 		/>
+		{#if prefs.titlebar === "custom"}
+			<Segmented
+				label="Title bar size"
+				options={titlebarSizeOptions}
+				bind:value={() => prefs.titlebarSize, (v) => desktop.set("titlebarSize", v)}
+			/>
+		{/if}
 		<Segmented
 			label="Material"
 			options={materialOptions}
@@ -277,6 +290,7 @@
 			kind="main"
 			title="Music"
 			style={prefs.titlebar}
+			titlebarSize={prefs.titlebarSize}
 			material={prefs.material}
 			{tuning}
 			{theme}

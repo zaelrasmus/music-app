@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "chosen": "03-compact-34.html",
+  "handoffs": {
+    "02-one-grid-40.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-02T02:00:19.791Z",
+      "startedAt": null,
+      "implementedAt": "2026-11-02T02:25:41.645Z",
+      "note": "Back to B with one change: 40px bar, 40px titlebar buttons, 16px icons, 8px gap, 12px soft window glyphs, and window controls 44px wide (instead of 40) for more room between min/max/close. Fullscreen strip 2.5rem. svelte-check 0 errors; visual check pending in `bun run tauri dev`."
+    },
+    "03-compact-34.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-02T02:04:39.001Z",
+      "startedAt": null,
+      "implementedAt": "2026-11-02T02:04:39.001Z",
+      "note": "C sizes replace B on the existing bar: 34px (2.125rem) bar, every button 35px wide, 14px icons (theme toggle only in the titlebar), 10px window glyphs at a 1.25px effective stroke, 9px gap before the window controls, no bottom line. Fullscreen strip 2.125rem. svelte-check 0 errors; visual check pending in `bun run tauri dev`."
+    }
+  }
+}

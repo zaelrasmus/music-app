@@ -1,0 +1,41 @@
+{
+  "title": "Window controls",
+  "brief": "Glyphs for the minimise, maximise/restore and close buttons in the black and white title bar. Same bar, same tokens; only the icons change. macOS keeps native traffic lights.",
+  "artboards": [
+    {
+      "file": "01-windows-baseline.html",
+      "title": "A · Windows baseline",
+      "tradeoff": "Familiar and crisp, matches Windows exactly; a different family from the app's Lucide icons",
+      "width": 960,
+      "height": 1500
+    },
+    {
+      "file": "02-lucide.html",
+      "title": "B · Lucide",
+      "tradeoff": "Same family as every other icon in the app; rounder and a little heavier than Windows users expect",
+      "width": 960,
+      "height": 1500
+    },
+    {
+      "file": "03-soft.html",
+      "title": "C · Soft",
+      "tradeoff": "Calm and compact, drawn for this bar; a custom set you maintain yourself",
+      "width": 960,
+      "height": 1500
+    },
+    {
+      "file": "04-circles.html",
+      "title": "D · Circles",
+      "tradeoff": "Tidy, Linux-like; much smaller hit area and close leaves the screen corner when maximised",
+      "width": 960,
+      "height": 1500
+    },
+    {
+      "file": "05-tuner.html",
+      "title": "Tuner · icon sets",
+      "tradeoff": "Compare real Windows, Lucide, Tabler and Phosphor paths and tune size, stroke and shape; copy the result as a prompt",
+      "width": 960,
+      "height": 1700
+    }
+  ]
+}

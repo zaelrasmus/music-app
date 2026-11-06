@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "chosen": "03-soft.html",
+  "handoffs": {
+    "02-lucide.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-02T01:13:47.966Z",
+      "startedAt": "2026-11-02T01:14:10.877Z",
+      "implementedAt": "2026-11-02T01:23:00.881Z",
+      "note": "src/components/window-controls.svelte now uses Lucide minus/square/copy/x at 14px with absoluteStrokeWidth 1.25px; 46x36 buttons and behaviour unchanged; also applies to the fullscreen player. svelte-check: 0 errors. No previewUrl: the app needs the Tauri runtime (getCurrentWindow at import), so it cannot render in a browser; visual check pending in `bun run tauri dev`."
+    },
+    "03-soft.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-02T01:41:28.422Z",
+      "startedAt": "2026-11-02T01:41:28.422Z",
+      "implementedAt": "2026-11-02T01:41:55.869Z",
+      "note": "Soft glyphs (12px grid, 1.25px stroke, round caps, Windows-oriented restore) in src/components/window-controls.svelte, replacing the Lucide test. svelte-check 0 errors. No previewUrl: the app needs the Tauri runtime; check in `bun run tauri dev`."
+    }
+  }
+}

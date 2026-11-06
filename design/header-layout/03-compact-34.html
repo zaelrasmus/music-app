@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Header · C · Sonora proportions, 34px</title>
+<style>
+  :root {
+    --page: oklch(0.24 0 0);
+    --page-fg: oklch(0.93 0 0);
+    --page-muted: oklch(0.74 0 0);
+    --page-line: oklch(1 0 0 / 10%);
+    --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+  }
+  /* Values from design/tokens.json (background, foreground, titlebar, titlebar-foreground, muted-foreground, sidebar-accent, destructive, border). */
+  .theme-dark { --bg: oklch(0.115 0 0); --fg: oklch(0.97 0 0); --bar-fg: oklch(0.66 0 0); --muted: oklch(0.63 0 0); --accent: oklch(1 0 0 / 8%); --danger: oklch(0.66 0.19 24); --danger-fg: oklch(0.14 0 0); --line: oklch(1 0 0 / 10%); }
+  .theme-light { --bg: oklch(0.975 0 0); --fg: oklch(0.16 0 0); --bar-fg: oklch(0.45 0 0); --muted: oklch(0.50 0 0); --accent: oklch(0 0 0 / 6%); --danger: oklch(0.57 0.21 27); --danger-fg: oklch(0.99 0 0); --line: oklch(0 0 0 / 11%); }
+
+  * { box-sizing: border-box; margin: 0; }
+  body { background: var(--page); color: var(--page-fg); font: 13px/1.45 var(--sans); -webkit-font-smoothing: antialiased; padding: 28px 32px 36px; }
+  button, select, input { font: inherit; color: inherit; }
+  .intro h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; }
+  .intro p { color: var(--page-muted); max-width: 860px; margin-top: 4px; }
+  .spec { font: 12px/1.5 var(--mono); color: var(--page-muted); margin-top: 10px; }
+  h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--page-muted); margin: 22px 0 8px; display: flex; gap: 12px; align-items: baseline; }
+  h2 small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+  .window { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: 0 20px 40px -20px oklch(0 0 0 / 60%); }
+  .window + .window { margin-top: 16px; }
+  .bar { position: relative; display: flex; align-items: stretch; height: var(--bar-h); }
+  .group { display: flex; align-items: stretch; }
+  .tool { position: relative; display: grid; place-items: center; width: var(--pitch); border: 0; background: none; color: var(--bar-fg); cursor: pointer; }
+  .tool::before { content: ""; position: absolute; inset: max(3px, calc((var(--bar-h) - 28px) / 2)) 3px; border-radius: 6px; transition: background 75ms; }
+  .tool:hover { color: var(--fg); }
+  .tool:hover::before { background: color-mix(in oklch, var(--fg) 10%, transparent); }
+  .tool:active::before { background: color-mix(in oklch, var(--fg) 16%, transparent); }
+  .tool[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+  .tool[aria-disabled="true"]::before { display: none; }
+  .tool svg { position: relative; }
+  .wc { display: grid; place-items: center; width: var(--win-w); border: 0; background: transparent; color: var(--bar-fg); cursor: pointer; transition: background 75ms, color 75ms; }
+  .wc:hover { background: color-mix(in oklch, var(--fg) 10%, transparent); color: var(--fg); }
+  .wc:active { background: color-mix(in oklch, var(--fg) 16%, transparent); }
+  .wc.close:hover { background: var(--danger); color: var(--danger-fg); }
+  .tool:focus-visible, .wc:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+  svg { overflow: visible; fill: none; stroke: currentColor; }
+  .spacer { flex: 1; }
+  .sep { width: var(--gap); }
+
+  .body { display: grid; grid-template-columns: var(--side-w) 1fr; height: 150px; border-top: 1px solid var(--line); }
+  .side { padding: 10px 8px; border-right: 1px solid var(--line); display: grid; align-content: start; gap: 2px; }
+  .side span { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 6px; color: var(--muted); }
+  .side span:first-child { background: var(--accent); color: var(--fg); }
+  .main { padding: 14px 20px; }
+  .main b { font-size: 24px; font-weight: 700; letter-spacing: -0.01em; }
+  .main p { color: var(--muted); }
+
+  .ruler { position: absolute; inset: 0; pointer-events: none; }
+  .ruler i { position: absolute; top: 0; bottom: 0; width: 1px; background: oklch(0.75 0.15 200 / 55%); }
+  .ruler em { position: absolute; top: 100%; transform: translate(-50%, 4px); font: 10px/1 var(--mono); font-style: normal; color: oklch(0.75 0.15 200); white-space: nowrap; }
+
+  .ref { position: relative; background: oklch(0.13 0 0); color: oklch(0.6 0 0); border: 1px dashed var(--page-line); border-radius: 6px; overflow: hidden; }
+  .ref svg { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+  .ref .dim { opacity: 0.4; }
+
+  .tuner { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 24px; align-items: end; padding: 16px 18px; border: 1px solid var(--page-line); border-radius: 10px; margin-top: 18px; background: oklch(0.21 0 0); }
+  .tuner label { display: grid; gap: 6px; color: var(--page-muted); font-size: 12px; }
+  .tuner output { color: var(--page-fg); font-family: var(--mono); }
+  .tuner input[type="range"] { accent-color: oklch(0.93 0 0); }
+  .tuner fieldset { border: 0; padding: 0; grid-column: span 3; display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--page-fg); font-size: 12px; align-items: center; }
+  .tuner fieldset legend { color: var(--page-muted); margin-bottom: 6px; }
+  .tuner fieldset label { display: flex; gap: 6px; color: inherit; font-size: 13px; }
+  .tuner select { height: 30px; border-radius: 6px; border: 1px solid var(--page-line); background: oklch(0.27 0 0); padding: 0 8px; }
+  .copy { height: 34px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--page-fg); color: var(--page); font-weight: 600; cursor: pointer; }
+  .copy:focus-visible, .tuner input:focus-visible, .tuner select:focus-visible { outline: 2px solid var(--page-fg); outline-offset: 2px; }
+  #copied { grid-column: 1 / -1; color: var(--page-muted); font-size: 12px; min-height: 1em; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="intro">
+  <h1>C · Sonora proportions, 34px</h1>
+  <p>The reference's proportions in CSS pixels at 125% scaling: a 34px bar, 35px buttons for everything, 14px icons, 10px window glyphs. The tightest and calmest; the smallest targets.</p>
+  <p class="spec" id="spec"></p>
+</header>
+
+
+<h2>Reference · Sonora, measured <small id="ref-note"></small></h2>
+<p style="color:var(--page-muted);font-size:12px;margin:-4px 0 8px">Redrawn with Lucide icons at the measured positions; left icons keep their distance from the left edge, right icons from the right edge.</p>
+<div class="ref" id="ref" role="img" aria-label="Sonora's title bar redrawn at its measured sizes"></div>
+
+
+<h2>This app <small>dark and light; the blue line marks where the content column starts (sidebar 236px, the app default)</small></h2>
+<section class="window theme-dark" aria-label="Dark theme window"></section>
+<section class="window theme-light" aria-label="Light theme window"></section>
+
+<script>
+  // Lucide paths from node_modules/@lucide/svelte; window glyphs from src/components/window-controls.svelte.
+  const ICONS = {
+    panelLeft: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+    panelRight: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/>',
+    back: '<path d="m15 18-6-6 6-6"/>',
+    forward: '<path d="m9 18 6-6-6-6"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+    filter: '<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/>',
+    sort: '<path d="m21 16-4 4-4-4"/><path d="M17 20V4"/><path d="m3 8 4-4 4 4"/><path d="M7 4v16"/>',
+    search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+    moon: '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
+    library: '<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/>',
+    searchNav: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
+  };
+  const GLYPHS = {
+    min: '<path d="M2.5 6h7"/>',
+    max: '<rect x="2" y="2" width="8" height="8" rx="2.5"/>',
+    close: '<path d="M3 3l6 6M9 3L3 9"/>',
+  };
+  const ns = (m) => m.replace(/<(path|rect|circle|line)/g, '<$1 vector-effect="non-scaling-stroke"');
+  const icon = (name, size, cls = "") => `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ns(ICONS[name])}</svg>`;
+  const glyph = (name, size) => `<svg width="${size}" height="${size}" viewBox="0 0 12 12" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ns(GLYPHS[name])}</svg>`;
+
+  const cfg = Object.assign({"barH":34,"pitch":35,"winW":35,"icon":14,"glyph":10,"gap":9,"nav":true,"tools":true,"panel":true,"theme":true}, { link: true });
+  const SIDE_W = 236; // src/lib/sidebar.svelte.ts DEFAULT_WIDTH
+  // Measured from the reference screenshot, in its own pixels.
+  const REF = { w: 1462, barH: 42, icon: 18, glyph: 13, pitch: 44,
+    items: [["panelLeft", 32.5], ["back", 216.5], ["forward", 255.5, "dim"], ["refresh", 294.5], ["filter", 1157.5], ["sort", 1201.5, "dim"], ["search", 1245.5], ["panelRight", 1298.5]],
+    win: [["min", 1353], ["max", 1397], ["close", 1441]] };
+  let scale = Math.min(1.75, Math.max(1, Math.round((window.devicePixelRatio || 1) * 4) / 4));
+
+  const tool = (name, label, disabled = false) =>
+    `<button type="button" class="tool" aria-label="${label}" title="${label}"${disabled ? ' aria-disabled="true"' : ""}>${icon(name, cfg.icon)}</button>`;
+
+  function windowMarkup() {
+    const sep = '<span class="sep"></span>';
+    const left = tool("panelLeft", "Collapse sidebar");
+    const nav = cfg.nav ? `<div class="group" style="position:absolute;left:${SIDE_W + 8}px;top:0;bottom:0">${tool("back", "Back")}${tool("forward", "Forward", true)}${tool("refresh", "Refresh")}</div>` : "";
+    const right = [
+      cfg.tools ? `<div class="group">${tool("filter", "Filter")}${tool("sort", "Sort")}${tool("search", "Search")}</div>` : "",
+      cfg.panel ? `<div class="group">${tool("panelRight", "Show details panel")}</div>` : "",
+      cfg.theme ? `<div class="group">${tool("moon", "Theme")}</div>` : "",
+    ].filter(Boolean).join(sep);
+    const controls = `<div class="group">
+      <button type="button" class="wc" aria-label="Minimise" title="Minimise">${glyph("min", cfg.glyph)}</button>
+      <button type="button" class="wc" aria-label="Maximise" title="Maximise">${glyph("max", cfg.glyph)}</button>
+      <button type="button" class="wc close" aria-label="Close" title="Close">${glyph("close", cfg.glyph)}</button></div>`;
+    return `<div class="bar" style="--bar-h:${cfg.barH}px;--pitch:${cfg.pitch}px;--win-w:${cfg.winW}px;--gap:${cfg.gap}px">
+        <div class="group" style="padding-left:4px">${left}</div>${nav}
+        <div class="spacer"></div>${right}${right ? sep : ""}${controls}
+        <div class="ruler" aria-hidden="true"><i style="left:${SIDE_W}px"></i></div>
+      </div>
+      <div class="body" style="--side-w:${SIDE_W}px">
+        <div class="side"><span>${icon("library", 16)}Library</span><span>${icon("searchNav", 16)}Search</span></div>
+        <div class="main"><b>Library</b><p>10,000 songs · 665 hr 13 min</p></div>
+      </div>`;
+  }
+
+  function refMarkup() {
+    const k = 1 / scale;
+    const ref = document.getElementById("ref");
+    ref.style.height = REF.barH * k + "px";
+    const at = (x) => (x < REF.w / 2 ? `left:${x * k}px` : `left:calc(100% - ${(REF.w - x) * k}px)`);
+    const items = REF.items.map(([n, x, dim]) => icon(n, REF.icon * k, dim || "").replace("<svg ", `<svg style="${at(x)}" `));
+    const win = REF.win.map(([n, x]) => glyph(n, REF.glyph * k).replace("<svg ", `<svg style="${at(x)}" `));
+    ref.innerHTML = items.concat(win).join("");
+    const r = (v) => Math.round(v * k * 10) / 10;
+    document.getElementById("ref-note").textContent =
+      `at ${scale * 100}% scaling: bar ${r(REF.barH)}px, icons ${r(REF.icon)}px, every right-side button ${r(REF.pitch)}px wide, window glyphs ${r(REF.glyph)}px`;
+  }
+
+  function specText() {
+    const right = [cfg.tools && 3, cfg.panel && 1, cfg.theme && 1].filter(Boolean).reduce((a, b) => a + b, 0);
+    const groups = [cfg.tools, cfg.panel, cfg.theme].filter(Boolean).length;
+    const used = right * cfg.pitch + 3 * cfg.winW + groups * cfg.gap;
+    return `bar ${cfg.barH}px · toolbar buttons ${cfg.pitch}px · window buttons ${cfg.winW}×${cfg.barH}px · icons ${cfg.icon}px · window glyphs ${cfg.glyph}px · group gap ${cfg.gap}px · right side uses ${used}px`;
+  }
+
+  function render() {
+    document.querySelectorAll(".window").forEach((w) => (w.innerHTML = windowMarkup()));
+    refMarkup();
+    document.getElementById("spec").textContent = specText();
+  }
+
+  const form = document.getElementById("tuner");
+  if (form) {
+    const nums = ["barH", "pitch", "winW", "icon", "glyph", "gap"];
+    const sync = () => {
+      for (const k of nums) { form.elements[k].value = cfg[k]; form.elements[k + "Out"].value = cfg[k] + "px"; }
+      for (const k of ["link", "nav", "tools", "panel", "theme"]) form.elements[k].checked = cfg[k];
+    };
+    form.addEventListener("input", (e) => {
+      const { name, type, checked, value } = e.target;
+      if (type === "checkbox") cfg[name] = checked;
+      else cfg[name] = Number(value);
+      if (cfg.link && name === "pitch") cfg.winW = cfg.pitch;
+      if (cfg.link && name === "winW") cfg.pitch = cfg.winW;
+      if (name === "link" && checked) cfg.winW = cfg.pitch;
+      sync(); render();
+    });
+    const scaleSel = document.getElementById("scale");
+    scaleSel.value = String(scale);
+    scaleSel.addEventListener("change", () => { scale = Number(scaleSel.value); render(); });
+    document.getElementById("copy").addEventListener("click", async () => {
+      const groups = [cfg.nav && "back/forward/refresh", cfg.tools && "filter/sort/search", cfg.panel && "right panel", cfg.theme && "theme"].filter(Boolean).join(", ") || "none";
+      const prompt = `Title bar sizes to try: ${specText()}. Icon groups shown: ${groups}. Toolbar icons are Lucide at a 1.25px absolute stroke; window glyphs are the soft set.`;
+      const status = document.getElementById("copied");
+      try { await navigator.clipboard.writeText(prompt); status.textContent = "Copied: " + prompt; }
+      catch { status.textContent = "Copy failed, select this text: " + prompt; }
+    });
+    sync();
+  }
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,751 @@
+<script lang="ts" module>
+	/**
+	 * Docking (S32): the docked band's row is at least 48px (the tall title
+	 * bar's row) with the controls centred, so (48 - size) / 2 over and
+	 * under them: 6px at 36, 8px at 32 (S33a), 10px at 28 (S34a: the raised
+	 * panel's tabs are 28px in the same row, so their edges match).
+	 * The toolbar's row at rest is T33's 36px whatever the size: smaller
+	 * controls sit centred in it, (36 - size) / 2 over and under, so the
+	 * title, the toolbar's centre line and the first row never move with the
+	 * size. The head keeps 16px plus that slack over the list; in the band
+	 * that is its padding and this gap, which the head puts after the band,
+	 * so it scrolls away with the rows: 10px at either size.
+	 */
+	const DOCK_ROW = 48;
+	const ROW = 36;
+	export const DOCK_GAP = 16 - (DOCK_ROW - ROW) / 2;
+	/** The filter field's width when the search button opens it (S34d), px: the field's own basis, 15rem. */
+	const SEARCH_WIDTH = 240;
+	/** The toolbar's gap, px (`gap-2`). */
+	const GAP = 8;
+	/** The least free space the docked name shows in, px: "Library" and an ellipsis. */
+	const NAME_ROOM = 72;
+
+	/** The nearest ancestor that scrolls: the list's scroller, the docked name's observer root. */
+	function scrollParent(node: HTMLElement): HTMLElement | null {
+		for (let at = node.parentElement; at; at = at.parentElement) {
+			if (/auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+		}
+		return null;
+	}
+</script>
+
+<script lang="ts">
+	import ListFilter from "@lucide/svelte/icons/list-filter";
+	import Play from "@lucide/svelte/icons/play";
+	import Search from "@lucide/svelte/icons/search";
+	import Shuffle from "@lucide/svelte/icons/shuffle";
+	import X from "@lucide/svelte/icons/x";
+	import { tick, type Snippet } from "svelte";
+	import { desktop } from "../../../stages/desktop/desktop-settings.svelte";
+	import { rightPanel } from "../panel/right-panel.svelte";
+	import DockedName from "./DockedName.svelte";
+	import { pageLook, type TitleMode } from "./library.svelte";
+
+	/**
+	 * A page's head, shared by the library and the playlist page (S35): the
+	 * page's title block over one toolbar row, the frame that scrolls,
+	 * pins, folds or docks them, and the controls every page's toolbar has.
+	 * The page brings its title block (`title`), what follows the filter on
+	 * the right (`tools`: the library's Tags, Sort and View; the playlist's
+	 * Tags, Sort and ⋯), the strip under the row (`strip`: active filters)
+	 * and the words for its docked name. Moved here from `LibraryHeader`
+	 * (S29-S34) unchanged, so the library lays out pixel for pixel as before
+	 * and the playlist page gets the same look switches (`pageLook`).
+	 *
+	 * The row: Play and Shuffle on the left (the things you came for), then
+	 * on the right what narrows and arranges the list: the filter, then the
+	 * page's tools. Nothing is disabled by another control.
+	 *
+	 * What the title does as the list scrolls (lab switch, S30a):
+	 * - Scroll (default): the view renders this head inside the list's
+	 *   scroller and passes the rows as `children`. The title block scrolls
+	 *   away with them; the toolbar (and the strip) is sticky at the top,
+	 *   opaque, above the rows. Nothing changes size, so the rows only ever
+	 *   move with the wheel. The pinned toolbar carries no compact title
+	 *   (L38): making room for one squeezed the filter field and slid Play and
+	 *   Shuffle, a sideways layout shift that came back each time a short
+	 *   filtered list brought the title into view. Nothing in it changes size
+	 *   or place on scroll or while typing. `pinHeight` reports the pinned
+	 *   block, so headings stick under it and jumps land under it.
+	 * - Fold (T31's): the head sits above the scroller and the title block
+	 *   folds away once the list scrolls, the label (`label`) growing into
+	 *   the toolbar. The head shrinks while the list scrolls, so the rows
+	 *   move twice.
+	 * - Fixed: the head sits above the scroller and never changes.
+	 * No line between the head and the list (house rule): the opaque toolbar
+	 * alone sets it apart.
+	 *
+	 * Top spacing (S30b), from the settings alone, never from whether the
+	 * panel is open, so opening or closing it never moves the page:
+	 * - The panel starts under the title bar (the default): 12px, so the
+	 *   title's cap line is centred on the panel's tab row, and a pinned or
+	 *   folded toolbar's centre lies on that same line.
+	 * - The panel reaches the window top (custom title bar, the region frame
+	 *   and "reaches the title bar" on): its tabs sit in the title bar and its
+	 *   first row under it is Queue's Up next / Recently played, a 13px line
+	 *   whose centre is 14.8px below the bar. The title's cap centre sits
+	 *   17.6px below its line box's top, so the heading alone is pulled up
+	 *   3px (its ink still starts under the bar) and the toolbar keeps no top
+	 *   padding: its 36px row cannot centre 14.8px down (32px controls sit
+	 *   centred in it, S33a), so a pinned or folded toolbar sits ~3px below
+	 *   that line. The page's title block reads `--head-top` for that pull
+	 *   (`min(var(--head-top), 0px)` on its heading).
+	 *
+	 * Narrow (the head's own width, a container query): Shuffle and the
+	 * tools drop their words (`.label`) before anything wraps; the filter
+	 * keeps 10rem.
+	 *
+	 * Docking (S32, `dock`, the lab's "Toolbar: Docks in title bar" with the
+	 * stage's custom title bar): laid out as Scroll, in a view that reaches up
+	 * under the title bar. The title block pads down by the bar's height, so
+	 * at rest the title, meta and toolbar sit exactly where Scroll puts them
+	 * under the bar. The pinned block is the docked band: the toolbar in a
+	 * 48px row (the controls centred in it) and the strip, opaque on the
+	 * window's surface, no line. Scrolling carries it up until it docks at
+	 * the window top: the band's row is the tall bar's row, and overhangs
+	 * the standard 36px bar by 12px, controls their own size. It is the same
+	 * element all along (no copy), so the filter keeps focus and a menu stays
+	 * open through the handoff, and nothing in it changes size or x: its
+	 * right end keeps `dock.end` clear (the panel button and the window
+	 * buttons, or a panel that reaches the top by its settings) at rest too.
+	 * The title and the empty top are plain text and space, so the bar over
+	 * them still drags the window; they also never select on a drag.
+	 *
+	 * Size and corners (S33, lab switches): the controls are 36, 32 or 28px
+	 * tall (`--lib-control`, the same at rest and docked, so nothing shifts),
+	 * text 13px and icons 16px at every size, the side padding scaled
+	 * (`TOOLBAR_PADDING`); corners a pill, 10px or 8px (`--lib-radius`).
+	 * `PageFrame` sets both on the page's root.
+	 *
+	 * Style (S34b): Outline (a white Play, hairline borders) or Filled (no
+	 * borders, the rest a faint fill). Play stays the app's white control
+	 * with its solid icon in both: the user's reference was for the corners
+	 * only (L53). The colours are the root's `--lib-*` properties; here Play
+	 * reads `--lib-primary`, Shuffle and the field `--lib-fill`.
+	 *
+	 * Filter (S34d): the field, or a search button at the right group's left
+	 * end. The button opens the same field (same input, shortcuts and Escape)
+	 * leftwards over the free space between Shuffle and the right group: the
+	 * field is laid over the button, anchored at its right edge, and only its
+	 * width changes, so nothing in the row moves (Play, Shuffle and the right
+	 * group keep their x and width). It opens to the field's 15rem, or to the
+	 * whole free space when that is narrower: it covers the docked name, it
+	 * never pushes. It stays open while it holds focus or text; leaving it
+	 * empty closes it; Escape clears it, closes it and puts focus back on the
+	 * button. Its width eases over 200ms (at once with reduced motion).
+	 * `Ctrl+F` anywhere and `/` outside a field open it.
+	 *
+	 * Docked name (S34e, docking only, `docked`): once the page's title has
+	 * scrolled out (`watch`, its last line), its name and meta fade into the
+	 * free space after Shuffle, an ellipsis before the right group, gone
+	 * while the opened filter covers it. The free space is a flex-1 box that
+	 * is there in every mode, so the name takes no room and moves nothing;
+	 * at rest it is not drawn (`DockedName`).
+	 *
+	 * Band over a backdrop (S36d, the playlist's, Scroll and docking only):
+	 * the pinned block is opaque on the window's surface by default, which
+	 * over a page backdrop reads as a black slab. `bandFill` replaces that
+	 * surface (transparent, or a translucent veil), `bandFrost` blurs what
+	 * passes under it (rows under a translucent band must stay unreadable),
+	 * and `bandLayer` is drawn behind the controls, clipped to the band (the
+	 * backdrop's colour at the band's height once it is stuck). None of them
+	 * set: the band is exactly the library's.
+	 */
+	interface Props {
+		mode: TitleMode;
+		/** Fold: the list has scrolled, fold the title away. */
+		collapsed?: boolean;
+		empty: boolean;
+		onPlay: () => void;
+		onShuffle: () => void;
+		/** Fold: the small title that grows into the toolbar. */
+		label: string;
+		/** The filter's name, its placeholder and tooltip ("Filter library"). */
+		filterLabel: string;
+		/** The filter's text. */
+		query: string;
+		/** The page's title block (heading, meta, whatever else it shows over the toolbar). */
+		title: Snippet;
+		/** The title block's last line: the docked name waits until it has scrolled out. */
+		watch?: HTMLElement | null;
+		/** Docking: the name and meta the band shows once the title is out (null: none). */
+		docked?: { name: string; meta: string; cover?: string | null } | null;
+		/** The right group after the filter. */
+		tools: Snippet;
+		/** Under the toolbar row, pinned with it (active filters). */
+		strip?: Snippet;
+		/** Scroll, docking: the pinned block's background instead of the window's surface. */
+		bandFill?: string | null;
+		/** Scroll, docking: blur what scrolls under the pinned block. */
+		bandFrost?: boolean;
+		/** Scroll, docking: drawn behind the pinned block's controls, clipped to it. */
+		bandLayer?: Snippet;
+		/** Scroll: the list, after the pinned toolbar (a sticky toolbar needs the rows as siblings). */
+		children?: Snippet;
+		/** Scroll: the pinned block's height, px. */
+		pinHeight?: number;
+		/** Scroll: the title block's height, px. */
+		titleHeight?: number;
+		/** Docking: the title bar's height and what the toolbar keeps clear at its right end, px (implies Scroll). */
+		dock?: { bar: number; end: number } | null;
+	}
+
+	let {
+		mode,
+		collapsed = false,
+		empty,
+		onPlay,
+		onShuffle,
+		label,
+		filterLabel,
+		query = $bindable(),
+		title,
+		watch = null,
+		docked = null,
+		tools,
+		strip,
+		bandFill = null,
+		bandFrost = false,
+		bandLayer,
+		children,
+		pinHeight = $bindable(0),
+		titleHeight = $bindable(0),
+		dock = null,
+	}: Props = $props();
+
+	let field = $state<HTMLInputElement | null>(null);
+	let searchButton = $state<HTMLButtonElement | null>(null);
+	/** The free space between Shuffle and the right group, px. */
+	let freeWidth = $state(0);
+	/** Button: the field holds focus, or is being opened. */
+	let searching = $state(false);
+	/** Docking: the page's title has scrolled under the band. */
+	let titleOut = $state(false);
+
+	const expandable = $derived(pageLook.filter === "button");
+	const expanded = $derived(expandable && (searching || query !== ""));
+	/** Up to the field's width, never past the free space (the button's own square and the gap before it count). */
+	const openWidth = $derived(Math.min(SEARCH_WIDTH, freeWidth + GAP + pageLook.toolbarSize));
+	/** Not as a bare ellipsis: the free space must hold the name at least (a field filter leaves ~25px at 1440). */
+	const nameShown = $derived(titleOut && !expanded && freeWidth >= NAME_ROOM);
+
+	/** The right panel's region reaches the window top (see Top spacing above): a setting, open or not. */
+	const panelRaised = $derived(desktop.prefs.titlebar === "custom" && rightPanel.reachTop && rightPanel.frame === "region");
+	/** The head's top spacing, px; below 0 only the heading moves up. */
+	const headTop = $derived(panelRaised ? -3 : 12);
+
+	/** The controls' height, the air over and under them in the 36px row at rest, and in the docked band, px. */
+	const size = $derived(pageLook.toolbarSize);
+	const slack = $derived((ROW - size) / 2);
+	const dockPad = $derived((DOCK_ROW - size) / 2);
+
+	/**
+	 * Watch the title's last line against the scroller: out once no pixel of
+	 * it shows (a short list that cannot dock fully leaves the meta peeking,
+	 * and the name would repeat it). The scroller reaches the window top, and
+	 * the band only docks after the title has passed it (the title sits above
+	 * the band in the flow), so the scroller's own edge is the line, not the
+	 * band's.
+	 */
+	$effect(() => {
+		if (!dock || !docked || !watch) {
+			titleOut = false;
+			return;
+		}
+		const observer = new IntersectionObserver(([entry]) => (titleOut = !entry.isIntersecting), {
+			root: scrollParent(watch),
+		});
+		observer.observe(watch);
+		return () => observer.disconnect();
+	});
+
+	async function focusField() {
+		if (expandable && !expanded) {
+			searching = true;
+			await tick();
+		}
+		// The field rides in the sticky band: a plain focus() would scroll the list to its place in the flow.
+		field?.focus({ preventScroll: true });
+		field?.select();
+	}
+
+	/** Button: Escape clears the field, closes it and returns to the button. */
+	function collapse() {
+		query = "";
+		searching = false;
+		searchButton?.focus({ preventScroll: true });
+	}
+
+	/** `Ctrl+F` anywhere, `/` when not already typing: the filter, text selected. */
+	function onkeydown(event: KeyboardEvent) {
+		if (event.defaultPrevented) return;
+		const ctrlF = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f";
+		const slash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey;
+		if (!ctrlF && !slash) return;
+		if (slash) {
+			const target = event.target as HTMLElement | null;
+			if (target?.closest("input, textarea, select, [contenteditable]")) return;
+		}
+		event.preventDefault();
+		focusField();
+	}
+
+	/** The bright control. One per screen, on the action everyone came for. Height, corners, padding, colours: `.control`, `.primary`. */
+	const solid =
+		"control primary inline-flex shrink-0 items-center gap-2 text-[13px] font-medium transition-opacity duration-quick ease-standard hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40";
+	/** The others: a border (Outline) or a faint fill (Filled), `.quiet`. */
+	const quiet =
+		"control quiet inline-flex shrink-0 items-center gap-2 text-[13px] font-medium transition-colors duration-quick ease-standard focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40";
+</script>
+
+<svelte:window {onkeydown} />
+
+{#snippet actions()}
+	<div class="flex shrink-0 items-center gap-2">
+		<button type="button" class={solid} disabled={empty} onclick={onPlay}>
+			<Play class="size-4 fill-current" />
+			Play
+		</button>
+		<button type="button" class="{quiet} shuffle" disabled={empty} aria-label="Shuffle" onclick={onShuffle}>
+			<Shuffle class="size-4" />
+			<span class="label">Shuffle</span>
+		</button>
+	</div>
+{/snippet}
+
+{#snippet filterField()}
+	<div class="field relative">
+		{#if expandable}
+			<Search class="field-icon pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+		{:else}
+			<ListFilter class="field-icon pointer-events-none absolute top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+		{/if}
+		<input
+			bind:this={field}
+			bind:value={query}
+			placeholder={filterLabel}
+			aria-label={filterLabel}
+			aria-keyshortcuts="Control+F /"
+			title="{filterLabel} (Ctrl+F or /)"
+			class="input w-full min-w-0 border border-input bg-transparent text-sm shadow-xs transition-[color,box-shadow] duration-quick ease-standard outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+			onfocus={() => {
+				if (expandable) searching = true;
+			}}
+			onblur={() => (searching = false)}
+			onkeydown={(e) => {
+				if (e.key !== "Escape") return;
+				if (expandable) {
+					e.preventDefault();
+					collapse();
+				} else if (query !== "") {
+					e.preventDefault();
+					query = "";
+				}
+			}}
+		/>
+		{#if query !== ""}
+			<button
+				type="button"
+				class="clear absolute top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors duration-quick ease-standard hover:bg-accent hover:text-foreground"
+				aria-label="Clear filter"
+				onclick={() => {
+					query = "";
+					field?.focus();
+				}}
+			>
+				<X class="size-3.5" />
+			</button>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet filter()}
+	{#if expandable}
+		<!-- The button keeps its square in the row; the field opens over it, leftwards. -->
+		<div class="search" class:expanded style:--open-width="{openWidth}px">
+			<button
+				bind:this={searchButton}
+				type="button"
+				class="{quiet} search-button"
+				aria-label={filterLabel}
+				aria-keyshortcuts="Control+F /"
+				aria-expanded={expanded}
+				title="{filterLabel} (Ctrl+F or /)"
+				tabindex={expanded ? -1 : 0}
+				onclick={focusField}
+			>
+				<Search class="size-4" />
+			</button>
+			<div class="search-field">
+				{@render filterField()}
+			</div>
+		</div>
+	{:else}
+		{@render filterField()}
+	{/if}
+{/snippet}
+
+{#snippet bandBehind()}
+	{#if bandLayer}
+		<div class="band-layer" aria-hidden="true">
+			{@render bandLayer()}
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet bar()}
+	<div class="toolbar flex items-center gap-2" style:--slack="{dock ? 0 : slack}px">
+		{#if mode === "fold"}
+			<span class="compact" aria-hidden="true"><span>{label}</span></span>
+		{/if}
+
+		{@render actions()}
+
+		<!-- The free space: the opened filter's room, and the docked name's. -->
+		<div class="free" bind:clientWidth={freeWidth}>
+			{#if dock && docked}
+				<DockedName name={docked.name} meta={docked.meta} cover={docked.cover} shown={nameShown} />
+			{/if}
+		</div>
+
+		<div class="flex min-w-0 items-center gap-2">
+			{@render filter()}
+			{@render tools()}
+		</div>
+	</div>
+
+	{#if strip}
+		<div class="mt-3">
+			{@render strip()}
+		</div>
+	{/if}
+{/snippet}
+
+{#if dock}
+	<div
+		class="title-block docking"
+		style:--head-top="{headTop}px"
+		style:--bar="{dock.bar}px"
+		style:--dock-pad="{dockPad}px"
+		style:--slack="{slack}px"
+		bind:clientHeight={titleHeight}
+	>
+		{@render title()}
+	</div>
+	<div
+		class="head pinned docked"
+		class:frost={bandFrost}
+		style:--dock-pad="{dockPad}px"
+		style:--dock-end="{dock.end}px"
+		style:background={bandFill}
+		bind:clientHeight={pinHeight}
+	>
+		{@render bandBehind()}
+		{@render bar()}
+	</div>
+	<div style:height="{DOCK_GAP}px" aria-hidden="true"></div>
+	{@render children?.()}
+{:else if mode === "scroll"}
+	<div class="title-block" style:--head-top="{headTop}px" bind:clientHeight={titleHeight}>
+		{@render title()}
+	</div>
+	<div
+		class="head pinned"
+		class:frost={bandFrost}
+		style:--head-top="{headTop}px"
+		style:background={bandFill}
+		bind:clientHeight={pinHeight}
+	>
+		{@render bandBehind()}
+		{@render bar()}
+	</div>
+	{@render children?.()}
+{:else}
+	<div class="head" class:collapsed={mode === "fold" && collapsed} style:--head-top="{headTop}px">
+		<div class="title">
+			<div class="title-inner">
+				{@render title()}
+			</div>
+		</div>
+		{@render bar()}
+	</div>
+{/if}
+
+<style>
+	.head {
+		container: library-head / inline-size;
+		display: flex;
+		flex-direction: column;
+		/* The title's cap line (and a folded toolbar's centre) on the right panel's first row (S30b). */
+		padding: max(var(--head-top), 0px) 32px 16px;
+	}
+
+	/* Scroll: the title block, the list's first content. With the toolbar's own top padding it makes a 16px gap, as in the other modes. */
+	.title-block {
+		padding: max(var(--head-top), 0px) 32px calc(16px - max(var(--head-top), 0px));
+	}
+
+	/*
+	 * Docking: the bar's height over the title, so at rest it sits where it
+	 * does under the bar; the band's top padding comes out of the gap under
+	 * it (16px and the row's slack), so the toolbar does too. Not text to
+	 * select: a drag on it while it passes under the bar moves the window.
+	 */
+	.title-block.docking {
+		padding-top: calc(var(--bar) + max(var(--head-top), 0px));
+		padding-bottom: calc(16px + var(--slack) - var(--dock-pad));
+		cursor: default;
+		user-select: none;
+	}
+
+	/*
+	 * Scroll: pinned at the top of the scroller, full width so no row shows at
+	 * its sides, opaque and above the rows (their `isolate` and the group
+	 * headings' z-index stay under it; its popovers ride in its own stack).
+	 * Its top padding puts the pinned toolbar's centre on the panel's tab row
+	 * (S30b; ~3px below the raised panel's first row).
+	 */
+	.pinned {
+		position: sticky;
+		top: 0;
+		z-index: 3;
+		background: var(--background);
+	}
+
+	/*
+	 * Docking: the band. Its row is 48px (the controls centred), the strip
+	 * under it; at the window top it is the title bar row, on the window's
+	 * own surface so it reads as the bar. Its right end keeps the title
+	 * bar's buttons (or a raised panel's place) clear.
+	 */
+	.pinned.docked {
+		padding: var(--dock-pad) var(--dock-end) var(--dock-pad) 32px;
+		background: var(--window-surface, var(--background));
+	}
+
+	/* Over a backdrop: what passes under a translucent band blurs past reading. */
+	.pinned.frost {
+		-webkit-backdrop-filter: blur(24px);
+		backdrop-filter: blur(24px);
+	}
+
+	/* Behind the controls (the band is their stacking context), clipped to the band, never a target. */
+	.band-layer {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	/* Rows to 0fr: the block folds to nothing without measuring its height. */
+	.title {
+		display: grid;
+		grid-template-rows: 1fr;
+		opacity: 1;
+		transition:
+			grid-template-rows 200ms var(--ease-standard),
+			opacity 160ms var(--ease-standard);
+	}
+
+	.title-inner {
+		min-height: 0;
+		overflow: hidden;
+		/* The gap to the toolbar folds with the block. */
+		padding-bottom: 16px;
+		transition: padding-bottom 200ms var(--ease-standard);
+	}
+
+	.collapsed .title {
+		grid-template-rows: 0fr;
+		opacity: 0;
+	}
+
+	/* The padding would outlive the 0fr row and hold the toolbar 16px low. */
+	.collapsed .title-inner {
+		padding-bottom: 0;
+	}
+
+	/* The small title: columns to 1fr, so the toolbar slides over to make room. */
+	.compact {
+		display: grid;
+		flex-shrink: 0;
+		grid-template-columns: 0fr;
+		margin-right: -8px;
+		opacity: 0;
+		font-size: 15px;
+		font-weight: 600;
+		white-space: nowrap;
+		transition:
+			grid-template-columns 200ms var(--ease-standard),
+			opacity 160ms var(--ease-standard),
+			margin-right 200ms var(--ease-standard);
+	}
+
+	.compact > span {
+		min-width: 0;
+		overflow: hidden;
+	}
+
+	.collapsed .compact {
+		grid-template-columns: 1fr;
+		margin-right: 8px;
+		opacity: 1;
+	}
+
+	/* The 36px row at rest, the controls centred in it; in the band, no slack (its padding centres them). */
+	.toolbar {
+		padding-block: var(--slack);
+	}
+
+	/* Play, Shuffle, the search button: the toolbar's size and corners (S33). */
+	.control {
+		height: var(--lib-control);
+		border-radius: var(--lib-radius);
+		padding-inline: var(--lib-pad);
+	}
+
+	/* Colours from the root's style (S34b). */
+	.primary {
+		background: var(--lib-primary);
+		color: var(--lib-primary-fg);
+	}
+
+	.quiet {
+		border: 1px solid var(--lib-border);
+		background: var(--lib-fill);
+	}
+
+	.quiet:hover {
+		background: var(--lib-fill-hover);
+	}
+
+	.quiet:active {
+		background: var(--lib-fill-open);
+	}
+
+	/* Takes what the row leaves (basis 0, so it never pushes the right group); holds the docked name. */
+	.free {
+		position: relative;
+		flex: 1 1 0;
+		min-width: 0;
+		align-self: stretch;
+	}
+
+	.field {
+		flex: 0 1 15rem;
+		min-width: 10rem;
+	}
+
+	/* The icon at the pills' start padding, the text 8px past it; the clear button as far from the end as from the top. */
+	.field :global(.field-icon) {
+		left: var(--field-icon, var(--lib-pad-start));
+	}
+
+	.input {
+		height: var(--lib-control);
+		border-radius: var(--lib-radius);
+		padding-right: var(--lib-control);
+		padding-left: calc(var(--field-icon, var(--lib-pad-start)) + 24px);
+	}
+
+	/*
+	 * Filled (S34b): no border, the faint fill, a step more under the pointer
+	 * and another while typing. A text field always matches `:focus-visible`,
+	 * so the outline style's 3px ring showed on every open of the search
+	 * button and read as a heavy white frame against the fills: here focus is
+	 * the deeper fill, the caret and a 1px inset line instead.
+	 */
+	:global(.library.filled) .input {
+		border-color: transparent;
+		background: var(--lib-fill);
+	}
+
+	:global(.library.filled) .input:hover {
+		background: var(--lib-fill-hover);
+	}
+
+	:global(.library.filled) .input:focus {
+		background: var(--lib-fill-open);
+	}
+
+	:global(.library.filled) .input:focus-visible {
+		border-color: transparent;
+		box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--foreground) 22%, transparent);
+	}
+
+	/* The search button (S34d): a square in the row, the field's anchor. */
+	.search {
+		position: relative;
+		flex-shrink: 0;
+		width: var(--lib-control);
+		height: var(--lib-control);
+	}
+
+	.search-button {
+		width: var(--lib-control);
+		justify-content: center;
+		padding-inline: 0;
+	}
+
+	/*
+	 * The field, laid over the button and anchored at its right edge: closed
+	 * it is the button's square (hidden, so it takes no focus), open it grows
+	 * leftwards. Its icon sits where the button's does, so it slides out of
+	 * the button as the field opens. Hidden only once it has closed.
+	 */
+	.search-field {
+		position: absolute;
+		top: 0;
+		right: 0;
+		width: var(--lib-control);
+		visibility: hidden;
+		--field-icon: calc((var(--lib-control) - 16px) / 2);
+		transition:
+			width 200ms var(--ease-standard),
+			visibility 0s linear 200ms;
+	}
+
+	.search-field .field {
+		min-width: 0;
+	}
+
+	.expanded .search-field {
+		width: var(--open-width);
+		visibility: visible;
+		transition: width 200ms var(--ease-standard);
+	}
+
+	.clear {
+		right: calc((var(--lib-control) - 24px) / 2);
+	}
+
+	@container library-head (max-width: 720px) {
+		.toolbar :global(.label) {
+			display: none;
+		}
+
+		.shuffle {
+			padding-inline: var(--lib-pad-end);
+		}
+	}
+
+	/* Wrapping is the last resort, below what icon-only can hold. */
+	@container library-head (max-width: 560px) {
+		.toolbar {
+			flex-wrap: wrap;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.title,
+		.title-inner,
+		.compact,
+		.search-field,
+		.expanded .search-field {
+			transition-duration: 1ms;
+			transition-delay: 0s;
+		}
+	}
+</style>

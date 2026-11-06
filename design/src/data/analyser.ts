@@ -1,4 +1,5 @@
 import { hash } from "./cover";
+import { CENTRES, equalizer } from "./equalizer.svelte";
 import { player } from "./player.svelte";
 
 /**
@@ -18,10 +19,47 @@ import { player } from "./player.svelte";
  *   f.beat      // 1 on a kick, decays to 0 before the next
  *
  * The frame object is reused; copy what you keep.
+ *
+ * The fake equaliser bends the bands when it is on and not flat (S27a), so a
+ * moved band shows in every spectrum drawn from this feed. Off or flat, the
+ * step is skipped and the frame is exactly what it was before the EQ existed.
  */
 
 export const BINS = 64;
 export const WAVEFORM_SAMPLES = 512;
+
+/**
+ * Each band's place on the EQ's band axis (0 = the 31.5 Hz band, 9 = 16 kHz),
+ * fractional between two bands. The bands are log-spaced from 20 Hz to
+ * 20 kHz and the EQ's centres are one octave apart, so the place is the
+ * octave distance from the first centre, clamped to the outer bands.
+ */
+const EQ_PLACE = Float32Array.from({ length: BINS }, (_, i) => Math.min(CENTRES.length - 1, Math.max(0, eqPlace(i))));
+
+/** A band's centre in Hz: log-spaced from 20 Hz to 20 kHz. */
+export function binHz(i: number): number {
+	return 20 * Math.pow(1000, i / (BINS - 1));
+}
+
+/**
+ * A band's place on the EQ's band axis, unclamped: octaves above the first
+ * EQ centre (below 0 under 31.5 Hz, above 9 over 16 kHz). The panel's EQ
+ * graph draws the feed on this axis, so a bar sits under the band that moves it.
+ */
+export function eqPlace(i: number): number {
+	return Math.log2(binHz(i) / CENTRES[0]);
+}
+
+/** The EQ's gain at each band as an amplitude multiplier, from the two nearest centres. */
+function eqMultipliers(gains: readonly number[], into: Float32Array) {
+	for (let i = 0; i < BINS; i++) {
+		const place = EQ_PLACE[i];
+		const lo = Math.floor(place);
+		const hi = Math.min(lo + 1, gains.length - 1);
+		const db = gains[lo] + (gains[hi] - gains[lo]) * (place - lo);
+		into[i] = Math.pow(10, db / 20);
+	}
+}
 
 export type AnalyserFrame = {
 	/** Smoothed band levels, 0..1, low to high frequency (log-spaced). */
@@ -101,6 +139,7 @@ class FakeAnalyser {
 	#trackId: number | null = null;
 	#seed = 0;
 	#raw = new Float32Array(BINS);
+	#eq = new Float32Array(BINS);
 
 	/** Advance to `now` (ms, `performance.now()`) and return the frame. Idempotent within a frame. */
 	sample(now: number = performance.now()): AnalyserFrame {
@@ -152,6 +191,9 @@ class FakeAnalyser {
 		const tremolo = 0.75 + 0.25 * Math.sin(t * 5.3);
 
 		const raw = this.#raw;
+		// `audible`: on, not flat, and Compare not held (held, the feed is the flat one).
+		const eq = equalizer.audible ? this.#eq : null;
+		if (eq) eqMultipliers(equalizer.gains, eq);
 		for (let i = 0; i < BINS; i++) {
 			const x = i / (BINS - 1);
 			let v = (0.5 - 0.32 * x) * intensity * (0.62 + 0.38 * wobble(i, t));
@@ -161,6 +203,7 @@ class FakeAnalyser {
 			v += hat * gauss(x, 0.86, 0.1) * 0.62 * intensity;
 			v += 0.5 * intensity * tremolo * gauss(x, noteA, 0.025);
 			v += 0.38 * intensity * tremolo * gauss(x, noteB, 0.022);
+			if (eq) v *= eq[i];
 			raw[i] = Math.min(1, Math.max(0, v)) * f.active;
 		}
 

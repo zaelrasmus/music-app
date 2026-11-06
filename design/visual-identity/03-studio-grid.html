@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Direction 3 · Studio grid</title>
+<style>
+  :root {
+    --bg: oklch(0.155 0.008 255);
+    --panel: oklch(0.185 0.01 255);
+    --raised: oklch(0.23 0.012 255);
+    --hover: oklch(0.95 0.01 255 / 4.5%);
+    --line: oklch(0.95 0.01 255 / 8%);
+    --text: oklch(0.95 0.006 255);
+    --muted: oklch(0.74 0.012 255);
+    --faint: oklch(0.64 0.012 255);
+    --accent: oklch(0.89 0.18 128);
+    --accent-ink: oklch(0.2 0.04 128);
+    --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+    --mono: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+    --r: 6px;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body { background: var(--bg); color: var(--text); font: 13.5px/1.4 var(--sans); -webkit-font-smoothing: antialiased; overflow: hidden; }
+  button, input { font: inherit; color: inherit; background: none; border: 0; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 4px; }
+  .i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .fill { fill: currentColor; stroke: none; }
+  .mono { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+  kbd { font: 11px/1 var(--mono); padding: 3px 5px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+
+  .app { display: grid; grid-template-rows: 34px 1fr 60px; grid-template-columns: 216px 1fr 320px; height: 100vh; }
+
+  .titlebar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; padding-left: 14px; border-bottom: 1px solid var(--line); color: var(--faint); font-size: 12px; }
+  .titlebar .brand { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
+  .titlebar .brand i { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); }
+  .winctl { display: flex; height: 100%; }
+  .winctl span { width: 46px; display: grid; place-items: center; }
+  .winctl .i { width: 13px; height: 13px; stroke-width: 1.2; }
+
+  .side { border-right: 1px solid var(--line); padding: 14px 8px; overflow: auto; display: flex; flex-direction: column; gap: 22px; }
+  .side h2 { font: 600 11px/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); padding: 0 10px 8px; display: flex; justify-content: space-between; align-items: center; }
+  .side h2 button { display: grid; color: var(--faint); }
+  .side h2 button:hover { color: var(--text); }
+  .side ul { list-style: none; padding: 0; display: grid; gap: 1px; }
+  .side a { display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 10px; border-radius: var(--r); color: var(--muted); text-decoration: none; }
+  .side a:hover { background: var(--hover); color: var(--text); }
+  .side a[aria-current="page"] { background: var(--raised); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+  .side a .count { margin-left: auto; color: var(--faint); }
+
+  main { display: grid; grid-template-rows: auto 1fr; min-width: 0; }
+  .toolbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .crumbs { display: flex; align-items: baseline; gap: 10px; margin-right: auto; }
+  .crumbs h1 { font: 600 18px/1 var(--sans); letter-spacing: -0.01em; }
+  .crumbs span { color: var(--faint); }
+  .search { display: flex; align-items: center; gap: 8px; width: 300px; height: 32px; padding: 0 8px 0 10px; border-radius: var(--r); background: var(--panel); border: 1px solid var(--line); color: var(--faint); }
+  .search:focus-within { border-color: var(--accent); }
+  .search input { flex: 1; color: var(--text); outline: none; min-width: 0; }
+  .search input::placeholder { color: var(--faint); }
+  .btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: var(--r); border: 1px solid var(--line); color: var(--text); font-weight: 500; transition: background 110ms; }
+  .btn:hover { background: var(--hover); }
+  .btn.primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+  .btn.primary:hover { background: oklch(0.93 0.17 128); }
+
+  .table-wrap { overflow: auto; scrollbar-color: var(--raised) transparent; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  thead th { position: sticky; top: 0; z-index: 1; background: var(--bg); height: 32px; padding: 0 10px; text-align: left; font-weight: 500; font-size: 12px; color: var(--faint); border-bottom: 1px solid var(--line); }
+  thead th button { display: inline-flex; align-items: center; gap: 4px; color: inherit; }
+  thead th[aria-sort] { color: var(--text); }
+  thead th .i { width: 12px; height: 12px; }
+  td { height: 36px; padding: 0 10px; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  tbody tr { transition: background 90ms; }
+  tbody tr:hover { background: var(--hover); }
+  tbody tr.selected { background: oklch(0.89 0.18 128 / 7%); }
+  td.n, th.n { width: 56px; text-align: right; color: var(--faint); }
+  td.time, th.time { width: 72px; text-align: right; }
+  td.time, td.added { color: var(--muted); }
+  th.added { width: 110px; }
+  .song { display: flex; align-items: center; gap: 10px; }
+  .song .cover { width: 24px; height: 24px; border-radius: 3px; flex: none; }
+  .song span { overflow: hidden; text-overflow: ellipsis; }
+  td.artist, td.album { color: var(--muted); }
+  tr.current td { color: var(--text); }
+  tr.current td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+  tr.current .song span { color: var(--accent); font-weight: 600; }
+  .bars { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; }
+  .bars i { height: 60%; width: 2px; background: var(--accent); animation: eq 0.9s ease-in-out infinite; }
+  .bars i:nth-child(2) { animation-delay: -0.35s; }
+  .bars i:nth-child(3) { animation-delay: -0.6s; }
+  @keyframes eq { 0%, 100% { height: 30%; } 50% { height: 100%; } }
+
+  .inspector { border-left: 1px solid var(--line); padding: 16px; overflow: auto; display: flex; flex-direction: column; gap: 16px; background: var(--panel); }
+  .inspector h2 { font: 600 11px/1 var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); display: flex; justify-content: space-between; }
+  .art { aspect-ratio: 1; border-radius: 8px; }
+  .title-row { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+  .title-row b { font-size: 18px; font-weight: 650; letter-spacing: -0.01em; display: block; }
+  .title-row small { color: var(--muted); }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; color: var(--muted); }
+  .facts dt { color: var(--faint); }
+  .facts dd { margin: 0; color: var(--text); text-align: right; }
+  .spectrum { display: flex; align-items: flex-end; gap: 3px; height: 40px; }
+  .spectrum i { flex: 1; background: var(--accent); opacity: 0.85; border-radius: 1px 1px 0 0; }
+  .up { list-style: none; padding: 0; display: grid; gap: 2px; }
+  .up li { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: var(--r); }
+  .up li:hover { background: var(--hover); }
+  .up .cover { width: 32px; height: 32px; border-radius: 4px; flex: none; }
+  .up b { display: block; font-weight: 500; }
+  .up small { color: var(--muted); }
+  .up .mono { margin-left: auto; color: var(--faint); }
+
+  .player { grid-column: 1 / -1; display: grid; grid-template-columns: 216px 1fr 320px; align-items: center; border-top: 1px solid var(--line); background: var(--panel); }
+  .controls { display: flex; align-items: center; gap: 4px; padding-left: 12px; }
+  .icon-btn { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r); color: var(--muted); transition: color 110ms, background 110ms; }
+  .icon-btn:hover { color: var(--text); background: var(--hover); }
+  .icon-btn[aria-pressed="true"] { color: var(--accent); }
+  .play { width: 38px; height: 38px; border-radius: var(--r); display: grid; place-items: center; background: var(--accent); color: var(--accent-ink); margin: 0 4px; }
+  .play:active { transform: scale(0.96); }
+  .progress { display: flex; align-items: center; gap: 12px; padding: 0 24px; color: var(--muted); }
+  .bar { position: relative; flex: 1; height: 24px; display: flex; align-items: center; gap: 2px; }
+  .bar i { flex: 1; border-radius: 1px; background: var(--raised); }
+  .bar i.on { background: var(--accent); }
+  .right { display: flex; justify-content: flex-end; align-items: center; gap: 4px; padding-right: 16px; }
+  .vol { width: 96px; height: 4px; border-radius: 2px; background: var(--raised); position: relative; }
+  .vol span { position: absolute; inset: 0 30% 0 0; border-radius: 2px; background: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="0.5"/><rect x="14" y="4.5" width="4" height="15" rx="0.5"/></symbol>
+  <symbol id="prev" viewBox="0 0 24 24"><path d="M18 19 8 12l10-7z"/><rect x="5" y="5" width="2" height="14"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path d="M6 5l10 7-10 7z"/><rect x="17" y="5" width="2" height="14"/></symbol>
+  <symbol id="shuffle" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>
+  <symbol id="repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="library" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M14.5 4.5l4.5 15"/></symbol>
+  <symbol id="album" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="artist" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  <symbol id="queue" viewBox="0 0 24 24"><path d="M3 6h13M3 12h13M3 18h8"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M20 17.5V9l2 1"/></symbol>
+  <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+  <symbol id="lyrics" viewBox="0 0 24 24"><path d="M4 6h16M4 11h16M4 16h9"/></symbol>
+  <symbol id="heart" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 12 6a5.5 5.5 0 0 0-10 2.5c0 2.3 1.5 4 3 5.5l7 7z"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div class="app">
+  <div class="titlebar">
+    <span class="brand"><i aria-hidden="true"></i>Music</span>
+    <div class="winctl" aria-hidden="true">
+      <span><svg class="i"><use href="#min"/></svg></span>
+      <span><svg class="i"><use href="#max"/></svg></span>
+      <span><svg class="i"><use href="#close"/></svg></span>
+    </div>
+  </div>
+
+  <aside class="side" aria-label="Navigation">
+    <nav aria-labelledby="lib-head">
+      <h2 id="lib-head">Library</h2>
+      <ul>
+        <li><a href="#" aria-current="page"><svg class="i"><use href="#library"/></svg>Songs<span class="count mono">10,000</span></a></li>
+        <li><a href="#"><svg class="i"><use href="#album"/></svg>Albums<span class="count mono">812</span></a></li>
+        <li><a href="#"><svg class="i"><use href="#artist"/></svg>Artists<span class="count mono">24</span></a></li>
+        <li><a href="#"><svg class="i"><use href="#history"/></svg>History</a></li>
+        <li><a href="#"><svg class="i"><use href="#settings"/></svg>Settings</a></li>
+      </ul>
+    </nav>
+    <nav aria-labelledby="pl-head">
+      <h2 id="pl-head">Playlists <button aria-label="New playlist"><svg class="i"><use href="#plus"/></svg></button></h2>
+      <ul id="playlists"></ul>
+    </nav>
+  </aside>
+
+  <main>
+    <div class="toolbar">
+      <div class="crumbs"><h1>Songs</h1><span class="mono">10,000 · 665 h 13 min</span></div>
+      <label class="search"><svg class="i"><use href="#search"/></svg><input type="search" placeholder="Search titles, artists, albums" aria-label="Search titles, artists, albums"><kbd>Ctrl K</kbd></label>
+      <button class="btn"><svg class="i"><use href="#shuffle"/></svg>Shuffle</button>
+      <button class="btn primary"><svg class="i fill"><use href="#play"/></svg>Play all</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="n" scope="col">#</th>
+            <th scope="col" style="width:32%"><button>Title</button></th>
+            <th scope="col"><button>Artist</button></th>
+            <th scope="col"><button>Album</button></th>
+            <th class="added" scope="col" aria-sort="descending"><button>Added <svg class="i"><use href="#down"/></svg></button></th>
+            <th class="time" scope="col"><button>Time</button></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+
+  <aside class="inspector" aria-label="Now playing">
+    <h2>Now playing <span class="mono">3 / 300</span></h2>
+    <div class="art" id="art"></div>
+    <div class="title-row">
+      <div><b>Velvet Harbor</b><small>Felix Aurand · Dry Season</small></div>
+      <button class="icon-btn" aria-label="Like Velvet Harbor"><svg class="i"><use href="#heart"/></svg></button>
+    </div>
+    <div class="spectrum" aria-hidden="true" id="spectrum"></div>
+    <dl class="facts mono">
+      <dt>Format</dt><dd>FLAC 16/44.1</dd>
+      <dt>Year</dt><dd>2018</dd>
+      <dt>Plays</dt><dd>27</dd>
+    </dl>
+    <h2>Up next</h2>
+    <ul class="up" id="up"></ul>
+  </aside>
+
+  <footer class="player" aria-label="Player">
+    <div class="controls">
+      <button class="icon-btn" aria-label="Previous"><svg class="i fill"><use href="#prev"/></svg></button>
+      <button class="play" aria-label="Pause"><svg class="i fill"><use href="#pause"/></svg></button>
+      <button class="icon-btn" aria-label="Next"><svg class="i fill"><use href="#next"/></svg></button>
+      <button class="icon-btn" aria-label="Shuffle" aria-pressed="false"><svg class="i"><use href="#shuffle"/></svg></button>
+      <button class="icon-btn" aria-label="Repeat" aria-pressed="true"><svg class="i"><use href="#repeat"/></svg></button>
+    </div>
+    <div class="progress mono">
+      <span>0:48</span>
+      <div class="bar" id="wave" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="192" aria-valuenow="48" aria-valuetext="0:48 of 3:12"></div>
+      <span>3:12</span>
+    </div>
+    <div class="right">
+      <button class="icon-btn" aria-label="Lyrics"><svg class="i"><use href="#lyrics"/></svg></button>
+      <button class="icon-btn" aria-label="Queue"><svg class="i"><use href="#queue"/></svg></button>
+      <button class="icon-btn" aria-label="Mute"><svg class="i"><use href="#volume"/></svg></button>
+      <div class="vol" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70"><span></span></div>
+    </div>
+  </footer>
+</div>
+
+<script>
+  const cover = (h) => `linear-gradient(140deg, oklch(0.74 0.12 ${h}), oklch(0.42 0.11 ${h + 45}))`;
+  const songs = [
+    ["Glass Satellite", "Felix Aurand", "Second Light", "Today", "2:30", 300],
+    ["Paper Lanterns", "Felix Aurand", "Second Light", "Today", "4:51", 40],
+    ["Velvet Harbor", "Felix Aurand", "Dry Season", "Today", "3:12", 165],
+    ["Hollow Horizon", "Felix Aurand", "Dry Season", "Yesterday", "5:32", 350],
+    ["Last Tides", "Nico Ferrante", "Open Water", "Yesterday", "3:53", 230],
+    ["Slow Garden", "Nico Ferrante", "Open Water", "Oct 30", "2:13", 130],
+    ["Northern Echoes", "Mara Vell", "Blue Hour", "Oct 30", "4:07", 260],
+    ["Midnight Orbit", "Kite District", "Afterglow", "Oct 29", "3:41", 20],
+    ["Quiet Engine", "Juno Park", "Small Hours", "Oct 29", "3:05", 200],
+    ["Crimson Window", "Saskia Bloom", "Weathervane", "Oct 28", "4:22", 10],
+    ["Distant Highway", "Radio Fjord", "Long Way Home", "Oct 28", "5:01", 90],
+    ["Golden Static", "Velvet Static", "Underpass", "Oct 27", "2:58", 70],
+    ["Silver Tides", "Ines Duarte", "Low Tide", "Oct 27", "3:36", 210],
+    ["Wild Fever", "Odd Weather", "Field Notes", "Oct 26", "3:19", 330],
+    ["Electric Summer", "Coastline", "Afterglow", "Oct 25", "3:47", 50],
+    ["Broken Signal", "Grey Harbor", "Nocturnes", "Oct 25", "4:15", 280],
+    ["Paper Moons", "Theo Marsh", "Blue Hour", "Oct 24", "3:28", 250],
+    ["Lanterns Over Water", "Mirelle", "Second Light", "Oct 24", "4:40", 110],
+    ["Hollow Pines", "Amaro", "Dry Season", "Oct 23", "3:02", 150],
+    ["Northbound", "Sable & Finch", "Open Water", "Oct 22", "5:14", 190],
+  ];
+  const lists = [["Late night drive", 42], ["Focus", 118], ["Sunday morning", 23], ["Running", 64], ["Rainy days", 31], ["Road trip", 87], ["Old favourites", 56], ["Discover", 15], ["Kitchen radio", 74]];
+
+  document.getElementById("playlists").innerHTML = lists.map(([n, c]) => `<li><a href="#">${n}<span class="count mono">${c}</span></a></li>`).join("");
+  document.getElementById("rows").innerHTML = songs.map(([t, ar, al, ad, d, h], i) => {
+    const cur = t === "Velvet Harbor";
+    const sel = t === "Last Tides";
+    const n = cur ? '<span class="bars" aria-label="Playing"><i></i><i></i><i></i></span>' : i + 1;
+    return `<tr class="${cur ? "current" : ""}${sel ? " selected" : ""}"${cur ? ' aria-current="true"' : ""}${sel ? ' aria-selected="true"' : ""}>
+      <td class="n mono">${n}</td><td><div class="song"><div class="cover" style="background:${cover(h)}"></div><span>${t}</span></div></td>
+      <td class="artist">${ar}</td><td class="album">${al}</td><td class="added mono">${ad}</td><td class="time mono">${d}</td></tr>`;
+  }).join("");
+  document.getElementById("art").style.background = cover(165);
+  document.getElementById("up").innerHTML = songs.slice(3, 7).map(([t, ar, , , d, h]) =>
+    `<li><div class="cover" style="background:${cover(h)}"></div><div><b>${t}</b><small>${ar}</small></div><span class="mono">${d}</span></li>`).join("");
+  const heights = [40, 62, 80, 74, 92, 70, 58, 66, 50, 44, 38, 46, 34, 28, 30, 22, 18, 20, 14, 10];
+  document.getElementById("spectrum").innerHTML = heights.map((v) => `<i style="height:${v}%"></i>`).join("");
+  document.getElementById("wave").innerHTML = Array.from({ length: 120 }, (_, i) => {
+    const v = 25 + Math.round(70 * Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.11)));
+    return `<i class="${i < 30 ? "on" : ""}" style="height:${v}%"></i>`;
+  }).join("");
+</script>
+</body>
+</html>
