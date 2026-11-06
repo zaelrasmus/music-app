@@ -1206,7 +1206,7 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
       name. Not seen: Fold/Fixed, Standard bar, light, narrow, keyboard
       order. Open: half-typed queries that pause past 450 ms land in Recent
       searches. Commit: none yet.
-- [ ] T45 (S41 a-g) Title bar group: Always / Dynamic, Toolbar In the bar
+- [x] T45 (S41 a-g) Title bar group: Always / Dynamic, Toolbar In the bar
       / Under the bar, height slider 36-72 with growth, Right panel In the
       bar / Card below; style, Size, Library Toolbar, panel Frame and
       Reaches title bar switches removed. Commit: none yet.
@@ -1235,6 +1235,19 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
         stays a card. One "Title bar" lab section (DesktopApp) holds the
         height slider (shows when the toolbar grew it), Title bar,
         Toolbar on scroll and Right panel.
+      - T45b/c route: gentle-ai-worker mw5dfr5f-3-9mt7 (two checkpoints,
+        each check 0/0). Bar backdrop (`bar-shade`) lives in PageHeader,
+        not PageFrame: the playlist page's isolated `.content` would paint
+        a frame-level sticky over its band. PageFrame owns `scrolled` and
+        a `gutter-cap`. Check: lab check 0/0 (parent re-ran); parent viewed
+        Always + In the bar scrolled (bar grown 36 -> 48), Always + Under
+        scrolled, Dynamic at rest, panel In the bar and Card below, lab
+        section; all shots, shot.sh and the Edge profile deleted by name.
+        Not seen: the fade itself, light, Mica/Acrylic, narrow, floating
+        panel, Playlists index, live toggling, keyboard order. Past a 68px
+        bar In the bar, the rest gap above the toolbar grows a few px
+        (setting-driven). Old saved `toolbarPlace` / `frame` / `reachTop`
+        are ignored. Commit: 759d7c2.
 - [ ] T5 (S6) Rail keeps Show/Sort from expanded mode. Deferred (`odd/later.md`).
 - [ ] T6 (S5) Bring the sidebar to the app. Not decided. Needs a pinned field in
       the core's `Playlist` (`src-tauri/core/src/playlists.rs`): stored data,
@@ -1800,3 +1813,7 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
   document only; `src/`, `src-tauri/Cargo.toml`, `odd/later.md` and
   `odd/tasks/fullscreen-player.md` left uncommitted). `bun run check` 0/0
   before the commit.
+- L85 T45 built (T45a parent, T45b/c worker mw5dfr5f-3-9mt7 after a
+  terminal crash killed the first explorer) and checked by the parent;
+  committed as 759d7c2 "feat(design): one title bar group for the desktop
+  lab". Next: the user tries the four settings and tunes details.
