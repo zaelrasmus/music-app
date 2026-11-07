@@ -595,3 +595,5 @@ Level / Intensity if D1 says so.
   moves to the panel as in the lab (Queue tab footer, moon status in the
   bar), replacing L5's "Sleep timer / A-B loop kept as today" for the
   sleep timer only; A-B loop stays in Extras. T15b.
+- L14 User (2026-11-07), verbatim: "the song list is for later for now".
+  The row polish from T14's report is listed in `odd/later.md`.

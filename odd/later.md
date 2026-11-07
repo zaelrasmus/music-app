@@ -71,6 +71,18 @@ Each item names where it came from; the full context is in that document's
   `Playlist` record (`src-tauri/core/src/playlists.rs`) has no pinned field.
   The sort orders and the three kinds already exist in the data.
 
+## Desktop UI port (`odd/tasks/desktop-ui-port.md`)
+
+- **Song rows as the lab draws them.** User (2026-11-07): "the song list
+  is for later for now". T14's comparison of the lab's `TrackRow` with
+  `src/components/track-row.svelte`: the rhythm behind the playing row
+  (refresh S25b), playing bars that follow the music instead of a CSS loop
+  (S22), tags hiding by the row's width (560 px, capped at 16rem) instead
+  of the window's, the "+N" at weight 500, the row's motion timing. About
+  60-90 lines in `track-row.svelte` and `playing-bars.svelte`, plus 30-50
+  for a shared rhythm canvas on `src/lib/visualizer-hub.svelte.ts`. No
+  core work. (L14)
+
 ## Project-wide, found along the way
 
 - **Flaky integration tests.** `core/tests/player_progress.rs` fails 1-4
