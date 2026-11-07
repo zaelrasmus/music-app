@@ -1,4 +1,6 @@
 <script lang="ts" module>
+    import { CARD_GAP, CARD_HEADER } from "$lib/right-panel.svelte";
+
     /**
      * The toolbar's row at rest, px: the lab's 36 whatever the controls'
      * size, so smaller controls sit centred in it and the title, the row's
@@ -9,15 +11,25 @@
     const ROW = 36;
     /** Presence Always: the title's top, px under the bar, on every page (refresh S42c). */
     const ALWAYS_TOP = 24;
-    /** Blends with the page: the title's top under the bar, px, with the queue panel under the bar (P6 decides the rest). */
+    /** Blends with the page, right panel tabs below the bar: the title's cap line on the card's tab row (S30b). */
     const BLEND_TOP = 12;
     /**
-     * Under the bar: the air over a pinned toolbar's 36px row, px (S42b, d):
-     * the lab's card values (an 8px gap and half a 44px header, less half the
-     * row), 16px over 28px controls. The right panel's own alignment (S41d,
-     * S42d) waits for P6; until then this is the one air for every page.
+     * Blends with the page, right panel tabs in the bar (S30b): the panel's
+     * first row under the bar is Queue's Up next / Recently played, a 13px
+     * line centred ~15px below the bar, and the title's cap centre sits
+     * 17.6px below its line box's top, so the heading alone is pulled up 3px
+     * (its ink still starts under the bar).
      */
-    const UNDER_AIR = 8 + 44 / 2 - ROW / 2;
+    const RAISED_TOP = -3;
+    /**
+     * Under the bar: the air over a pinned toolbar's 36px row, px (S42b, d),
+     * whatever the right panel: the row centred on a card's tab row (the
+     * card's gap and half its header, less half the row), 16px over 28px
+     * controls. With the panel's tabs in the bar it keeps the same air: its
+     * first row centres ~15px under the bar, too close to the bar's line for
+     * a toolbar to centre on it.
+     */
+    const UNDER_AIR = CARD_GAP + CARD_HEADER / 2 - ROW / 2;
     /** The title and the toolbar, and the toolbar and the list, px apart at rest. */
     const GAP = 16;
     /** The least free space the docked name shows in, px: "Library" and an ellipsis. */
@@ -39,6 +51,7 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
     import { titlebar } from "$lib/titlebar.svelte";
+    import { rightPanel } from "$lib/right-panel.svelte";
     import DockedName from "./docked-name.svelte";
     import { pageFrame } from "./page-frame.svelte";
 
@@ -53,10 +66,13 @@
      * each page's own until its redesign (P3+); the lab's Play, Shuffle and
      * filter are not here.
      *
-     * Top spacing (S42), from the settings alone, never from whether the
-     * queue panel is open, so opening or closing it never moves the page:
-     * Presence Always puts the title 24px under the bar; Blends with the page
-     * 12px. A toolbar pinned under the bar keeps `UNDER_AIR` over its row.
+     * Top spacing (S30b, S42), from the settings alone, never from whether
+     * the right panel is open or floating, so opening or closing it never
+     * moves the page: Presence Always puts the title 24px under the bar;
+     * Blends with the page 12px with the panel's tabs below the bar, and
+     * pulls the heading up 3px with them in the bar (`--head-top` below 0
+     * moves the title block's `h1` only). A toolbar pinned under the bar
+     * keeps `UNDER_AIR` over its row.
      *
      * The title bar (S41): the page reaches up under the bar in every setting
      * (`page-frame.svelte`) and the head pads its title down by the bar's
@@ -78,7 +94,9 @@
      * bar's row (the bar grew to fit it, S41a), over the bar's backdrop. It is
      * the same element all along, so a field keeps focus and a menu stays
      * open through the handoff, and nothing in it changes size or x: its ends
-     * keep the bar's buttons clear at rest too. The title and the empty top
+     * keep the bar's buttons clear at rest too, or a docked right panel with
+     * its tabs in the bar, open or closed, so opening the panel never moves
+     * the toolbar. The title and the empty top
      * are plain space, so the bar over them still drags the window.
      *
      * Docked name (S34e, docking only): once the page's title has scrolled
@@ -127,11 +145,23 @@
     const slack = $derived(Math.max(0, (ROW - rowHeight) / 2));
     const lift = $derived(Math.max(0, (rowHeight - ROW) / 2));
     const dockPad = $derived(Math.max(0, (bar - rowHeight) / 2));
-    const headTop = $derived(shadeAlways ? ALWAYS_TOP : BLEND_TOP);
+    const headTop = $derived(
+        shadeAlways ? ALWAYS_TOP : rightPanel.tabsPlace === "bar" ? RAISED_TOP : BLEND_TOP,
+    );
 
-    /** Docking: the band's ends keep the bar's buttons clear, at rest too, so they never move on scroll. */
+    /**
+     * Docking: the band's ends keep the bar's buttons clear, at rest too, so
+     * they never move on scroll. From the window's right edge the end keeps
+     * the buttons and 12px, or a docked panel in the bar and the gutter; the
+     * part a docked panel already takes from the page is not kept twice.
+     */
+    const panelReserve = $derived(
+        rightPanel.tabsPlace === "bar" && !rightPanel.floatingNow ? rightPanel.width : 0,
+    );
     const dockStart = $derived(Math.max(GUTTER, TOGGLE_END - titlebar.pageLeft));
-    const dockEnd = $derived(Math.max(GUTTER, titlebar.buttonsEnd + 12 - titlebar.pageRight));
+    const dockEnd = $derived(
+        Math.max(GUTTER, Math.max(titlebar.buttonsEnd + 12, panelReserve + GUTTER) - titlebar.pageRight),
+    );
 
     let freeWidth = $state(0);
     let titleOut = $state(false);
@@ -316,7 +346,12 @@
      * 16px gap; without one, the gap to the list is its own.
      */
     .title-block {
-        padding: calc(var(--bar) + var(--head-top)) 32px 16px;
+        padding: calc(var(--bar) + max(var(--head-top), 0px)) 32px 16px;
+    }
+
+    /* A spacing below 0 (the raised panel's first row, S30b) moves the heading only, never the toolbar. */
+    .title-block :global(h1:first-child) {
+        margin-top: min(var(--head-top), 0px);
     }
 
     .title-block.banded {

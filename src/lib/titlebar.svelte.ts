@@ -48,8 +48,8 @@ class TitlebarStore {
 
   /**
    * Where the open page lies under the bar, px from the window's left and
-   * right edges: the sidebar's width and the queue panel's. Measured by the
-   * layout; the strip drags the window outside it.
+   * right edges: the sidebar's width and what a docked right panel takes.
+   * Measured by the layout; the strip drags the window outside it.
    */
   pageLeft = $state(0);
   pageRight = $state(0);

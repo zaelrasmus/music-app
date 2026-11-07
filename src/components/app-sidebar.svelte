@@ -10,7 +10,6 @@
         type PlaylistOrder,
     } from "$lib/sidebar.svelte";
     import { drawsAsArtist, playlistStore } from "$lib/playlists.svelte";
-    import { historyStore } from "$lib/history.svelte";
     import { cacheStore, formatBytes } from "$lib/cache.svelte";
     import { libraryView } from "$lib/library-view.svelte";
     import { player } from "$lib/player.svelte";
@@ -24,7 +23,6 @@
     import LibraryIcon from "@lucide/svelte/icons/library";
     import SearchIcon from "@lucide/svelte/icons/search";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
-    import HistoryIcon from "@lucide/svelte/icons/history";
     import SettingsIcon from "@lucide/svelte/icons/settings";
     import HardDriveIcon from "@lucide/svelte/icons/hard-drive";
     import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
@@ -53,8 +51,9 @@
      *
      * Foot: Settings, in the nav's row style; Ctrl+, opens it in every mode,
      * hidden included. The cache meter shows above it only when the cache is
-     * nearly full. Recently played keeps its row until the right panel (port
-     * P6) takes the history over; without it the history view has no way in.
+     * nearly full. No Recently played row (refresh S39c): the right panel's
+     * Queue tab shows the latest plays, and its "See all" opens the history
+     * view.
      *
      * Rhythm (refresh S26): the playing source's row (Library, or the playing
      * playlist, expanded or as a rail cover) shows the rhythm backdrop while
@@ -84,12 +83,6 @@
             label: "Playlists",
             icon: ListMusicIcon,
             count: playlistStore.playlists.length || undefined,
-        },
-        {
-            view: "history",
-            label: "Recently played",
-            icon: HistoryIcon,
-            count: historyStore.tracks.length || undefined,
         },
     ]);
 

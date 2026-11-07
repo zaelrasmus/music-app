@@ -10,6 +10,7 @@
     import { coverSeed } from "$lib/cover";
     import { player } from "$lib/player.svelte";
     import { queueStore } from "$lib/queue.svelte";
+    import { rightPanel } from "$lib/right-panel.svelte";
     import { trackStore, type Track } from "$lib/tracks.svelte";
         import { cacheStore } from "$lib/cache.svelte";
     import { lyricsStore } from "$lib/lyrics.svelte";
@@ -525,11 +526,13 @@
 
     <button
         type="button"
-        class="{ghost} relative {queueStore.open ? on : off}"
-        aria-label="Up next"
-        title="Up next  (Ctrl+Q)"
-        aria-pressed={queueStore.open}
-        onclick={() => queueStore.toggle()}
+        id="right-panel-queue-button"
+        class="{ghost} relative {rightPanel.showing('queue') ? on : off}"
+        aria-label="Queue"
+        title="Queue  (Ctrl+Q)"
+        aria-pressed={rightPanel.showing("queue")}
+        aria-controls="right-panel"
+        onclick={() => rightPanel.toggle("queue")}
     >
         <ListMusicIcon class={icon} />
         {#if player.manualLength > 0}

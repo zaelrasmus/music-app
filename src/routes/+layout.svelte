@@ -6,7 +6,7 @@
 	import Titlebar from "$components/titlebar.svelte";
 	import AppSidebar from "$components/app-sidebar.svelte";
 	import PlayerBar from "$components/player-bar.svelte";
-	import QueuePanel from "$components/queue-panel.svelte";
+	import RightPanel from "$components/right-panel/right-panel.svelte";
 	import LyricsView from "$components/lyrics-view.svelte";
 	import PromptDialog from "$components/prompt-dialog.svelte";
 	import MetadataDialog from "$components/metadata-dialog.svelte";
@@ -17,7 +17,7 @@
 	import { sidebar } from "$lib/sidebar.svelte";
 	import { titlebar } from "$lib/titlebar.svelte";
 	import { playerBar } from "$lib/player-bar.svelte";
-	import { queueStore } from "$lib/queue.svelte";
+	import { rightPanel } from "$lib/right-panel.svelte";
 	import { player } from "$lib/player.svelte";
 	import { lyricsStore } from "$lib/lyrics.svelte";
 	import { selection } from "$lib/selection.svelte";
@@ -37,13 +37,15 @@
 
 	/**
 	 * Where the open view lies under the title bar: the row's width less the
-	 * sidebar on the left and the queue panel on the right. The bar drags the
-	 * window outside it and lets the pointer through to the view inside it.
+	 * sidebar on the left and a docked right panel on the right. The bar drags
+	 * the window outside it and lets the pointer through to the view inside it.
 	 */
 	let rowWidth = $state(0);
 	let mainLeft = $state(0);
 	let mainWidth = $state(0);
-	/** Hoisted so the attachment keeps its identity; the sidebar resizing resizes the view. */
+	/** The width the open view and a docked right panel share: the panel's hybrid rule reads it. */
+	let contentWidth = $state(0);
+	/** Hoisted so the attachment keeps its identity; the sidebar resizing moves the view's box. */
 	function watchLeft(node: HTMLElement) {
 		const observer = new ResizeObserver(() => (mainLeft = node.offsetLeft));
 		observer.observe(node);
@@ -65,6 +67,7 @@
 		void sidebar.restore();
 		void titlebar.restore();
 		void playerBar.restore();
+		void rightPanel.restore();
 
 		return () => {
 			chromeReady.then((stop) => stop());
@@ -92,6 +95,18 @@
 			lyricsStore.close();
 			return;
 		}
+		// A floating right panel lies over the list too; menus and dialogs in it
+		// close first.
+		if (
+			event.key === "Escape" &&
+			rightPanel.open &&
+			rightPanel.floatingNow &&
+			!event.defaultPrevented &&
+			!(event.target as Element | null)?.closest?.("[role='menu'], [role='dialog']")
+		) {
+			rightPanel.setOpen(false);
+			return;
+		}
 		if (event.key === "Escape" && selection.active) {
 			selection.clear();
 			return;
@@ -111,7 +126,7 @@
 
 		if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key === "q") {
 			event.preventDefault();
-			queueStore.toggle();
+			rightPanel.toggle("queue");
 			return;
 		}
 
@@ -171,20 +186,24 @@
 		<div class="flex min-h-0 flex-1 overflow-x-clip" bind:clientWidth={rowWidth}>
 			<AppSidebar />
 
-			<!-- `relative` so the lyrics panel can cover the view without covering
-			     the sidebar or the player bar, both of which stay usable. -->
-			<main
-				class="relative min-w-0 flex-1 overflow-x-clip"
-				bind:clientWidth={mainWidth}
+			<!-- The open view and the right panel; a floating panel stays inside
+			     this box, and a raised one rises out of it (clipped sideways only). -->
+			<div
+				class="relative flex min-w-0 flex-1 overflow-x-clip"
+				bind:clientWidth={contentWidth}
 				{@attach watchLeft}
 			>
-				{@render children()}
-				{#if lyricsStore.open}
-					<LyricsView />
-				{/if}
-			</main>
+				<!-- `relative` so the lyrics panel can cover the view without covering
+				     the sidebar or the player bar, both of which stay usable. -->
+				<main class="relative min-w-0 flex-1 overflow-x-clip" bind:clientWidth={mainWidth}>
+					{@render children()}
+					{#if lyricsStore.open}
+						<LyricsView />
+					{/if}
+				</main>
 
-			<QueuePanel />
+				<RightPanel available={contentWidth} />
+			</div>
 		</div>
 
 		<PlayerBar />

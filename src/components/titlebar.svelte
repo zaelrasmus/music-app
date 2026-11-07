@@ -4,6 +4,7 @@
     import ActivityButton from "$components/activity-button.svelte";
     import { sidebar } from "$lib/sidebar.svelte";
     import { titlebar } from "$lib/titlebar.svelte";
+    import { rightPanel } from "$lib/right-panel.svelte";
     import PanelLeftIcon from "@lucide/svelte/icons/panel-left";
     import PanelLeftCloseIcon from "@lucide/svelte/icons/panel-left-close";
     import PanelLeftDashedIcon from "@lucide/svelte/icons/panel-left-dashed";
@@ -34,9 +35,12 @@
      * reaches up under it and draws the bar's backdrop itself, at rest or once
      * its toolbar sticks (`page/page-header.svelte`), so the strip draws
      * nothing and lets the pointer through to the page between the sidebar
-     * and the queue panel: a toolbar docked there stays usable, and the page's
-     * own drag regions move the window. Over the sidebar and the queue panel,
-     * where no page lies under it, the strip drags the window itself.
+     * and the right panel: a toolbar docked there stays usable, and the page's
+     * own drag regions move the window. Over the sidebar and a right panel
+     * below the bar, where no page lies under it, the strip drags the window
+     * itself. A right panel with its tabs in the bar lies under the strip
+     * there (refresh S41d): the strip lets the pointer through to its tabs,
+     * and the panel's empty header drags the window instead.
      */
 
     const TOGGLE_LABELS = {
@@ -55,7 +59,7 @@
     class="pointer-events-none relative z-20 flex shrink-0 items-stretch pl-1"
     style:height="{titlebar.height}px"
 >
-    <!-- Over the sidebar and the queue panel: no page under the strip there. -->
+    <!-- Over the sidebar and the right panel: no page under the strip there. -->
     <div
         data-tauri-drag-region
         class="pointer-events-auto absolute inset-y-0 left-0"
@@ -64,7 +68,7 @@
     <div
         data-tauri-drag-region
         class="pointer-events-auto absolute inset-y-0 right-0"
-        style:width="{titlebar.pageRight}px"
+        style:width="{rightPanel.raisedNow ? 0 : titlebar.pageRight}px"
     ></div>
 
     <!--
