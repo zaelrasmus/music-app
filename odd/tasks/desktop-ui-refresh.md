@@ -1,10 +1,15 @@
 # Feature: desktop-ui-refresh
 
 Improve the desktop UI and UX step by step, keeping the black and white identity.
-**Status: T30 done 2026-11-04; paused for a new session (see Resume here); next candidate: the Settings equalizer and sleep timer in the same design; open: rail cover spectrum (recommended: none in the rail); open: L6, lyrics background and player size in Settings.** Nothing is committed.
+**Status (2026-11-07): the lab design is complete and committed on
+`feature/desktop-ui-refresh` through d8593a7 (T45-T49b: title bar group,
+toolbar glow, adaptive colour). The next work is the production port:
+`odd/tasks/desktop-ui-port.md` (start there) and its switch inventory
+`odd/tasks/desktop-ui-port-switches.md`.** App changes T1-T2 are still
+uncommitted (port D2).
 App work is in `src/components/`; design work is in the lab (`design/`) and the canvas (`design/<slug>/`).
 
-## Resume here (handoff, 2026-11-05)
+## Resume here (handoff, 2026-11-05; superseded for new work by desktop-ui-port.md)
 
 Read this, then `## Specs` (S29-S40 are this round) and the newest `## Log`
 entries (L32-L80). Everything below the title bar work (T1-T2) is in the
