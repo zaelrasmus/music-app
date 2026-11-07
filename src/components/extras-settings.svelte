@@ -1,18 +1,9 @@
 <script lang="ts">
     import SettingsSection from "$components/settings-section.svelte";
     import { extras } from "$lib/extras.svelte";
-    import { waveform } from "$lib/waveform.svelte";
-    import { player } from "$lib/player.svelte";
     import { abLoop } from "$lib/ab-loop.svelte";
     import { sleepStore } from "$lib/sleep.svelte";
     import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
-
-    async function toggleWaveform(on: boolean) {
-        await extras.setWaveform(on);
-        // Measured only once it is wanted, and the track already playing does
-        // not wait for the next one to get its shape.
-        await waveform.reload(on ? player.trackId : null);
-    }
 
     async function toggleAbLoop(on: boolean) {
         await extras.setAbLoop(on);
@@ -67,13 +58,6 @@
         {/snippet}
 
         {@render row(
-            "Waveform on the seek bar",
-            "Draws the shape of the track instead of a plain bar, so a quiet passage or a drop is visible before you reach it.",
-            extras.waveform,
-            (on) => void toggleWaveform(on),
-        )}
-
-        {@render row(
             "Sleep timer",
             "Pauses playback after a set time, or at the end of the current track.",
             extras.sleepTimer,
@@ -86,19 +70,5 @@
             extras.abLoop,
             (on) => void toggleAbLoop(on),
         )}
-
-        <!--
-          The cost, stated, because it is the only one of the three that has
-          one and the question is reasonable to ask.
-        -->
-        <p class="text-muted-foreground text-[13px] leading-relaxed">
-            The waveform is the only one that costs anything. Each local track is
-            decoded once to measure it — under a second — and the result is kept
-            as
-            <span class="text-foreground font-medium">400 bytes</span> in the
-            library, about a third of a megabyte for a thousand tracks. Nothing is
-            measured while this is off, and streamed tracks are never measured at
-            all, since drawing one would mean downloading the whole file first.
-        </p>
     </div>
 </SettingsSection>

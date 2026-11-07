@@ -5,8 +5,9 @@
 
     let open = $state(false);
 
+    // Sized by the player bar's scale (`--pb-ghost`, `--pb-icon`), which it sits in.
     const ghost =
-        "relative grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-accent focus-visible:outline-none focus-visible:bg-accent";
+        "relative grid size-(--pb-ghost) shrink-0 place-items-center rounded-md transition-colors hover:bg-accent focus-visible:outline-none focus-visible:bg-accent";
 
     async function choose(action: () => Promise<void>) {
         await action();
@@ -28,7 +29,7 @@
         aria-label={label}
         title={label}
     >
-        <MoonIcon class="size-4" />
+        <MoonIcon class="size-(--pb-icon)" />
         <!--
           The countdown lives on the button, not only inside the popover.
 

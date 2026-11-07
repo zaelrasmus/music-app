@@ -13,7 +13,12 @@ import { readSetting, writeSetting } from "$lib/settings.svelte";
  * at all — no ffmpeg run, no stored blob — rather than measured and not drawn.
  */
 class ExtrasStore {
-  /** Draw the track's shape behind the seek bar. */
+  /**
+   * Draw the seek bar as the track's waveform. Chosen in Settings →
+   * Appearance → Player bar → Seek since the player bar port, but kept here
+   * under its old key: no migration, and the waveform store reads it to
+   * decide whether to measure anything at all.
+   */
   waveform = $state(false);
 
   /** Show the sleep-timer button. */

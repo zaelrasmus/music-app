@@ -1,6 +1,10 @@
 <script lang="ts">
+    import { onMount } from "svelte";
     import * as library from "$lib/api/library";
     import ScrubBar from "$components/scrub-bar.svelte";
+    import EdgeSeek from "$components/player-bar/edge-seek.svelte";
+    import PlayerWaveform from "$components/player-bar/player-waveform.svelte";
+    import RhythmBackdrop from "$components/player-bar/rhythm-backdrop.svelte";
     import CoverArt from "$components/cover-art.svelte";
     import SourceBadge from "$components/source-badge.svelte";
     import ArtistLink from "$components/artist-link.svelte";
@@ -11,9 +15,11 @@
         import { cacheStore } from "$lib/cache.svelte";
     import { lyricsStore } from "$lib/lyrics.svelte";
     import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
+    import { reducedMotion } from "$lib/fullscreen/motion.svelte";
     import { abLoop } from "$lib/ab-loop.svelte";
     import { waveform } from "$lib/waveform.svelte";
     import { extras } from "$lib/extras.svelte";
+    import { playerBar } from "$lib/player-bar.svelte";
     import SleepTimer from "$components/sleep-timer.svelte";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
     import Mic2Icon from "@lucide/svelte/icons/mic-2";
@@ -30,6 +36,35 @@
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import WifiOffIcon from "@lucide/svelte/icons/wifi-off";
     import Maximize2Icon from "@lucide/svelte/icons/maximize-2";
+
+    /**
+     * The player bar: what is playing, the transport and seek, the panels and
+     * volume. It sits on the window background with one hairline above it,
+     * not on a raised card.
+     *
+     * Four layouts and three sizes (`$lib/player-bar.svelte`), chosen in
+     * Settings → Appearance. The pieces are snippets shared by every layout,
+     * so a label or a disabled rule lives once; each layout only arranges
+     * them. The size is one scale passed down as custom properties on the
+     * footer, never per-control conditionals.
+     *
+     * The controls are drawn one way in every layout: one outline icon size
+     * and stroke, gaps by purpose (`--pb-gap-in` inside a group,
+     * `--pb-gap-out` between transport, time, now playing and the right-hand
+     * groups), a dot under shuffle and repeat when on, the seek handle visible
+     * at rest, and no n/m counter. Play stays the one solid control. Where
+     * the transport is anchored at the left edge (Inline, Edge) play comes
+     * first; centred transports keep previous, play, next. The right-hand
+     * side is the same in every layout, so muscle memory survives a layout
+     * change: the extras (A-B loop, sleep timer) when switched on, the panels
+     * (lyrics, queue), the volume, then fullscreen in the corner.
+     */
+
+    // The bar is mounted for the whole session, so its looks are read here
+    // rather than by the shell; the defaults draw until they arrive.
+    onMount(() => {
+        void playerBar.restore();
+    });
 
     /**
      * What is playing, described by whichever list can describe it.
@@ -173,254 +208,277 @@
         return `${m}:${String(s).padStart(2, "0")}`;
     }
 
+    const scale = $derived(playerBar.scale);
+    const layout = $derived(playerBar.layout);
+    /** Inline and Edge anchor the transport at the left edge: play first. */
+    const playFirst = $derived(layout === "inline" || layout === "edge");
+    const volume = $derived(player.muted ? 0 : player.volume);
+    /** Edge's seek is the bar's top edge, with no height to give a waveform. */
+    const showWave = $derived(extras.waveform && layout !== "edge");
+    /** Classic stacks the seek under the transport; Inline and Split give it the row's height. */
+    const waveHeight = $derived(layout === "classic" ? scale.wave : scale.waveRow);
+    /** Reduced motion turns the backdrop off whatever is stored: a pulsing bar is the motion opted out of. */
+    const rhythm = $derived(reducedMotion.current ? "off" : playerBar.rhythm);
+
     /** Ghost buttons in the transport row; the play button is separate. */
     const ghost =
-        "grid size-8 shrink-0 place-items-center rounded-md transition-colors hover:bg-accent focus-visible:outline-none focus-visible:bg-accent disabled:opacity-40 disabled:hover:bg-transparent";
+        "grid size-(--pb-ghost) shrink-0 place-items-center rounded-md transition-colors duration-quick ease-standard hover:bg-accent focus-visible:outline-none focus-visible:bg-accent disabled:opacity-40 disabled:hover:bg-transparent";
     const on = "text-foreground";
     const off = "text-muted-foreground hover:text-foreground";
+    const icon = "size-(--pb-icon)";
+    /** The on state, besides the brighter colour: brightness alone is easy to miss in black and white. */
+    const dot =
+        "pointer-events-none absolute bottom-0.5 left-1/2 size-(--pb-dot) -translate-x-1/2 rounded-full bg-foreground";
+    const time = "w-(--pb-time-box) shrink-0 text-(length:--pb-time) text-muted-foreground tabular-nums";
 </script>
 
-<!--
-  The player bar sits on the background, not on a raised card. The demo draws
-  it as part of the window rather than as a panel stuck to the bottom, and a
-  single hairline is enough to separate it from the list above.
--->
-<footer
-    class="border-border/60 relative flex h-[78px] shrink-0 items-center gap-4 border-t px-4"
->
-    <!--
-      Left: what is playing.
-      Wider than the demo's, which truncated the title while leaving a large
-      empty gap before the transport. The centre column is fixed, so this can
-      take whatever the window has spare.
-    -->
-    <div class="flex min-w-0 flex-1 items-center gap-3">
-        {#if nowPlaying}
-            <!-- The cover opens the fullscreen player, like the button on the right. -->
-            <button
-                type="button"
-                class="group/cover focus-visible:ring-ring relative shrink-0 rounded-lg focus-visible:ring-2 focus-visible:outline-none"
-                aria-label="Open the fullscreen player"
-                title="Fullscreen  (F)"
-                onclick={() => fullscreen.enter()}
-            >
-                <CoverArt
-                    seed={coverSeed(nowPlaying)}
-                    coverKey={coverKey}
-                    src={remoteThumbnail}
-                    class="size-[52px] rounded-lg"
-                />
-                <span
-                    class="absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100"
-                >
-                    <Maximize2Icon class="size-4" />
-                </span>
-            </button>
-            <div class="flex min-w-0 flex-col gap-0.5">
-                <span class="selectable truncate text-[13px] leading-tight font-medium">
-                    {nowPlaying.title}
-                </span>
-                <span class="text-muted-foreground flex items-center gap-1.5 text-xs leading-tight">
-                    {#if stalled}
-                        <span class="text-foreground/80 flex items-center gap-1">
-                            <WifiOffIcon class="size-3" />
-                            Reconnecting…
-                        </span>
-                    {:else if loading}
-                        <span>Loading…</span>
-                    {:else}
-                        <!-- `player.trackId`, not `nowPlaying.id`: this can
-                             be a queue entry, which carries `trackId`, or a
-                             library row, which carries `id`. The player knows
-                             it unambiguously, and it is what is playing. -->
-                        {#if player.trackId !== null}
-                            <ArtistLink
-                                trackId={player.trackId}
-                                artist={nowPlaying.artist}
-                                source={nowPlaying.source}
-                                class="selectable"
-                            />
-                        {/if}
-                        <SourceBadge
-                            source={nowPlaying.source}
-                            state={nowPlaying.state}
-                            durationSecs={nowPlaying.durationSecs}
-                            cached={player.trackId !== null &&
-                                cacheStore.isCached(player.trackId)}
-                            compact
-                        />
-                    {/if}
-                </span>
-            </div>
-        {:else if undescribed}
-            <!--
-              Playing, but not yet describable. "Nothing playing" would be a
-              flat lie with audio coming out of the speakers, and showing the
-              last song's title instead is the lie this branch exists to
-              replace. So: the shape of a track, and an honest label.
-            -->
-            <div class="bg-muted grid size-[52px] shrink-0 place-items-center rounded-lg">
-                <ListMusicIcon class="text-muted-foreground size-5" />
-            </div>
-            <div class="flex min-w-0 flex-col gap-0.5">
-                <span class="text-muted-foreground truncate text-[13px] leading-tight">
-                    Loading track details…
-                </span>
-            </div>
-        {:else}
-            <div class="bg-muted grid size-[52px] shrink-0 place-items-center rounded-lg">
-                <ListMusicIcon class="text-muted-foreground size-5" />
-            </div>
-            <span class="text-muted-foreground text-[13px]">Nothing playing</span>
-        {/if}
-    </div>
-
-    <!-- Centre: transport over the seek bar. Fixed width, so the controls stay
-         put as the title beside them changes length. -->
-    <div class="flex w-[34rem] max-w-[45%] shrink-0 flex-col items-center gap-1">
-        <div class="flex items-center gap-1">
-            <button
-                type="button"
-                class="{ghost} {player.shuffle ? on : off}"
-                aria-label="Shuffle"
-                title={player.shuffle ? "Shuffle on" : "Shuffle off"}
-                aria-pressed={player.shuffle}
-                onclick={() => player.toggleShuffle()}
-            >
-                <ShuffleIcon class="size-4" />
-            </button>
-
-            <button
-                type="button"
-                class="{ghost} {off}"
-                aria-label="Previous track"
-                title="Previous"
-                onclick={() => player.previous()}
-            >
-                <SkipBackIcon class="size-[18px] fill-current" />
-            </button>
-
-            <!-- The one solid control. Everything else on this bar is a
-                 modifier; this is the verb.
-
-                 Disabled on there being no track, not on being unable to name
-                 one: a bar that cannot show the title must still pause. -->
-            <button
-                type="button"
-                class="bg-foreground text-background grid size-9 shrink-0 place-items-center rounded-full transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95 disabled:opacity-50 disabled:hover:scale-100"
-                aria-label={loading
-                    ? "Loading"
-                    : player.state === "playing"
-                      ? "Pause"
-                      : "Play"}
-                disabled={loading || player.trackId === null}
-                onclick={() => player.togglePlayPause()}
-            >
-                {#if loading}
-                    <LoaderIcon class="size-4 animate-spin" />
-                {:else if player.state === "playing"}
-                    <PauseIcon class="size-4 fill-current" />
-                {:else}
-                    <PlayIcon class="size-4 translate-x-[1px] fill-current" />
-                {/if}
-            </button>
-
-            <button
-                type="button"
-                class="{ghost} {off}"
-                aria-label="Next track"
-                title="Next"
-                onclick={() => player.next()}
-            >
-                <SkipForwardIcon class="size-[18px] fill-current" />
-            </button>
-
-            <button
-                type="button"
-                class="{ghost} {player.repeat !== 'off' ? on : off}"
-                aria-label={repeatLabel}
-                title={repeatLabel}
-                aria-pressed={player.repeat !== "off"}
-                onclick={() => player.cycleRepeat()}
-            >
-                {#if player.repeat === "one"}
-                    <Repeat1Icon class="size-4" />
-                {:else}
-                    <RepeatIcon class="size-4" />
-                {/if}
-            </button>
-        </div>
-
-        <div class="flex w-full items-center gap-2.5">
-            <span
-                class="text-muted-foreground w-9 shrink-0 text-right text-[11px] tabular-nums"
-            >
-                {formatTime(player.displaySecs)}
-            </span>
-
-            <ScrubBar
-                value={sliderValue}
-                max={sliderMax}
-                step={5}
-                disabled={!seekable}
-                label="Seek"
-                valueText="{formatTime(player.displaySecs)} of {formatTime(totalSecs)}"
-                peaks={extras.waveform ? waveform.peaks : null}
-                loop={extras.abLoop ? abLoop.points : null}
-                loopPending={extras.abLoop ? abLoop.pending : null}
-                onScrub={(v) => player.scrubTo(v)}
-                onCommit={(v) => player.commitScrub(v)}
-            />
-
-            <span class="text-muted-foreground w-9 shrink-0 text-[11px] tabular-nums">
-                {formatTime(totalSecs)}
-            </span>
-        </div>
-    </div>
-
-    <!-- Right: volume and the queue. -->
-    <div class="flex min-w-0 flex-1 items-center justify-end gap-1">
+{#snippet trackInfo()}
+    {#if nowPlaying}
+        <!-- The cover opens the fullscreen player, like the button on the right. -->
         <button
             type="button"
-            class="{ghost} {off}"
-            aria-label={player.muted ? "Unmute" : "Mute"}
-            title={player.muted ? "Unmute" : "Mute"}
-            onclick={() => player.toggleMute()}
+            class="group/cover focus-visible:ring-ring relative shrink-0 rounded-lg focus-visible:ring-2 focus-visible:outline-none"
+            aria-label="Open the fullscreen player"
+            title="Fullscreen  (F)"
+            onclick={() => fullscreen.enter()}
         >
-            {#if player.muted || player.volume === 0}
-                <VolumeXIcon class="size-4" />
-            {:else if player.volume < 0.5}
-                <Volume1Icon class="size-4" />
-            {:else}
-                <Volume2Icon class="size-4" />
+            <CoverArt
+                seed={coverSeed(nowPlaying)}
+                coverKey={coverKey}
+                src={remoteThumbnail}
+                class="size-(--pb-cover) rounded-lg"
+            />
+            <span
+                class="absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100"
+            >
+                <Maximize2Icon class="size-4" />
+            </span>
+        </button>
+        <div class="flex min-w-0 flex-col gap-0.5" data-rhythm-quiet>
+            <span class="selectable truncate text-(length:--pb-title) leading-tight font-medium">
+                {nowPlaying.title}
+            </span>
+            <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-(length:--pb-artist) leading-tight">
+                {#if stalled}
+                    <span class="text-foreground/80 flex items-center gap-1">
+                        <WifiOffIcon class="size-3" />
+                        Reconnecting…
+                    </span>
+                {:else if loading}
+                    <span>Loading…</span>
+                {:else}
+                    <!-- `player.trackId`, not `nowPlaying.id`: this can
+                         be a queue entry, which carries `trackId`, or a
+                         library row, which carries `id`. The player knows
+                         it unambiguously, and it is what is playing. -->
+                    {#if player.trackId !== null}
+                        <ArtistLink
+                            trackId={player.trackId}
+                            artist={nowPlaying.artist}
+                            source={nowPlaying.source}
+                            class="selectable"
+                        />
+                    {/if}
+                    <SourceBadge
+                        source={nowPlaying.source}
+                        state={nowPlaying.state}
+                        durationSecs={nowPlaying.durationSecs}
+                        cached={player.trackId !== null &&
+                            cacheStore.isCached(player.trackId)}
+                        compact
+                    />
+                {/if}
+            </span>
+        </div>
+    {:else if undescribed}
+        <!--
+          Playing, but not yet describable. "Nothing playing" would be a
+          flat lie with audio coming out of the speakers, and showing the
+          last song's title instead is the lie this branch exists to
+          replace. So: the shape of a track, and an honest label.
+        -->
+        <div class="bg-muted grid size-(--pb-cover) shrink-0 place-items-center rounded-lg">
+            <ListMusicIcon class="text-muted-foreground size-(--pb-glyph)" />
+        </div>
+        <div class="flex min-w-0 flex-col gap-0.5" data-rhythm-quiet>
+            <span class="text-muted-foreground truncate text-(length:--pb-title) leading-tight">
+                Loading track details…
+            </span>
+        </div>
+    {:else}
+        <div class="bg-muted grid size-(--pb-cover) shrink-0 place-items-center rounded-lg">
+            <ListMusicIcon class="text-muted-foreground size-(--pb-glyph)" />
+        </div>
+        <span class="text-muted-foreground truncate text-(length:--pb-title)" data-rhythm-quiet>Nothing playing</span>
+    {/if}
+{/snippet}
+
+{#snippet playButton()}
+    <!-- The one solid control. Everything else on this bar is a modifier;
+         this is the verb.
+
+         Disabled on there being no track, not on being unable to name one:
+         a bar that cannot show the title must still pause. -->
+    <button
+        type="button"
+        class="bg-foreground text-background grid size-(--pb-play) shrink-0 place-items-center rounded-full transition-transform duration-quick ease-standard hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95 disabled:opacity-50 disabled:hover:scale-100"
+        aria-label={loading
+            ? "Loading"
+            : player.state === "playing"
+              ? "Pause"
+              : "Play"}
+        disabled={loading || player.trackId === null}
+        onclick={() => player.togglePlayPause()}
+    >
+        {#if loading}
+            <LoaderIcon class="{icon} animate-spin" />
+        {:else if player.state === "playing"}
+            <PauseIcon class="{icon} fill-current" />
+        {:else}
+            <PlayIcon class="{icon} translate-x-[1px] fill-current" />
+        {/if}
+    </button>
+{/snippet}
+
+{#snippet previousButton()}
+    <button
+        type="button"
+        class="{ghost} {off}"
+        aria-label="Previous track"
+        title="Previous"
+        onclick={() => player.previous()}
+    >
+        <SkipBackIcon class={icon} />
+    </button>
+{/snippet}
+
+{#snippet nextButton()}
+    <button
+        type="button"
+        class="{ghost} {off}"
+        aria-label="Next track"
+        title="Next"
+        onclick={() => player.next()}
+    >
+        <SkipForwardIcon class={icon} />
+    </button>
+{/snippet}
+
+{#snippet transport()}
+    <div class="flex shrink-0 items-center gap-(--pb-gap-in)">
+        {#if playFirst}
+            {@render playButton()}
+            {@render previousButton()}
+            {@render nextButton()}
+        {/if}
+
+        <button
+            type="button"
+            class="{ghost} relative {player.shuffle ? on : off}"
+            aria-label="Shuffle"
+            title={player.shuffle ? "Shuffle on" : "Shuffle off"}
+            aria-pressed={player.shuffle}
+            onclick={() => player.toggleShuffle()}
+        >
+            <ShuffleIcon class={icon} />
+            {#if player.shuffle}
+                <span class={dot} aria-hidden="true"></span>
             {/if}
         </button>
 
-        <!--
-          102px: ten percent wider than Spotify's, which is 93px.
+        {#if !playFirst}
+            {@render previousButton()}
+            {@render playButton()}
+            {@render nextButton()}
+        {/if}
 
-          That figure is measured rather than eyeballed. Spotify gives the whole
-          volume control `flex: 0 1 125px` and puts a `.control-button` inside
-          it at a fixed 32px, leaving 93px of slider. Our mute button is 32px
-          too, so the two sit in directly comparable space.
+        <button
+            type="button"
+            class="{ghost} relative {player.repeat !== 'off' ? on : off}"
+            aria-label={repeatLabel}
+            title={repeatLabel}
+            aria-pressed={player.repeat !== "off"}
+            onclick={() => player.cycleRepeat()}
+        >
+            {#if player.repeat === "one"}
+                <Repeat1Icon class={icon} />
+            {:else}
+                <RepeatIcon class={icon} />
+            {/if}
+            {#if player.repeat !== "off"}
+                <span class={dot} aria-hidden="true"></span>
+            {/if}
+        </button>
+    </div>
+{/snippet}
 
-          Still lighter than the seek bar — see `compact`. Width is what makes
-          it a volume control; weight is what keeps it from reading as a second
-          progress bar.
-        -->
-        <ScrubBar
-            class="w-[102px] shrink-0"
-            compact
-            value={player.muted ? 0 : player.volume}
-            max={1}
-            step={0.05}
-            label="Volume"
-            valueText="{Math.round((player.muted ? 0 : player.volume) * 100)}%"
-            onScrub={(v) => player.previewVolume(v)}
-            onCommit={(v) => player.setVolume(v)}
+<!--
+  Elapsed, the seek bar, total: the caller's row decides how wide the bar is.
+  The waveform takes Studio's times: the total with "−remaining" under it.
+  Elapsed carries an invisible second line of the same size, so it sits level
+  with the total rather than on the column's centre.
+-->
+{#snippet seekRow()}
+    {#if showWave}
+        <span class="{time} flex flex-col items-end leading-none" data-rhythm-quiet>
+            <span>{formatTime(player.displaySecs)}</span>
+            <span class="invisible mt-0.5 text-(length:--pb-remain)" aria-hidden="true">−0:00</span>
+        </span>
+
+        <PlayerWaveform
+            value={sliderValue}
+            max={sliderMax}
+            position={player.positionSecs}
+            playing={player.state === "playing"}
+            height={waveHeight}
+            peaks={waveform.peaks}
+            disabled={!seekable}
+            valueText="{formatTime(player.displaySecs)} of {formatTime(totalSecs)}"
+            format={formatTime}
+            loop={extras.abLoop ? abLoop.points : null}
+            loopPending={extras.abLoop ? abLoop.pending : null}
+            onScrub={(v) => player.scrubTo(v)}
+            onCommit={(v) => player.commitScrub(v)}
         />
 
-        {#if extras.abLoop}
+        <span class="{time} flex flex-col items-start leading-none" data-rhythm-quiet>
+            <span>{formatTime(totalSecs)}</span>
+            <span class="text-muted-foreground/70 mt-0.5 text-(length:--pb-remain) whitespace-nowrap">
+                <span class="sr-only">Remaining </span>−{formatTime(Math.max(totalSecs - player.displaySecs, 0))}
+            </span>
+        </span>
+    {:else}
+        {@render seekLine()}
+    {/if}
+{/snippet}
+
+{#snippet seekLine()}
+    <span class="{time} text-right" data-rhythm-quiet>
+        {formatTime(player.displaySecs)}
+    </span>
+
+    <ScrubBar
+        value={sliderValue}
+        max={sliderMax}
+        step={5}
+        disabled={!seekable}
+        label="Seek"
+        valueText="{formatTime(player.displaySecs)} of {formatTime(totalSecs)}"
+        handleAtRest
+        loop={extras.abLoop ? abLoop.points : null}
+        loopPending={extras.abLoop ? abLoop.pending : null}
+        onScrub={(v) => player.scrubTo(v)}
+        onCommit={(v) => player.commitScrub(v)}
+    />
+
+    <span class={time} data-rhythm-quiet>
+        {formatTime(totalSecs)}
+    </span>
+{/snippet}
+
+<!-- The A-B loop and the sleep timer, each only when switched on in Extras. -->
+{#snippet extraButtons()}
+    {#if extras.abLoop}
         <!--
           One button, three states: mark A, mark B, clear.
 
@@ -430,7 +488,7 @@
         -->
         <button
             type="button"
-            class="{ghost} {abLoop.active || abLoop.pending !== null ? on : off}"
+            class="{ghost} relative {abLoop.active || abLoop.pending !== null ? on : off}"
             aria-label={abLoop.active
                 ? "Clear the loop"
                 : abLoop.pending !== null
@@ -445,29 +503,111 @@
             disabled={!seekable}
             onclick={() => abLoop.mark()}
         >
-            <RepeatIcon class="size-4" />
+            <RepeatIcon class={icon} />
             {#if abLoop.pending !== null && !abLoop.active}
                 <span class="absolute mt-4 text-[8px] leading-none font-bold">A</span>
+            {:else if abLoop.active}
+                <span class={dot} aria-hidden="true"></span>
             {/if}
         </button>
+    {/if}
+
+    {#if extras.sleepTimer}
+        <SleepTimer />
+    {/if}
+{/snippet}
+
+{#snippet panelButtons()}
+    <button
+        type="button"
+        class="{ghost} {lyricsStore.open ? on : off}"
+        aria-label="Lyrics"
+        title="Lyrics  (Ctrl+L)"
+        aria-pressed={lyricsStore.open}
+        disabled={player.trackId === null}
+        onclick={() => lyricsStore.toggle()}
+    >
+        <Mic2Icon class={icon} />
+    </button>
+
+    <button
+        type="button"
+        class="{ghost} relative {queueStore.open ? on : off}"
+        aria-label="Up next"
+        title="Up next  (Ctrl+Q)"
+        aria-pressed={queueStore.open}
+        onclick={() => queueStore.toggle()}
+    >
+        <ListMusicIcon class={icon} />
+        {#if player.manualLength > 0}
+            <!-- The queue is the thing worth a badge; the context position
+                 is not, and would read as a total. On the button's corner,
+                 so its arrival never moves the buttons beside it. -->
+            <span
+                class="bg-primary text-primary-foreground absolute -top-0.5 -right-1 min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-medium tabular-nums"
+            >
+                {player.manualLength}
+            </span>
         {/if}
+    </button>
+{/snippet}
 
-        {#if extras.sleepTimer}
-            <SleepTimer />
+{#snippet volumeGroup()}
+    <button
+        type="button"
+        class="{ghost} {off}"
+        aria-label={player.muted ? "Unmute" : "Mute"}
+        title={player.muted ? "Unmute" : "Mute"}
+        onclick={() => player.toggleMute()}
+    >
+        {#if volume === 0}
+            <VolumeXIcon class={icon} />
+        {:else if volume < 0.5}
+            <Volume1Icon class={icon} />
+        {:else}
+            <Volume2Icon class={icon} />
         {/if}
+    </button>
 
-        <button
-            type="button"
-            class="{ghost} {lyricsStore.open ? on : off}"
-            aria-label="Lyrics"
-            title="Lyrics  (Ctrl+L)"
-            aria-pressed={lyricsStore.open}
-            disabled={player.trackId === null}
-            onclick={() => lyricsStore.toggle()}
-        >
-            <Mic2Icon class="size-4" />
-        </button>
+    <!--
+      102px at Standard: ten percent wider than Spotify's, which is 93px.
 
+      That figure is measured rather than eyeballed. Spotify gives the whole
+      volume control `flex: 0 1 125px` and puts a `.control-button` inside
+      it at a fixed 32px, leaving 93px of slider. Our mute button is 32px
+      too, so the two sit in directly comparable space.
+
+      Still lighter than the seek bar — see `compact`. Width is what makes
+      it a volume control; weight is what keeps it from reading as a second
+      progress bar.
+    -->
+    <ScrubBar
+        class="w-(--pb-volume) shrink-0"
+        compact
+        value={volume}
+        max={1}
+        step={0.05}
+        label="Volume"
+        valueText="{Math.round(volume * 100)}%"
+        onScrub={(v) => player.previewVolume(v)}
+        onCommit={(v) => player.setVolume(v)}
+    />
+{/snippet}
+
+<!-- The right-hand side, the same in every layout. -->
+{#snippet controls()}
+    <div class="flex shrink-0 items-center gap-(--pb-gap-out)">
+        {#if extras.abLoop || extras.sleepTimer}
+            <div class="flex shrink-0 items-center gap-(--pb-gap-in)">
+                {@render extraButtons()}
+            </div>
+        {/if}
+        <div class="flex shrink-0 items-center gap-(--pb-gap-in)">
+            {@render panelButtons()}
+        </div>
+        <div class="flex shrink-0 items-center gap-(--pb-gap-in)">
+            {@render volumeGroup()}
+        </div>
         <button
             type="button"
             class="{ghost} {off}"
@@ -476,36 +616,147 @@
             disabled={player.trackId === null}
             onclick={() => fullscreen.enter()}
         >
-            <Maximize2Icon class="size-4" />
+            <Maximize2Icon class={icon} />
         </button>
-
-        <div class="ml-2 flex shrink-0 items-center gap-1">
-            <button
-                type="button"
-                class="{ghost} {queueStore.open ? on : off}"
-                aria-label="Up next"
-                title="Up next"
-                aria-pressed={queueStore.open}
-                onclick={() => queueStore.toggle()}
-            >
-                <ListMusicIcon class="size-4" />
-            </button>
-
-            {#if player.manualLength > 0}
-                <!-- The queue is the thing worth a badge; the context position
-                     is not, and would read as a total. -->
-                <span
-                    class="bg-primary text-primary-foreground min-w-4 rounded-full px-1 text-center text-[10px] leading-4 font-medium tabular-nums"
-                >
-                    {player.manualLength}
-                </span>
-            {:else if player.contextLength > 0}
-                <span
-                    class="text-muted-foreground w-12 text-right text-[11px] tabular-nums"
-                >
-                    {player.contextPosition + 1}/{player.contextLength}
-                </span>
-            {/if}
-        </div>
     </div>
+{/snippet}
+
+<!--
+  The player bar sits on the background, not on a raised card. The demo draws
+  it as part of the window rather than as a panel stuck to the bottom, and a
+  single hairline is enough to separate it from the list above. Edge puts its
+  seek line in the hairline's place.
+-->
+<!--
+  `z-30` makes the bar its own stacking context: the rhythm backdrop's -z-10
+  stays under the controls and over the window, and the waveform's tooltip
+  rises over the view above, the lyrics overlay (z-20) included. The
+  fullscreen player (z-40) still covers it.
+-->
+<footer
+    class="relative z-30 flex h-(--pb-bar) shrink-0 items-center gap-(--pb-gap-out) px-4 {layout === 'edge'
+        ? ''
+        : 'border-border/60 border-t'}"
+    style:--pb-bar="{scale.bar}px"
+    style:--pb-cover="{scale.cover}px"
+    style:--pb-ghost="{scale.ghost}px"
+    style:--pb-icon="{scale.icon}px"
+    style:--pb-glyph="{scale.glyph}px"
+    style:--pb-play="{scale.play}px"
+    style:--pb-title="{scale.title}px"
+    style:--pb-artist="{scale.artist}px"
+    style:--pb-time="{scale.time}px"
+    style:--pb-time-box="{scale.timeBox}px"
+    style:--pb-volume="{scale.volume}px"
+    style:--pb-info="{scale.info}px"
+    style:--pb-gap-in="{scale.gapIn}px"
+    style:--pb-gap-out="{scale.gapOut}px"
+    style:--pb-gap-text="{scale.gapText}px"
+    style:--pb-dot="{scale.dot}px"
+    style:--pb-split="{scale.split}px"
+    style:--pb-remain="{scale.remain}px"
+>
+    <!-- First, so it sits behind everything; 9% / 16% of the foreground. -->
+    {#if rhythm !== "off"}
+        <RhythmBackdrop strength={rhythm === "strong" ? 0.16 : 0.09} />
+    {/if}
+
+    {#if layout === "inline"}
+        <!-- Transport first, so a long or short title never moves it. -->
+        {@render transport()}
+        <div class="flex max-w-(--pb-info) min-w-0 items-center gap-(--pb-gap-text)">
+            {@render trackInfo()}
+        </div>
+        <!-- The seek takes whatever is left; min-w-56 (a bar of about 130px) so the track info truncates first. -->
+        <div class="flex min-w-56 flex-1 items-center gap-(--pb-gap-text)">
+            {@render seekRow()}
+        </div>
+        {@render controls()}
+    {:else if layout === "edge"}
+        <!-- The seek is the top edge itself, in place of the hairline. -->
+        <EdgeSeek
+            value={sliderValue}
+            max={sliderMax}
+            step={5}
+            disabled={!seekable}
+            label="Seek"
+            valueText="{formatTime(player.displaySecs)} of {formatTime(totalSecs)}"
+            loop={extras.abLoop ? abLoop.points : null}
+            loopPending={extras.abLoop ? abLoop.pending : null}
+            onScrub={(v) => player.scrubTo(v)}
+            onCommit={(v) => player.commitScrub(v)}
+        />
+
+        <!-- Equal flexible sides keep the track info on the window's centre line. Transport and times are two groups. -->
+        <div class="flex min-w-0 flex-1 items-center gap-(--pb-gap-out)">
+            {@render transport()}
+            <!-- The line carries no times of its own; they sit by the transport, small. -->
+            <span
+                class="text-muted-foreground shrink-0 text-(length:--pb-time) whitespace-nowrap tabular-nums"
+                data-rhythm-quiet
+            >
+                {formatTime(player.displaySecs)} / {formatTime(totalSecs)}
+            </span>
+        </div>
+        <div class="flex max-w-(--pb-info) min-w-0 items-center gap-(--pb-gap-text)">
+            {@render trackInfo()}
+        </div>
+        <div class="flex min-w-0 flex-1 items-center justify-end">
+            {@render controls()}
+        </div>
+    {:else if layout === "split"}
+        <!--
+          Left: a fixed column, so the title's length never moves the transport.
+          It is the one part that gives way when the window is narrow (down to
+          the cover); the seek keeps its minimum.
+        -->
+        <div class="flex min-w-(--pb-cover) shrink basis-(--pb-split) items-center gap-(--pb-gap-text)">
+            {@render trackInfo()}
+        </div>
+
+        <!--
+          Centre: transport then the seek between its times, one cluster. No
+          min-w-0, so its minimum (with the seek's) pushes on the side columns
+          instead of squeezing the bar. The cap keeps the bar from running the
+          whole width of a wide window; the cluster then centres.
+        -->
+        <div class="flex flex-1 items-center justify-center gap-(--pb-gap-out)">
+            {@render transport()}
+            <!-- 10rem: the narrowest the bar itself may get, on top of both times. -->
+            <div
+                class="flex max-w-[44rem] min-w-[calc(10rem+2*var(--pb-time-box)+2*var(--pb-gap-text))] flex-1 items-center gap-(--pb-gap-text)"
+            >
+                {@render seekRow()}
+            </div>
+        </div>
+
+        <!-- Right: as wide as the left column, so the cluster sits on the window's centre line. -->
+        <div class="flex shrink basis-(--pb-split) items-center justify-end">
+            {@render controls()}
+        </div>
+    {:else}
+        <!--
+          Left: what is playing.
+          Wider than the demo's, which truncated the title while leaving a large
+          empty gap before the transport. The centre column is fixed, so this can
+          take whatever the window has spare.
+        -->
+        <div class="flex min-w-0 flex-1 items-center gap-(--pb-gap-text)">
+            {@render trackInfo()}
+        </div>
+
+        <!-- Centre: transport over the seek bar. Fixed width, so the controls stay
+             put as the title beside them changes length. -->
+        <div class="flex w-[34rem] max-w-[45%] shrink-0 flex-col items-center gap-1">
+            {@render transport()}
+            <div class="flex w-full items-center gap-(--pb-gap-text)">
+                {@render seekRow()}
+            </div>
+        </div>
+
+        <!-- Right: the panels and volume. -->
+        <div class="flex min-w-0 flex-1 items-center justify-end">
+            {@render controls()}
+        </div>
+    {/if}
 </footer>
