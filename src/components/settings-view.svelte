@@ -17,7 +17,10 @@
     import TransferSettings from "$components/transfer-settings.svelte";
     import { library } from "$lib/library.svelte";
     import { trackStore } from "$lib/tracks.svelte";
-    import { sidebar, type SidebarMode } from "$lib/sidebar.svelte";
+    import SettingsChoice from "$components/settings-choice.svelte";
+    import AppearanceTitlebar from "$components/appearance-titlebar.svelte";
+    import AppearanceSidebar from "$components/appearance-sidebar.svelte";
+    import AppearancePlayerBar from "$components/appearance-player-bar.svelte";
     import { mode, userPrefersMode, setMode, resetMode } from "mode-watcher";
     import FolderIcon from "@lucide/svelte/icons/folder";
     import FolderPlusIcon from "@lucide/svelte/icons/folder-plus";
@@ -27,9 +30,6 @@
     import SunIcon from "@lucide/svelte/icons/sun";
     import MoonIcon from "@lucide/svelte/icons/moon";
     import MonitorIcon from "@lucide/svelte/icons/monitor";
-    import PanelLeftIcon from "@lucide/svelte/icons/panel-left";
-    import PanelLeftDashedIcon from "@lucide/svelte/icons/panel-left-dashed";
-    import EyeOffIcon from "@lucide/svelte/icons/eye-off";
     import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
     import { decoder } from "$lib/decoder.svelte";
 
@@ -44,12 +44,6 @@
         { id: "dark", label: "Dark", icon: MoonIcon },
         { id: "system", label: "System", icon: MonitorIcon },
     ] as const;
-
-    const SIDEBARS: { id: SidebarMode; label: string; icon: typeof PanelLeftIcon }[] = [
-        { id: "expanded", label: "Expanded", icon: PanelLeftIcon },
-        { id: "icons", label: "Icons only", icon: PanelLeftDashedIcon },
-        { id: "hidden", label: "Hidden", icon: EyeOffIcon },
-    ];
 
     /**
      * A number that moves, rather than a spinner that might mean anything.
@@ -230,58 +224,18 @@
             description="Theme follows the system unless you pin it."
         >
             <div class="flex flex-col gap-4">
-                <div class="flex flex-col gap-2">
-                    <span class="text-muted-foreground text-xs font-medium">Theme</span>
-                    <div class="flex flex-wrap gap-2">
-                        {#each THEMES as choice (choice.id)}
-                            {@const selected = userPrefersMode.current === choice.id}
-                            <button
-                                type="button"
-                                class="flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] transition-colors
-                                       {selected
-                                    ? 'border-primary bg-primary/10 text-foreground font-medium'
-                                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                                aria-pressed={selected}
-                                onclick={() =>
-                                    choice.id === "system"
-                                        ? resetMode()
-                                        : setMode(choice.id)}
-                            >
-                                <choice.icon class="size-4" />
-                                {choice.label}
-                                {#if choice.id === "system"}
-                                    <span class="text-muted-foreground text-xs">
-                                        ({mode.current ?? "light"})
-                                    </span>
-                                {/if}
-                            </button>
-                        {/each}
-                    </div>
-                </div>
-
-                <div class="flex flex-col gap-2">
-                    <span class="text-muted-foreground text-xs font-medium">
-                        Sidebar
-                        <span class="opacity-70">— Ctrl+B cycles it, and the edge drags</span>
-                    </span>
-                    <div class="flex flex-wrap gap-2">
-                        {#each SIDEBARS as choice (choice.id)}
-                            {@const selected = sidebar.mode === choice.id}
-                            <button
-                                type="button"
-                                class="flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] transition-colors
-                                       {selected
-                                    ? 'border-primary bg-primary/10 text-foreground font-medium'
-                                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'}"
-                                aria-pressed={selected}
-                                onclick={() => sidebar.setMode(choice.id)}
-                            >
-                                <choice.icon class="size-4" />
-                                {choice.label}
-                            </button>
-                        {/each}
-                    </div>
-                </div>
+                <SettingsChoice
+                    label="Theme"
+                    choices={THEMES.map((choice) => ({
+                        ...choice,
+                        detail: choice.id === "system" ? `(${mode.current ?? "light"})` : undefined,
+                    }))}
+                    value={userPrefersMode.current}
+                    onchoose={(id) => (id === "system" ? resetMode() : setMode(id))}
+                />
+                <AppearanceTitlebar />
+                <AppearanceSidebar />
+                <AppearancePlayerBar />
             </div>
         </SettingsSection>
 

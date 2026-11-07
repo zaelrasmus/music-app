@@ -89,6 +89,60 @@ D2 decides what happens to these.
   another session".
 - **S2 Source of truth.** The lab at d8593a7 plus the refresh specs
   S1-S45. Where a lab switch exists, D1 says which option ships.
+- **S3 Settings model (L4).** User: "i want the settings the appareance UX
+  pleasure and not overwhelmend, but how you can see, the settings are very
+  specific and detailed and i wanna keep both or a balancing". Layer 1:
+  named choices in Settings → Appearance. Layer 2: the exact value under a
+  collapsed "Fine-tune", bound to the same stored value. Layer 0:
+  constants. A constant needs a reason (L5): a losing option, or pure
+  tuning. Undecided is not a constant.
+- **S4 P2 settings (L5, approved).** Title bar: Size (+ Fine-tune height),
+  Presence, When scrolling. Sidebar: Mode (exists), Icons, Sort, Group by
+  type. Player bar: Layout, Size, Seek, Rhythm. Remembered: sidebar mode,
+  width. Constants: tone 3 %, Refined controls, sidebar control (cycle),
+  flyout (hover), spectrum (hover), cache meter (near full), history (off),
+  transition (240 ms), Settings at the sidebar foot, page toolbar per
+  refresh S34. Right panel place waits for P6; pinned Show and pin order
+  wait for P10 (until then the sidebar lists every playlist).
+- **S5 Appearance design.** User: "i aprove the design, you can start
+  building this phase now". The approved design, parent's words:
+  - Appearance groups: Theme (exists) · Title bar · Sidebar · Player bar.
+    Each row: label, one chip per choice (`settings-choice.svelte`), a
+    line describing the selected choice. Everything applies live.
+  - **Title bar Size:** Standard (36) · Large (48) · Extra large (60);
+    48 and 60 are proposals judged at the tryout. Only the number
+    `titlebarHeight` is stored; the name is derived; a value matching no
+    name selects no chip ("Custom"). Fine-tune: height slider 36-72 px.
+    Refresh S41a holds: with the toolbar in the bar, the bar grows to fit
+    the docked toolbar.
+  - **Presence:** "Always visible" (pages start 24 px below the bar,
+    refresh S42c) · "Blends with the page" (no bar at rest; it appears when
+    the toolbar docks, refresh S42a). Default Always.
+  - **When scrolling:** "Toolbar in the bar" (default) · "Toolbar under the
+    bar". With Presence, four free states (refresh S41c). Tone 3 % on the
+    Under band and the docked toolbar (refresh S43a).
+  - **Sidebar Icons:** Top (continuity) · Centered (calm), refresh S5.
+    Default Top. The existing Mode row stays.
+  - **Player bar Layout:** Classic · Inline · Edge · Split, each chip with a
+    small schematic. Default Classic. Waveform with Edge follows the lab;
+    if the lab does not allow it, the Seek chip is disabled with a reason.
+  - **Player bar Size:** Compact · Standard · Large (64 / 78 / 96 px, one
+    scale). Default Standard.
+  - **Seek:** Line · Waveform, stored in the existing `showWaveform` key
+    (no migration); it leaves Extras. Line decodes nothing, as today.
+  - **Rhythm:** Off · Subtle · Strong, default Subtle; with the system's
+    reduced motion it is off and the row says why.
+  - Sleep timer and A-B loop stay in Extras, as today (L5).
+  - Each setting lands in the same commit as the behaviour it controls.
+- **S6 Title bar and page frame (P2).** Refresh S41-S44 (custom bar only,
+  S41e; every page the same, S41f), with S5's settings. The right panel's
+  alignment rules (refresh S41d, S42b's panel half, S42d) wait for P6; the
+  queue panel keeps today's place.
+- **S7 Player bar (P2).** Refresh S18-S22 and S25 with S5's settings, on
+  the real player store and the existing visualizer feed. No adaptive
+  colour yet (P9).
+- **S8 Sidebar (P2).** Refresh S5, S26, S39 with S5's settings, on the
+  real playlists; no pins, no fake data (port rules 4-5).
 
 ## Port rules (settled, L2)
 
@@ -288,9 +342,23 @@ Level / Intensity if D1 says so.
       variables present in the built CSS.
 - [ ] T5 (L3) Before P2: walk the P2 switches and settings with the user.
       Route: parent.
-- [ ] T4 (P1, after T5) `ui-prefs` store on `readSetting` holding exactly
-      the settings T5 promotes. Moved after T5: its keys are T5's
-      outcome. Route: parent.
+- [x] T5 (L3) settled in L4-L5 and S3-S5.
+- [x] T4 (S4, S5) Settings plumbing. Changed from one `ui-prefs` store to
+      the app's idiom, one store per area with `restore()`
+      (`sidebar.svelte.ts`, `extras.svelte.ts`); each P2 task extends its
+      own. Parent added the shared chip row `settings-choice.svelte` and the
+      Appearance groups `appearance-titlebar.svelte`,
+      `appearance-sidebar.svelte` (Mode row moved there),
+      `appearance-player-bar.svelte`, wired in `settings-view.svelte`.
+- [ ] T6 (S5-S6) Title bar: height, Size + Fine-tune, Presence, When
+      scrolling; port PageFrame / PageHeader / DockedName so every page
+      docks. Route: worker A, background.
+- [ ] T7 (S5, S7) Player bar: Layout, Size, Seek, Rhythm, Refined
+      controls. Route: worker B, background, parallel with T6.
+- [ ] T8 (S5, S8) Sidebar: Icons, Sort, Group by type. Route: worker C,
+      background, parallel with T6.
+- [ ] T9 First tryout with the user (tone, 48 / 60 px, the four title bar
+      states).
 
 ## Log
 
@@ -312,3 +380,34 @@ Level / Intensity if D1 says so.
   port.
 - L3 User (2026-11-07), verbatim: "Just before the start phase 2 we need
   to think the settings and some decisions in that phase".
+- L4 User (2026-11-07) on the P2 table, verbatim: "i want the settings the
+  appareance UX pleasure and not overwhelmend, but how you can see, the
+  settings are very specific and detailed and i wanna keep both or a
+  balancing. For example, the height in the title bar , i wanna that field
+  configurable for the user. And the tone i dont know how to feel because i
+  feel the tone should be constant". Parent proposed the three-layer model:
+  layer 1 named options visible in Settings → Appearance; layer 2 the
+  exact value under a collapsed "Fine-tune", bound to the same value
+  ("Custom" when it matches no name); layer 0 constants. Test: would a user
+  notice it daily, and does it depend on their context (screen, DPI,
+  eyesight, taste). Title bar height = layer 1 + 2. Tone = layer 0, one
+  constant (lab value 3 %), judged at the first P2 tryout. User, verbatim:
+  "yeah, i aprove this model, although we need to thinking of the which
+  settings are worth to be settings and what settings are worth make it
+  constant or remenbered."
+- L5 User (2026-11-07) approved Seek replacing `showWaveform` and Sleep
+  timer / A-B loop kept as today, then challenged the constants, verbatim:
+  "the always presence, when coul be dynamic like in the lab, i need hear
+  you justification why that settings should be constant." Parent
+  admitted the error: Presence (S41b), Toolbar on scroll (S41c "a
+  configuration"), Sidebar direction (S5 "add both as option in the
+  settings appareance") and Player Layout / Size (S18 "not in Settings
+  yet") are settings. A constant needs one of: a losing option, pure
+  tuning, or (not a constant) still undecided. Revised P2 list, layer 1:
+  Title bar = Height (+ Fine-tune), Presence, Toolbar on scroll; Sidebar =
+  Direction, Sort, Group by type; Player bar = Layout, Size, Seek, Rhythm.
+  Remembered: sidebar mode, width. Constant: tone 3 %, Refined controls,
+  sidebar control / flyout / spectrum / cache / history / transition /
+  Settings at the foot, page toolbar (S34). User, verbatim: "i aprovve,
+  but i need more detailed how you will do the settings for the things you
+  got wrong".
