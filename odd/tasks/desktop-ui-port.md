@@ -468,3 +468,10 @@ Level / Intensity if D1 says so.
   same in that mode: a T9 tryout question. Outside T6: the theme and
   activity buttons' hover pill stretches with tall bars; virtual-list
   `scrollMargin` and `scrollToTop` (T10).
+- L8 User (2026-11-07) after the first tryout, verbatim: "there's a bug,
+  the tooltip when hovering the icons in the sidebar, appears a tooltip
+  flash in the top and its very strange, while you fix this, you can tell
+  me the decisions for the phase 3, its overall good". Cause: the rail
+  label stays mounted and fades out over 110 ms, but its position fell
+  back to `top: 0` the moment the pointer left, so it faded at the top.
+  Fix: keep the last position as the text already was.

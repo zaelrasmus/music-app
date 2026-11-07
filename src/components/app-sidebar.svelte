@@ -257,7 +257,13 @@
     let aside = $state<HTMLElement | null>(null);
     /** Drawn outside the clipping column, so it is not cut off at the rail's edge. */
     let tip = $state<{ text: string; y: number } | null>(null);
+    /**
+     * What the label last showed, and where. Kept after `tip` clears so the
+     * label fades out in place: falling back to the top made it flash there
+     * for the length of the fade.
+     */
     let tipText = $state("");
+    let tipY = $state(0);
 
     function showTip(row: HTMLElement | null, text: string) {
         if (!row || !aside || !railShown) {
@@ -268,6 +274,7 @@
         const a = aside.getBoundingClientRect();
         tip = { text, y: r.top + r.height / 2 - a.top };
         tipText = text;
+        tipY = tip.y;
     }
 
     // --- Resizing -----------------------------------------------------------
@@ -787,7 +794,7 @@
     <span
         class="bg-popover text-popover-foreground pointer-events-none absolute z-50 -translate-y-1/2 rounded-md border px-2 py-1 text-xs whitespace-nowrap shadow-md transition-opacity duration-control ease-standard"
         style:left="{ICON_WIDTH - 2}px"
-        style:top="{tip?.y ?? 0}px"
+        style:top="{tipY}px"
         style:opacity={railShown && tip ? 1 : 0}
         role="tooltip"
     >
