@@ -23,6 +23,7 @@
     import PlayIcon from "@lucide/svelte/icons/play";
     import XIcon from "@lucide/svelte/icons/x";
     import ArtistLink from "$components/artist-link.svelte";
+    import SleepFooter from "$components/right-panel/sleep-footer.svelte";
     import CoverArt from "$components/cover-art.svelte";
     import PlayingBars from "$components/playing-bars.svelte";
     import SourceBadge from "$components/source-badge.svelte";
@@ -53,9 +54,11 @@
      * Playing from it queues the whole history in its order, as that page
      * does, so playback carries on into what came before.
      *
-     * Not ported from the lab: the sleep timer footer (it shows in the Sound
-     * tab, port S10), the full grouped history with its search and Clear
-     * history (refresh S39d, which needs every play recorded).
+     * The sleep timer is the tab's fixed footer, under both views
+     * (`sleep-footer.svelte`, refresh S28a): the list scrolls above it.
+     *
+     * Not ported from the lab: the full grouped history with its search and
+     * Clear history (refresh S39d, which needs every play recorded).
      */
 
     /** How many recent tracks the tab shows; the history page has the rest. */
@@ -324,7 +327,7 @@
         {/if}
     </div>
 
-    <!-- The list scrolls on its own; its bottom edge fades instead of a line. -->
+    <!-- The list scrolls on its own above the fixed sleep timer; its bottom edge fades instead of a line. -->
     <div bind:this={scroller} class="list-fade min-h-0 flex-1 overflow-y-auto px-2 pb-6">
         {#if rightPanel.queueView === "next"}
             <VirtualList {rows} estimateSize={estimate} scrollElement={scroller} key={(item) => item.key}>
@@ -441,12 +444,13 @@
             </p>
         {/if}
     </div>
+    <SleepFooter />
 </div>
 
 <style>
     /*
      * The list's last 24px fade out over whatever is behind (the panel's
-     * tone), so it ends without meeting a line. A mask, not a gradient in the
+     * tone), so it slips under the footer rather than meeting a line. A mask, not a gradient in the
      * panel colour, because the panel's surface is not one flat colour.
      * `pb-6` lets the last row scroll clear of it.
      */

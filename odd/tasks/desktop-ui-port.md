@@ -470,10 +470,24 @@ Level / Intensity if D1 says so.
       and the +N weight (S29f), row motion timing; about 90-140 lines with
       a shared rhythm canvas. Not built yet (L12). Evidence: check 0
       errors.
-- [ ] T15 Right panel shell + Queue tab (S10). Route: worker.
-- [ ] T15b Sleep timer into the Queue tab's footer, moon status in the
+- [x] T15 Right panel shell + Queue tab (S10). Route: worker,
+      mw6tncc6-2-u5ri. Tabs row in Appearance; hybrid at 600 px; width
+      280-480 remembered; page head aligned for all four title bar states;
+      Up next / Recently played (newest 20, today's history store) with
+      See all; Clear has Undo; the sidebar's Recently played row gone.
+      Parent removed `queue-panel.svelte`, `queue-row.svelte` and
+      `queueStore.open` / `toggle()`. Note for T16-T19: with tabs in the
+      bar the real title bar buttons take about 225 px, so at 280-320 px
+      the tabs show icons only and four tabs may not fit at 280 px.
+      Evidence: 9549b45, d159939, check 0 errors; not run (T17).
+- [x] T15b Sleep timer into the Queue tab's footer, moon status in the
       player bar, the bar button and Extras toggle removed (S10, L13).
-      Route: worker, after T15.
+      Route: worker, mw6u9yhi-3-jemn. Footer `sleep-footer.svelte`: Off,
+      the core's minutes, end of this track; choices open upward. The moon
+      opens Queue with the choices open; in Compact Inline and Compact
+      Edge it shows without the time, as in the lab (label and tooltip
+      keep it). `showSleepTimer` removed; parent deleted
+      `sleep-timer.svelte`. Evidence: check 0 errors; not run (T17).
 - [ ] T16 Lyrics tab, replacing the overlay (S10). Route: worker, after
       T15.
 - [ ] T17 Tryout: Queue and Lyrics.

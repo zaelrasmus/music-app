@@ -20,7 +20,7 @@
     import { waveform } from "$lib/waveform.svelte";
     import { extras } from "$lib/extras.svelte";
     import { playerBar } from "$lib/player-bar.svelte";
-    import SleepTimer from "$components/sleep-timer.svelte";
+    import { formatCountdown, sleepStore } from "$lib/sleep.svelte";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
     import Mic2Icon from "@lucide/svelte/icons/mic-2";
     import PlayIcon from "@lucide/svelte/icons/play";
@@ -36,6 +36,7 @@
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import WifiOffIcon from "@lucide/svelte/icons/wifi-off";
     import Maximize2Icon from "@lucide/svelte/icons/maximize-2";
+    import MoonIcon from "@lucide/svelte/icons/moon";
 
     /**
      * The player bar: what is playing, the transport and seek, the panels and
@@ -56,8 +57,15 @@
      * the transport is anchored at the left edge (Inline, Edge) play comes
      * first; centred transports keep previous, play, next. The right-hand
      * side is the same in every layout, so muscle memory survives a layout
-     * change: the extras (A-B loop, sleep timer) when switched on, the panels
-     * (lyrics, queue), the volume, then fullscreen in the corner.
+     * change: the A-B loop when switched on in Extras, the panels (lyrics,
+     * queue), the volume, then fullscreen in the corner.
+     *
+     * While a sleep timer is set, a moon with the time left sits just before
+     * the panels (refresh S27d): a status, so it never toggles; a click opens
+     * the Queue tab on its sleep timer footer. Compact Inline and Edge are
+     * the tight rows, so there the moon goes without its time. It joins the
+     * right-hand side on its left, which every layout pins to the right, so
+     * no control moves when it comes; in Inline the seek gives up the room.
      */
 
     /**
@@ -224,6 +232,14 @@
     const dot =
         "pointer-events-none absolute bottom-0.5 left-1/2 size-(--pb-dot) -translate-x-1/2 rounded-full bg-foreground";
     const time = "w-(--pb-time-box) shrink-0 text-(length:--pb-time) text-muted-foreground tabular-nums";
+
+    /** What the sleep status says, for its label and tooltip. */
+    const sleepLabel = $derived(
+        sleepStore.endOfTrack
+            ? "Sleep timer: stops at the end of this track"
+            : `Sleep timer: stops in ${formatCountdown(sleepStore.remaining ?? 0)}`,
+    );
+    const sleepTimeShown = $derived(!(playerBar.size === "compact" && playFirst));
 </script>
 
 {#snippet trackInfo()}
@@ -470,7 +486,7 @@
     </span>
 {/snippet}
 
-<!-- The A-B loop and the sleep timer, each only when switched on in Extras. -->
+<!-- The A-B loop, only when switched on in Extras. -->
 {#snippet extraButtons()}
     {#if extras.abLoop}
         <!--
@@ -505,9 +521,25 @@
             {/if}
         </button>
     {/if}
+{/snippet}
 
-    {#if extras.sleepTimer}
-        <SleepTimer />
+<!-- Only while a timer is set; the time in the bar's tabular time text. -->
+{#snippet sleepStatus()}
+    {#if sleepStore.armed}
+        <button
+            type="button"
+            class="text-foreground hover:bg-accent focus-visible:bg-accent flex h-(--pb-ghost) shrink-0 items-center gap-1 rounded-md px-1.5 transition-colors duration-quick ease-standard focus-visible:outline-none"
+            aria-label={sleepLabel}
+            title={sleepLabel}
+            onclick={() => rightPanel.focusSleepTimer()}
+        >
+            <MoonIcon class="size-3.5" />
+            {#if sleepTimeShown}
+                <span class="text-(length:--pb-time) whitespace-nowrap tabular-nums" data-rhythm-quiet aria-hidden="true">
+                    {sleepStore.endOfTrack ? "end of track" : formatCountdown(sleepStore.remaining ?? 0)}
+                </span>
+            {/if}
+        </button>
     {/if}
 {/snippet}
 
@@ -593,12 +625,14 @@
 <!-- The right-hand side, the same in every layout. -->
 {#snippet controls()}
     <div class="flex shrink-0 items-center gap-(--pb-gap-out)">
-        {#if extras.abLoop || extras.sleepTimer}
+        {#if extras.abLoop}
             <div class="flex shrink-0 items-center gap-(--pb-gap-in)">
                 {@render extraButtons()}
             </div>
         {/if}
+        <!-- The sleep status leans on the panels group (the queue it opens) with the inner gap. -->
         <div class="flex shrink-0 items-center gap-(--pb-gap-in)">
+            {@render sleepStatus()}
             {@render panelButtons()}
         </div>
         <div class="flex shrink-0 items-center gap-(--pb-gap-in)">

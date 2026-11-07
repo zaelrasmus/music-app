@@ -2,20 +2,12 @@
     import SettingsSection from "$components/settings-section.svelte";
     import { extras } from "$lib/extras.svelte";
     import { abLoop } from "$lib/ab-loop.svelte";
-    import { sleepStore } from "$lib/sleep.svelte";
     import SlidersIcon from "@lucide/svelte/icons/sliders-horizontal";
 
     async function toggleAbLoop(on: boolean) {
         await extras.setAbLoop(on);
         // A loop with no button to clear it would be inescapable.
         if (!on) await abLoop.clear();
-    }
-
-    async function toggleSleepTimer(on: boolean) {
-        await extras.setSleepTimer(on);
-        // Same reasoning: a timer nobody can see is a player that stops for no
-        // visible reason.
-        if (!on && sleepStore.armed) await sleepStore.cancel();
     }
 </script>
 
@@ -56,13 +48,6 @@
                 </button>
             </div>
         {/snippet}
-
-        {@render row(
-            "Sleep timer",
-            "Pauses playback after a set time, or at the end of the current track.",
-            extras.sleepTimer,
-            (on) => void toggleSleepTimer(on),
-        )}
 
         {@render row(
             "A-B loop",

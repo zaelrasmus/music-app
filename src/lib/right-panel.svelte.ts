@@ -111,6 +111,32 @@ class RightPanelStore {
     this.setOpen(true);
   }
 
+  /** A one-shot request for the Queue tab's sleep timer footer (`takeSleepRequest`). */
+  #sleepRequest = $state(0);
+  #sleepTaken = 0;
+
+  /**
+   * The player bar's sleep status: open the Queue tab with the timer's
+   * choices unfolded. The timer is the tab's fixed footer (refresh S28a), so
+   * there is nothing to scroll to. Never a toggle: it is a status you check,
+   * so a second click must not hide it.
+   */
+  focusSleepTimer() {
+    this.setTab("queue");
+    this.setOpen(true);
+    this.#sleepRequest += 1;
+  }
+
+  /**
+   * True once per `focusSleepTimer()` call. Reactive: read in an effect, the
+   * footer reruns when a new request comes while it is already mounted.
+   */
+  takeSleepRequest(): boolean {
+    if (this.#sleepRequest === this.#sleepTaken) return false;
+    this.#sleepTaken = this.#sleepRequest;
+    return true;
+  }
+
   /** The space a docked panel leaves on each side: a card's gap, or none. */
   get gap(): number {
     return this.tabsPlace === "below" ? CARD_GAP : 0;

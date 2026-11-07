@@ -29,6 +29,13 @@ class SleepStore {
   /** True when the timer is waiting for the track to finish, not a clock. */
   endOfTrack = $state(false);
 
+  /**
+   * The choice behind a running clock, so the Queue tab's footer can tick it.
+   * Only this side knows it: the backend reports seconds left, not what was
+   * picked. Cleared whenever the backend stops reporting a clock.
+   */
+  minutes = $state<number | null>(null);
+
   #deadline: number | null = null;
   #ticker: ReturnType<typeof setInterval> | null = null;
 
@@ -48,6 +55,7 @@ class SleepStore {
     if (secs === null) {
       this.#deadline = null;
       this.remaining = null;
+      this.minutes = null;
       this.#stop();
       return;
     }
@@ -59,6 +67,7 @@ class SleepStore {
 
   async setMinutes(minutes: number) {
     await playback.setSleepTimer({ kind: "in", secs: minutes * 60 });
+    this.minutes = minutes;
   }
 
   async setEndOfTrack() {
