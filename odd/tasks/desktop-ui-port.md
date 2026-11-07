@@ -175,9 +175,11 @@ D2 decides what happens to these.
   constant too just detailed." Refresh S7-S17, S23-S28, S41d, S42b (panel
   half), S42d, S30b:
   - One panel with tabs Queue, Lyrics, Details, Sound (refresh S10 icon
-    tabs). It replaces the queue panel, the lyrics overlay (refresh S8),
-    the Details page and the Settings EQ section (refresh S27; the output
-    device stays in Settings). The sidebar's Recently played row goes
+    tabs). It replaces the queue panel, the lyrics overlay (refresh S8)
+    and the Settings EQ section (refresh S27; the output device stays in
+    Settings). The Details tab is the lab's playing-track view (L17); the
+    app's Details page, the "Fill in missing details" review, stays a page
+    reached from Settings. The sidebar's Recently played row goes
     (refresh S39c): the Queue tab's Up next / Recently played switch
     (refresh S9) has See all, which opens the full history page.
   - Settings → Appearance → Right panel: Lyrics background (Spotlight ·
@@ -502,7 +504,10 @@ Level / Intensity if D1 says so.
       alignment does not follow the dropped row. Evidence: check 0
       errors; not run (T17).
 - [x] T17 Tryout: Queue and Lyrics. "feels good" (L16).
-- [ ] T18 Details tab, replacing the Details page (S10).
+- [ ] T18 Details tab: the playing track as in the lab, on the fields the
+      core sends (cover, title, artist, album, length, source); the review
+      page stays (S10, L17). Route: worker, continuation of
+      mw6v8bh3-5-mvm3.
 - [ ] T19 Sound tab, the EQ moving out of Settings (S10).
 - [ ] T20 Tryout: Details and Sound.
 - [ ] T9 First tryout with the user, on `bun tauri dev` (P2 committed
@@ -635,3 +640,10 @@ Level / Intensity if D1 says so.
   is 176 px, the lab's budget; four icon tabs fit from 314 px.
 - L16 User (2026-11-07) on the Queue and Lyrics tryout (T17), verbatim:
   "im trying and feels good, you can continue". T18 launched.
+- L17 T18's worker stopped before editing: the app's "Details page" is
+  the "Fill in missing details" review of untagged local files, not the
+  playing track; S10's "replaces the Details page" was the parent's error
+  in L12. Options: A both in one tab, B the tab is the playing track and
+  the review stays a page, C the tab is the review. User, verbatim: "go
+  with b". Year, format, plays and date added are not sent by the core:
+  hidden until P10 (rule 5).
