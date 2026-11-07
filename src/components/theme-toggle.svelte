@@ -32,7 +32,7 @@
 
     const trigger = $derived(
         chrome
-            ? "inline-grid size-7 place-items-center rounded-md text-titlebar-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:bg-foreground/10"
+            ? "relative inline-grid h-full w-10 place-items-center text-titlebar-foreground transition-colors hover:text-foreground focus-visible:outline-none before:absolute before:inset-x-[3px] before:inset-y-1.5 before:rounded-md before:transition-colors hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 [&>svg]:relative"
             : "inline-grid size-9 place-items-center rounded-md border transition-colors hover:bg-accent",
     );
 </script>

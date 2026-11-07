@@ -43,22 +43,22 @@
 />
 
 {#if shown}
-    <div class="relative">
+    <div class="relative flex">
         <button
             type="button"
-            class="text-titlebar-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/10 relative inline-grid size-7 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none
-                   {open ? 'bg-foreground/10 text-foreground' : ''}"
+            class="text-titlebar-foreground hover:text-foreground hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 relative inline-grid h-full w-10 shrink-0 place-items-center transition-colors before:absolute before:inset-x-[3px] before:inset-y-1.5 before:rounded-md before:transition-colors focus-visible:outline-none [&>svg]:relative
+                   {open ? 'text-foreground before:bg-foreground/10' : ''}"
             aria-label={label}
             title={label}
             aria-expanded={open}
             onclick={() => (open = !open)}
         >
             {#if pending > 0}
-                <LoaderIcon class="size-[15px] animate-spin" />
+                <LoaderIcon class="size-4 animate-spin" />
             {:else if failed > 0}
-                <AlertIcon class="size-[15px]" />
+                <AlertIcon class="size-4" />
             {:else}
-                <DownloadIcon class="size-[15px]" />
+                <DownloadIcon class="size-4" />
             {/if}
 
             <!--
@@ -68,7 +68,7 @@
             -->
             {#if pending > 1}
                 <span
-                    class="bg-primary text-primary-foreground absolute -right-0.5 -bottom-0.5 grid min-w-3.5 place-items-center rounded-full px-[3px] text-[9px] leading-[14px] font-semibold tabular-nums"
+                    class="bg-primary text-primary-foreground absolute right-1 bottom-1.5 grid min-w-3.5 place-items-center rounded-full px-[3px] text-[9px] leading-[14px] font-semibold tabular-nums"
                 >
                     {pending}
                 </span>
@@ -87,7 +87,7 @@
             ></button>
 
             <div
-                class="bg-popover text-popover-foreground absolute right-0 z-50 mt-1 flex max-h-[26rem] w-[22rem] flex-col overflow-hidden rounded-lg border shadow-lg"
+                class="bg-popover text-popover-foreground absolute top-full right-0 z-50 mt-1 flex max-h-[26rem] w-[22rem] flex-col overflow-hidden rounded-lg border shadow-lg"
             >
                 <header
                     class="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2"

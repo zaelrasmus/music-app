@@ -22,6 +22,11 @@
      * the inert middle, never on a control. Tauri also handles double-click to
      * maximise on those same regions, which is the gesture people reach for
      * without being told.
+     *
+     * Every button on the bar is a 40px square (design/header-layout/
+     * 02-one-grid-40.html); the window controls are wider, 44px, so their
+     * glyphs get more room between them. The hover shape is a pill inset inside each
+     * button; the whole button is the hit area.
      */
 
     const TOGGLE_LABELS = {
@@ -35,7 +40,7 @@
 
 <header
     data-tauri-drag-region
-    class="bg-titlebar flex h-9 shrink-0 items-center gap-1 pl-1.5"
+    class="bg-titlebar flex h-10 shrink-0 items-stretch pl-1"
 >
     <!--
       The one control that has to live here. Hiding the sidebar removes every
@@ -44,27 +49,34 @@
     -->
     <button
         type="button"
-        class="text-titlebar-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/10 inline-grid size-7 shrink-0 place-items-center rounded-md transition-colors focus-visible:outline-none"
+        class="text-titlebar-foreground hover:text-foreground hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 relative inline-grid h-full w-10 shrink-0 place-items-center transition-colors before:absolute before:inset-x-[3px] before:inset-y-1.5 before:rounded-md before:transition-colors focus-visible:outline-none [&>svg]:relative"
         aria-label={toggleLabel}
         title="{toggleLabel}  (Ctrl+B)"
         onclick={() => sidebar.cycle()}
     >
         {#if sidebar.mode === "expanded"}
-            <PanelLeftCloseIcon class="size-[15px]" />
+            <PanelLeftCloseIcon class="size-4" />
         {:else if sidebar.mode === "icons"}
-            <PanelLeftDashedIcon class="size-[15px]" />
+            <PanelLeftDashedIcon class="size-4" />
         {:else}
-            <PanelLeftIcon class="size-[15px]" />
+            <PanelLeftIcon class="size-4" />
         {/if}
     </button>
 
     <div data-tauri-drag-region class="h-full flex-1"></div>
 
-    <div class="flex shrink-0 items-center gap-0.5 pr-1">
+    <div class="flex shrink-0 items-stretch">
         <!-- Only present while there is something to report. -->
         <ActivityButton />
         <ThemeToggle chrome />
     </div>
+
+    <!--
+      The app's buttons on one side, the window's on the other. A hairline
+      says it with less room than a gap; it is decoration, so hidden from
+      assistive tech.
+    -->
+    <div class="bg-border mx-1 h-6 w-px shrink-0 self-center" aria-hidden="true"></div>
 
     <WindowControls />
 </header>

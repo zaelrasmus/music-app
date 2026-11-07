@@ -4,21 +4,64 @@
     /**
      * Minimise, maximise and close.
      *
-     * The glyphs are hand-drawn rather than taken from the icon set. Window
-     * controls are the one place where matching the platform matters more than
-     * matching the app: these are 10px square, crosshair-thin, and sit at the
-     * exact size Windows draws them, because a rounded lucide `x` at this size
-     * reads as a button someone forgot to style.
+     * The glyphs are drawn for this bar (design/window-controls/03-soft.html)
+     * rather than taken from Windows or from Lucide: a square with soft
+     * corners, and a minus and an X shorter than the box they sit in, all with
+     * round caps. Round caps keep them in the same family as the app's Lucide
+     * icons; the shorter strokes keep them quieter than Lucide's, which at this
+     * size read heavier than the window controls people are used to.
      *
-     * Sizing is fixed in pixels for the same reason -- these have to line up
-     * with the physical corner of the screen when maximised, and a rem-based
-     * size would drift with the font scale.
+     * Drawn on a 12px grid and shown at 12px, so the 1.25 stroke is 1.25
+     * screen pixels; at 10px they read too small next to the titlebar icons.
+     *
+     * 44px wide: wider than the 40px titlebar buttons
+     * (design/header-layout/02-one-grid-40.html) so the three glyphs get more
+     * room between them, a little under Windows' own 46px. The width is fixed
+     * in pixels -- these have to line up with the physical corner of the
+     * screen when maximised, and a rem-based size would drift with the font
+     * scale.
+     *
+     * The hover fills the whole button, edge to edge, as window controls do.
+     * An inset pill like the other titlebar buttons was tried and read wrong
+     * here: these belong to the window, not to the app.
      */
 
-    /** Close is the only one that gets a colour, and only on hover. */
     const base =
-        "inline-grid h-9 w-[46px] place-items-center text-titlebar-foreground transition-colors duration-75 hover:bg-foreground/10 active:bg-foreground/[0.16] focus-visible:outline-none focus-visible:bg-foreground/10";
+        "inline-grid h-10 w-[44px] place-items-center text-titlebar-foreground transition-colors duration-75 hover:bg-foreground/10 hover:text-foreground active:bg-foreground/[0.16] focus-visible:outline-none focus-visible:bg-foreground/10";
+
+    /**
+     * Close is the only control with a colour: its glyph turns red on hover
+     * rather than the whole button, which is calmer than Windows' red block
+     * and still says "this one is different".
+     */
+    const close = `${base} hover:!text-destructive focus-visible:!text-destructive`;
 </script>
+
+{#snippet glyph(shape: "minimise" | "maximise" | "restore" | "close")}
+    <svg
+        width="12"
+        height="12"
+        viewBox="0 0 12 12"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.25"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+    >
+        {#if shape === "minimise"}
+            <path d="M2.5 6h7" />
+        {:else if shape === "maximise"}
+            <rect x="2" y="2" width="8" height="8" rx="2.5" />
+        {:else if shape === "restore"}
+            <!-- The standard "restore down": front square bottom-left, the one behind peeking out top-right. -->
+            <rect x="1.75" y="3.75" width="6.5" height="6.5" rx="2" />
+            <path d="M4 1.75h4.25a2 2 0 0 1 2 2V8" />
+        {:else}
+            <path d="M3 3l6 6M9 3L3 9" />
+        {/if}
+    </svg>
+{/snippet}
 
 <!--
   No drag region here: a drag started on a button would move the window instead
@@ -33,11 +76,8 @@
         title="Minimise"
         onclick={() => chrome.minimize()}
     >
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M0 5h10" stroke="currentColor" stroke-width="1" />
-        </svg>
+        {@render glyph("minimise")}
     </button>
-
     <button
         type="button"
         class={base}
@@ -45,49 +85,15 @@
         title={chrome.maximized ? "Restore" : "Maximise"}
         onclick={() => chrome.toggleMaximize()}
     >
-        {#if chrome.maximized}
-            <!-- Two offset squares: the standard "restore down" glyph. -->
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-                <path
-                    d="M2.5 2.5V0.5h7v7h-2"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1"
-                />
-                <rect
-                    x="0.5"
-                    y="2.5"
-                    width="7"
-                    height="7"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1"
-                />
-            </svg>
-        {:else}
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-                <rect
-                    x="0.5"
-                    y="0.5"
-                    width="9"
-                    height="9"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1"
-                />
-            </svg>
-        {/if}
+        {@render glyph(chrome.maximized ? "restore" : "maximise")}
     </button>
-
     <button
         type="button"
-        class="{base} hover:!bg-destructive hover:!text-destructive-foreground active:!bg-destructive/85"
+        class={close}
         aria-label="Close"
         title="Close"
         onclick={() => chrome.close()}
     >
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M0 0l10 10M10 0L0 10" stroke="currentColor" stroke-width="1" />
-        </svg>
+        {@render glyph("close")}
     </button>
 </div>

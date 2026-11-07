@@ -187,7 +187,7 @@
 
 <style>
     .fs-root {
-        --fs-titlebar-h: 2.25rem;
+        --fs-titlebar-h: 2.5rem;
         --fs-control: 110ms;
         --fs-quick: 150ms;
         --fs-base: 200ms;
