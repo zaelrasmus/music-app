@@ -13,9 +13,11 @@
 		max: number;
 		onScrub: (value: number) => void;
 		label: string;
+		/** The played part's colour (a CSS colour), over the default greys: the adaptive colour (S45b). */
+		fill?: string;
 	}
 
-	let { value, max, onScrub, label }: Props = $props();
+	let { value, max, onScrub, label, fill }: Props = $props();
 
 	let bar = $state<HTMLDivElement | null>(null);
 	let dragging = $state(false);
@@ -89,6 +91,7 @@
 				? ''
 				: 'transition-[width,background-color] duration-control ease-standard motion-reduce:transition-none'}"
 			style:width="{fraction * 100}%"
+			style:background-color={fill}
 		></div>
 	</div>
 

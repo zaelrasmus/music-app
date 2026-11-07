@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { reducedMotion } from "../../../fullscreen/shared/motion.svelte";
 	import { rightPanel } from "../right-panel.svelte";
-	import { soundCover } from "./sound.svelte";
+	import { soundAdaptive, soundCover } from "./sound.svelte";
 	import SoundEqualizer from "./SoundEqualizer.svelte";
 	import SoundLevels from "./SoundLevels.svelte";
 	import SoundMeters from "./SoundMeters.svelte";
@@ -36,9 +36,14 @@
 	 * equalizer stays (a control, not a picture), without its spectrum.
 	 *
 	 * The equalizer draws its own heading, since it carries the On/Off switch.
+	 *
+	 * With adaptive colour on Sound (S45b) the lit colour is `--adaptive`, so
+	 * the EQ curve and the tempo lights crossfade with the player bar on a
+	 * song change; the canvases (meters, scope) take the palette.
 	 */
 
 	const cover = $derived(soundCover());
+	const adaptiveInk = $derived(soundAdaptive());
 </script>
 
 {#snippet heading(title: string)}
@@ -47,7 +52,7 @@
 
 <div
 	class="flex flex-col gap-10"
-	style:--sound-on={cover ? cover.vivid : "var(--foreground)"}
+	style:--sound-on={adaptiveInk ? "var(--adaptive)" : cover ? cover.vivid : "var(--foreground)"}
 	style:--sound-on2={cover ? cover.vivid2 : "var(--foreground)"}
 	style:--sound-glow={cover ? 16 : 0}
 	style:--sound-fill={cover

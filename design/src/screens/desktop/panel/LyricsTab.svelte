@@ -6,6 +6,7 @@
 	import { fullscreen } from "../../fullscreen/fullscreen.svelte";
 	import { reducedMotion } from "../../fullscreen/shared/motion.svelte";
 	import LyricsPicker from "./lyrics/LyricsPicker.svelte";
+	import { adaptive } from "../adaptive.svelte";
 	import LyricsToolbar from "./lyrics/LyricsToolbar.svelte";
 	import { lyricsTools } from "./lyrics/lyrics-tools.svelte";
 	import { rightPanel } from "./right-panel.svelte";
@@ -29,6 +30,11 @@
 	 * column cannot scroll it down to `FOLLOW_AT` yet), moving with it, lit only
 	 * while the follow holds the line. Every backdrop fades the column's
 	 * top and bottom edges, so lines dissolve instead of being cut.
+	 *
+	 * Adaptive colour on the lyrics (S45b) lights the Spotlight in the
+	 * playing cover's colour (`--adaptive`, a little stronger than the white
+	 * light so the hue reads); the lines keep their greys. Cover, Mono and
+	 * Plain are left as they are: Cover already is the cover.
 	 */
 
 	/** Where the sung line is kept, as a share of the column's height. */
@@ -56,6 +62,10 @@
 	let spotY = $state<number | null>(null);
 	/** Spotlight's height: about three lines. */
 	const SPOT_HEIGHT = 170;
+	/** The Spotlight's light at its centre: white, or the adaptive colour (S45b). */
+	const spotInk = $derived(
+		adaptive.on("lyrics") ? "color-mix(in oklab, var(--adaptive) 14%, transparent)" : "color-mix(in oklab, var(--foreground) 9%, transparent)",
+	);
 
 	function measureSpot() {
 		if (!scroller || !column || rightPanel.lyricsBackdrop !== "spotlight") return;
@@ -178,7 +188,7 @@
 				class="pointer-events-none absolute inset-x-0 motion-safe:transition-[top,opacity] motion-safe:duration-slow motion-safe:ease-standard"
 				style:top="{spotY - SPOT_HEIGHT / 2}px"
 				style:height="{SPOT_HEIGHT}px"
-				style:background-image="radial-gradient(ellipse 60% 50% at 50% 50%, color-mix(in oklab, var(--foreground) 9%, transparent), transparent)"
+				style:background-image="radial-gradient(ellipse 60% 50% at 50% 50%, {spotInk}, transparent)"
 				style:opacity={synced && lyricsTools.following && active >= 0 ? 1 : 0}
 				aria-hidden="true"
 			></div>

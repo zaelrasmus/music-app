@@ -16,6 +16,7 @@
 		type SoundColour,
 		type SoundPlace,
 	} from "./right-panel.svelte";
+	import { soundAdaptive } from "./sound/sound.svelte";
 
 	/*
 	 * The lab panel's "Right panel" section: docked, floating or hybrid, open
@@ -77,6 +78,9 @@
 			options={soundColours}
 			bind:value={() => rightPanel.soundColour, (v) => (rightPanel.soundColour = v)}
 		/>
+		{#if soundAdaptive()}
+			<p class="hint">Adaptive colour drives the Sound tab now (S45); this switch applies with Adaptive colour Off or its Sound tab toggle off.</p>
+		{/if}
 		<Segmented label="Sound" options={soundPlaces} bind:value={() => rightPanel.soundPlace, (v) => (rightPanel.soundPlace = v)} />
 		<Segmented label="Meters" options={metersStyles} bind:value={() => rightPanel.meters, (v) => (rightPanel.meters = v)} />
 		<Slider

@@ -9,6 +9,7 @@
 	import type { Tag } from "../../data/tags.svelte";
 	import type { Track } from "../../data/tracks";
 	import CoverArt from "../shared/CoverArt.svelte";
+	import { adaptive } from "./adaptive.svelte";
 	import PlayingBars from "../shared/PlayingBars.svelte";
 	import TagChip from "./library/TagChip.svelte";
 	import RhythmBars from "./rhythm/RhythmBars.svelte";
@@ -128,7 +129,7 @@
 
 				{#if isCurrent}
 					<span class="absolute inset-0 grid place-items-center rounded-md bg-black/55 text-white" aria-hidden="true">
-						<PlayingBars animate={isPlaying} live />
+						<PlayingBars animate={isPlaying} live accent={adaptive.on("playingBars")} />
 					</span>
 				{:else}
 					<!-- The hover play overlay. -->

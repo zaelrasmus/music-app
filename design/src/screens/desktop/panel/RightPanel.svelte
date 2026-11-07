@@ -6,6 +6,7 @@
 	import X from "@lucide/svelte/icons/x";
 	import { untrack, type Component } from "svelte";
 	import { coverGradient, coverSeed } from "../../../data/cover";
+	import { adaptive } from "../adaptive.svelte";
 	import { player } from "../../../data/player.svelte";
 	import { fullscreen } from "../../fullscreen/fullscreen.svelte";
 	import { reducedMotion } from "../../fullscreen/shared/motion.svelte";
@@ -323,6 +324,21 @@
 			style:background-image={coverGradient(coverSeed(player.track))}
 			style:opacity={coverStrength / 100}
 			aria-hidden="true"
+		></div>
+	{/if}
+
+	<!--
+	  Adaptive colour, Ambient (S45c): a faint tint of the playing cover's
+	  colour over every tab, strongest at the top (`--adaptive-panel-tint`)
+	  and half that at the foot; it crossfades with the rest on a song
+	  change. Above the quiet tint's blurred cover, which keeps its slider.
+	-->
+	{#if adaptive.on("panelTint") && player.track}
+		<div
+			class="pointer-events-none absolute inset-0"
+			style:background-image="linear-gradient(to bottom, color-mix(in oklab, var(--adaptive-glow) var(--adaptive-panel-tint), transparent), color-mix(in oklab, var(--adaptive-glow) calc(var(--adaptive-panel-tint) / 2), transparent))"
+			aria-hidden="true"
+			data-adaptive-tint
 		></div>
 	{/if}
 

@@ -21,9 +21,14 @@
 	 * The height comes from the bar's scale; bars get thinner and closer as it
 	 * shrinks, and the lyric start ticks are dropped below `TICKS_MIN`, where
 	 * a 2px tick under 20px of peaks reads as noise rather than a mark.
+	 *
+	 * `accent` (adaptive colour, S45b): the played part and its ticks take
+	 * `--adaptive`, read on each frame like the theme's colours, so its
+	 * crossfade on a song change shows here too. The playhead stays the
+	 * foreground.
 	 */
 
-	let { height }: { height: number } = $props();
+	let { height, accent = false }: { height: number; accent?: boolean } = $props();
 
 	const TICKS_MIN = 24;
 	/** Thin bars at small heights keep the peaks' shape readable instead of a solid block. */
@@ -72,6 +77,7 @@
 		const css = getComputedStyle(canvas);
 		const fg = css.getPropertyValue("--foreground").trim() || "white";
 		const muted = css.getPropertyValue("--muted-foreground").trim() || "gray";
+		const played = (accent && css.getPropertyValue("--adaptive").trim()) || fg;
 
 		const count = Math.max(1, Math.floor(w / step));
 		const key = `${track.id}:${count}`;
@@ -97,13 +103,13 @@
 			const up = Math.max(1, p * (base - 1));
 			const down = Math.max(1, p * (waveH - base - 1));
 			const isPlayed = x + bar <= playX;
-			let color = isPlayed ? fg : muted;
+			let color = isPlayed ? played : muted;
 			let alpha = isPlayed ? 1 : 0.4;
 			if (hoverX !== null) {
 				// The span the click would jump over: ahead brightens the muted part, behind fades the played part.
 				const inPreview = hoverX > playX ? x > playX && x < hoverX : x >= hoverX && x < playX;
 				if (inPreview) {
-					color = hoverX > playX ? muted : fg;
+					color = hoverX > playX ? muted : played;
 					alpha = hoverX > playX ? 0.85 : 0.5;
 				}
 			}
@@ -117,7 +123,7 @@
 		if (ticks) {
 			for (const at of lineStarts) {
 				const x = (at / Math.max(player.durationSecs, 1)) * w;
-				ctx.fillStyle = x <= playX ? fg : muted;
+				ctx.fillStyle = x <= playX ? played : muted;
 				ctx.globalAlpha = x <= playX ? 0.7 : 0.5;
 				ctx.fillRect(Math.round(x), h - 2, 1, 2);
 			}

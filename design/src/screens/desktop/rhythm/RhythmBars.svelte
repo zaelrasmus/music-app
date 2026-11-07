@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { analyser, BINS } from "../../../data/analyser";
 	import { fitCanvas, onFrame, reducedMotion } from "../../fullscreen/shared/motion.svelte";
+	import { adaptive } from "../adaptive.svelte";
 	import { playerBar } from "../player-bar/player-bar.svelte";
 
 	/**
@@ -12,7 +13,9 @@
 	 *
 	 * - Monochrome (S2): the foreground read from the theme on each frame, at
 	 *   `subtle` / `strong` alpha as the player bar's "Rhythm" switch says
-	 *   (`playerBar.rhythm`, S25d). Off mounts nothing.
+	 *   (`playerBar.rhythm`, S25d). Off mounts nothing. With adaptive colour
+	 *   on the playing bars (S45b) the colour is `--adaptive` instead: both
+	 *   places this draws in are the playing source's.
 	 * - One bar per `pitch` px of the measured width, `minBars` to `maxBars`,
 	 *   so a narrow place gets fewer bars rather than thinner ones. Each bar
 	 *   averages the analyser bands under it, highs lifted (the feed's treble
@@ -113,7 +116,11 @@
 		flat = loudest < 0.002;
 		if (flat) return;
 
-		ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--foreground").trim() || "white";
+		const style = getComputedStyle(canvas);
+		ctx.fillStyle =
+			(adaptive.on("playingBars") && style.getPropertyValue("--adaptive").trim()) ||
+			style.getPropertyValue("--foreground").trim() ||
+			"white";
 		ctx.globalAlpha = strength;
 		const step = width / bars;
 		const bar = Math.max(1, step - GAP);

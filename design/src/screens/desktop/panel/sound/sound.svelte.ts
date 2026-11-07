@@ -2,6 +2,7 @@ import { coverSeed } from "../../../../data/cover";
 import { type Palette, paletteFor } from "../../../../data/palette";
 import { player } from "../../../../data/player.svelte";
 import { onFrame } from "../../../fullscreen/shared/motion.svelte";
+import { adaptive } from "../../adaptive.svelte";
 import { rightPanel } from "../right-panel.svelte";
 
 /**
@@ -38,9 +39,21 @@ export function onSoundFrame(draw: (now: number, dt: number) => void) {
  * in Mono (or with nothing playing). Reactive when read in a `$derived`, so
  * pieces can read it themselves and stay free of props (the meters' two
  * styles are swapped without touching their host).
+ *
+ * Adaptive colour on Sound (S45b) sits above the switch: while it applies
+ * and the cover has a colour, the palette is the playing track's, its
+ * chroma scaled by Intensity, in Mono and Cover alike. Off (or a grey
+ * cover), the switch decides as before.
  */
 export function soundCover(): Palette | null {
-	return rightPanel.soundColour === "cover" && player.track ? paletteFor(coverSeed(player.track)) : null;
+	if (!player.track) return null;
+	if (soundAdaptive()) return paletteFor(coverSeed(player.track), adaptive.intensity / 100);
+	return rightPanel.soundColour === "cover" ? paletteFor(coverSeed(player.track)) : null;
+}
+
+/** True while adaptive colour drives the Sound pieces (S45b); `SoundSections` then takes the crossfading `--adaptive`. */
+export function soundAdaptive(): boolean {
+	return adaptive.on("sound") && adaptive.colour !== null && player.track !== null;
 }
 
 /** The canvas colours for one frame: the theme's two greys, or the cover's palette. */

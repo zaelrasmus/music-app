@@ -12,14 +12,18 @@
 	 * the feed settles after a pause. Reduced motion keeps the CSS mark as
 	 * it is. Without `live` nothing here runs: the other screens draw the
 	 * mark exactly as before.
+	 *
+	 * `accent` (desktop, adaptive colour S45b) paints the bars in
+	 * `--adaptive` instead of the inherited text colour.
 	 */
 	interface Props {
 		animate?: boolean;
 		live?: boolean;
+		accent?: boolean;
 		class?: string;
 	}
 
-	let { animate = true, live = false, class: className = "" }: Props = $props();
+	let { animate = true, live = false, accent = false, class: className = "" }: Props = $props();
 
 	/** The frozen height, as the CSS mark's paused state. */
 	const FLOOR = 0.35;
@@ -61,7 +65,12 @@
 	});
 </script>
 
-<span class="flex h-3 items-end gap-[2px] {className}" aria-hidden="true" data-animate={animate && !driven}>
+<span
+	class="flex h-3 items-end gap-[2px] {className}"
+	style:color={accent ? "var(--adaptive)" : undefined}
+	aria-hidden="true"
+	data-animate={animate && !driven}
+>
 	<i bind:this={bars[0]} style="--delay: 0ms; --peak: 100%"></i>
 	<i bind:this={bars[1]} style="--delay: -160ms; --peak: 60%"></i>
 	<i bind:this={bars[2]} style="--delay: -320ms; --peak: 85%"></i>

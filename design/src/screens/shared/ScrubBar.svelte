@@ -16,9 +16,11 @@
 		compact?: boolean;
 		/** Width classes; the caller owns them. */
 		class?: string;
+		/** The played part's colour (a CSS colour), over the default greys; the desktop's adaptive colour (S45b). */
+		fill?: string;
 	}
 
-	let { value, max, onScrub, onCommit, label, compact = false, class: className = "w-full" }: Props = $props();
+	let { value, max, onScrub, onCommit, label, compact = false, class: className = "w-full", fill }: Props = $props();
 
 	let bar = $state<HTMLDivElement | null>(null);
 	let dragging = $state(false);
@@ -96,6 +98,7 @@
 				? ''
 				: 'transition-[width,background-color] duration-control ease-standard'}"
 			style:width="{fraction * 100}%"
+			style:background-color={fill}
 		></div>
 	</div>
 

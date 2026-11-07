@@ -784,6 +784,35 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
     cover's second colour when the palette has one, else the same
     colour; its own strength slider. Same fade-in gate as the main glow.
     No layout change.
+- S45 Adaptive colour from the playing song's cover (lab), L97-L98.
+  User: "I want to do another thing, this is a idea i have to a config in
+  the app to adaptative theme or colours, which means the colors change
+  depending of the cover of the current song playing. But we need to think
+  what area or places the color should change, i need your UX experiencie
+  to guide me here. I was thinking places like the player bar slider,
+  volume, the spotlight in the lyrics, the eq equalizer and sounds, we
+  should change the text or the background subtle of the app? Maybe that
+  is some layers, maybe a config to adjust each layer, what your think?"
+  then "yeah, build this, all the needs, but you can skip layer 3".
+  - (a) Colour means "what is playing now": taken from the playing
+    track's cover (dominant colour, lifted to read as light like S43c's
+    `light`; a near-grey cover stays white).
+  - (b) Layer 1, Playback accents: the seek bar's played part, the volume
+    fill, the playing bars on the current row (lists and sidebar), the
+    lyrics spotlight on the current line, the EQ curve / sound meters /
+    tempo lights. Unifies the existing per-feature Cover options where
+    they exist.
+  - (c) Layer 2, Ambient, very subtle (about 3-6 %): a soft wash behind
+    the player bar coming from its cover, and the right panel tint.
+  - (d) Layer 3 skipped (L98): no colour on body text, selection / focus
+    / toggles, the Play button or the whole window background, and no
+    settings for them.
+  - (e) Rules: crossfade on song change (about 600-800 ms, tunable);
+    on a playlist page the backdrop keeps the playlist's colour and the
+    song's colour stays on the playback controls.
+  - (f) Configuration: app-level Adaptive colour Off / Accents / Accents
+    + Ambient with an Intensity slider; in the lab, one toggle per
+    element and the transition time.
 
 ## Tasks
 
@@ -1366,7 +1395,35 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
       lab check 0/0 (parent re-ran); parent viewed the Play spot shot;
       t48 and t48b files deleted by name. No verifier (L88). Not seen:
       light, Mica, Tint, Gradient covers, live switching; layout parity
-      with db199e2 checked by measurement only. Commit: see L96.
+      with db199e2 checked by measurement only. Commit: f442523.
+- [x] T49 (S45 a-f) Adaptive colour: store + lab section (level,
+      intensity, per-element toggles, transition), colour from the playing
+      cover, Layer 1 accents and Layer 2 ambient wired. Route:
+      gentle-ai-worker mw5qj53s-2-uwed (killed by a terminal crash while
+      bisecting a suspected page hang; it had commented out the
+      `CSS.registerProperty` calls), continued by mw5r170c-1-q4b1: calls
+      restored, no hang reproduced (Off, Ambient + Sound, Ambient +
+      Lyrics, 8s each), `?adaptiveGrey=1` test toggle added (lab covers
+      all have chroma 0.16, so the grey rule never triggers on its own),
+      RightPanelLabSection hint, REPLICATION.md "Adaptive colour".
+      Files: `screens/desktop/adaptive.svelte.ts`, `AdaptiveLabSection`,
+      seek / volume via ScrubBar `fill`, PlayerWaveform `accent`,
+      PlayingBars `accent`, RhythmBars, Lyrics Spotlight (adaptive at
+      14%), Sound `--sound-on` + canvas palette, player bar wash, panel
+      tint. Measured (CDP): seek green -> purple on song change; wash
+      6% fades out by ~420px; panel tint 5% -> 2.5%; Play, body text and
+      window background identical across Off / Accents / Ambient;
+      crossfade ~280-950ms at 700; playlist backdrop pixels identical
+      Off vs Accents; Intensity 50 halfway to white; per-place toggles
+      and saving work. Existing Sound colour, panel tint and lyrics
+      background options kept (L65). Check: lab check 0/0 (parent
+      re-ran); parent viewed Ambient + Sound and the after-change Lyrics
+      shot; t49 and t49b files deleted by name; orphan headless Edge
+      (t49 profile) stopped. No verifier (L88). Open: a grey cover gives
+      a solid white seek, unlike Off (55% foreground); seek / volume
+      trail the crossfade by ~150ms; canvases switch instantly. Not
+      seen: light theme, reduced motion, Edge / Waveform seek, live lab
+      switching. Commit: see L99.
 - [ ] T5 (S6) Rail keeps Show/Sort from expanded mode. Deferred (`odd/later.md`).
 - [ ] T6 (S5) Bring the sidebar to the app. Not decided. Needs a pinned field in
       the core's `Playlist` (`src-tauri/core/src/playlists.rs`): stored data,
@@ -1994,4 +2051,19 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
   expands too the title of the playlist and the count songs. And maybe add
   another spot of glow so i can test it". Recorded as S44, built as T48.
 - L96 T48 committed by the parent after a third terminal crash (worker
+  relaunched as a continuation); commit f442523.
+- L97 User (2026-11-06), verbatim: "Ok, for now its looking good. I want
+  to do another thing, this is a idea i have to a config in the app to
+  adaptative theme or colours, which means the colors change depending of
+  the cover of the current song playing. But we need to think what area or
+  places the color should change, i need your UX experiencie to guide me
+  here. I was thinking places like the player bar slider, volume, the
+  spotlight in the lyrics, the eq equalizer and sounds, we should change
+  the text or the background subtle of the app? Maybe that is some layers,
+  maybe a config to adjust each layer, what your think?" Parent proposed
+  Layer 1 accents, Layer 2 ambient, Layer 3 places to keep neutral, the
+  rules, and app levels + lab toggles.
+- L98 User (2026-11-06), verbatim: "yeah, build this, all the needs, but
+  you can skip layer 3". Recorded as S45, built as T49.
+- L99 T49 committed by the parent after a fourth terminal crash (worker
   relaunched as a continuation).

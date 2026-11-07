@@ -6,6 +6,8 @@
 	import FullscreenPlayer from "../fullscreen/FullscreenPlayer.svelte";
 	import { fullscreen } from "../fullscreen/fullscreen.svelte";
 	import { titlebar } from "../../stages/desktop/titlebar.svelte";
+	import { adaptive } from "./adaptive.svelte";
+	import AdaptiveLabSection from "./AdaptiveLabSection.svelte";
 	import LibraryLabSection from "./library/LibraryLabSection.svelte";
 	import { pageLook } from "./library/library.svelte";
 	import LibraryView from "./LibraryView.svelte";
@@ -157,6 +159,7 @@
 <FullscreenLabSection />
 <LibraryLabSection />
 <PlaylistLabSection />
+<AdaptiveLabSection />
 
 <!--
   `isolate`: the screen's own z-indexes (a raised right panel, the title bar
@@ -165,6 +168,12 @@
 <div
 	class="relative isolate flex h-full w-full flex-col overflow-hidden text-foreground"
 	style:background="var(--window-surface, var(--background))"
+	style:--adaptive-source={adaptive.rootStyle.source}
+	style:--adaptive-glow={adaptive.rootStyle.glow}
+	style:--adaptive={adaptive.rootStyle.ink}
+	style:--adaptive-bar-wash={adaptive.rootStyle.barWash}
+	style:--adaptive-panel-tint={adaptive.rootStyle.panelTint}
+	style:transition={adaptive.rootStyle.transition}
 >
 	<!-- The app's `titlebar.svelte`, minus the window controls the stage draws. -->
 	<div

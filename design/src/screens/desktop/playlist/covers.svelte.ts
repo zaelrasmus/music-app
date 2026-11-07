@@ -210,7 +210,8 @@ function capped(colour: Oklch): string {
 /** The Hint glow's least OKLCH lightness: a dark cover's colour still reads as light, not shade (S43c). */
 const LIGHT_FLOOR = 0.72;
 
-function lit(colour: Oklch): string {
+/** The colour lifted to `LIGHT_FLOOR`, hex. Also the adaptive colour's lift (S45a, `adaptive.svelte.ts`). */
+export function lit(colour: Oklch): string {
 	return oklchHex({ ...colour, l: Math.max(colour.l, LIGHT_FLOOR) });
 }
 

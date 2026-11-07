@@ -8,6 +8,7 @@
 	import { player } from "../../../data/player.svelte";
 	import CoverArt from "../../shared/CoverArt.svelte";
 	import PlayingBars from "../../shared/PlayingBars.svelte";
+	import { adaptive } from "../adaptive.svelte";
 	import ChoiceMenu from "../library/ChoiceMenu.svelte";
 	import { addToLibrary, inLibrary, playSong, songMenu } from "./actions";
 
@@ -68,7 +69,7 @@
 		<span class="cover-box" class:wide>
 			<CoverArt seed={resultSeed(song)} class="cover-art" glyph={false} />
 			{#if current}
-				<span class="overlay shown" aria-hidden="true"><PlayingBars animate={playing} live /></span>
+				<span class="overlay shown" aria-hidden="true"><PlayingBars animate={playing} live accent={adaptive.on("playingBars")} /></span>
 			{:else}
 				<span class="overlay" aria-hidden="true"><Play class="play-icon" /></span>
 			{/if}

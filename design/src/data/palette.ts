@@ -31,20 +31,25 @@ export type Palette = {
 	vivid2Alpha: (alpha: number) => string;
 };
 
-export function paletteFor(seed: string): Palette {
+/**
+ * `strength` (0-1, default 1) scales every chroma: 0 is the same lightnesses
+ * in grey. The desktop's adaptive colour Intensity (S45) uses it.
+ */
+export function paletteFor(seed: string, strength = 1): Palette {
 	const h = hash(seed || "untitled");
 	const hue = h % 360;
 	const shift = 24 + ((h >>> 9) % 44);
 	const hue2 = (hue + shift) % 360;
+	const c = (chroma: number) => +(chroma * Math.min(1, Math.max(0, strength))).toFixed(4);
 	return {
 		hue,
 		hue2,
-		vivid: `oklch(0.74 0.14 ${hue})`,
-		vivid2: `oklch(0.66 0.15 ${hue2})`,
-		mid: `oklch(0.52 0.12 ${hue})`,
-		deep: `oklch(0.2 0.05 ${hue})`,
-		deep2: `oklch(0.24 0.07 ${hue2})`,
-		vividAlpha: (alpha) => `oklch(0.74 0.14 ${hue} / ${alpha})`,
-		vivid2Alpha: (alpha) => `oklch(0.66 0.15 ${hue2} / ${alpha})`,
+		vivid: `oklch(0.74 ${c(0.14)} ${hue})`,
+		vivid2: `oklch(0.66 ${c(0.15)} ${hue2})`,
+		mid: `oklch(0.52 ${c(0.12)} ${hue})`,
+		deep: `oklch(0.2 ${c(0.05)} ${hue})`,
+		deep2: `oklch(0.24 ${c(0.07)} ${hue2})`,
+		vividAlpha: (alpha) => `oklch(0.74 ${c(0.14)} ${hue} / ${alpha})`,
+		vivid2Alpha: (alpha) => `oklch(0.66 ${c(0.15)} ${hue2} / ${alpha})`,
 	};
 }

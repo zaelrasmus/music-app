@@ -22,6 +22,7 @@
 	import { fullscreen } from "../fullscreen/fullscreen.svelte";
 	import CoverArt from "../shared/CoverArt.svelte";
 	import ScrubBar from "../shared/ScrubBar.svelte";
+	import { adaptive } from "./adaptive.svelte";
 	import { rightPanel } from "./panel/right-panel.svelte";
 	import EdgeSeek from "./player-bar/EdgeSeek.svelte";
 	import { CURRENT_GAPS, playerBar } from "./player-bar/player-bar.svelte";
@@ -66,6 +67,12 @@
 	 * that group (S27d): a status, so it never toggles; a click opens the
 	 * Queue tab scrolled to the timer. Compact Inline and Edge are the tight
 	 * rows, so there the moon goes without its time.
+	 *
+	 * Adaptive colour (S45): the seek's played part and the volume fill take
+	 * the playing cover's colour (Accents); Ambient adds a soft wash behind
+	 * the bar centred on the cover, `--adaptive-bar-wash` of the colour there
+	 * fading out over `WASH_REACH` px. Its centre is measured, so it follows
+	 * the cover in every layout and size. Play stays black and white (S45d).
 	 */
 
 	const lyricsOpen = $derived(rightPanel.showing("lyrics"));
@@ -93,6 +100,43 @@
 				: "Repeat off — the playlist stops at the end",
 	);
 	const volume = $derived(player.muted ? 0 : player.volume);
+	/** Adaptive colour (S45b): the seek's played part and the volume fill take the playing cover's colour. */
+	const seekFill = $derived(adaptive.on("seek") ? "var(--adaptive)" : undefined);
+	const volumeFill = $derived(adaptive.on("volume") ? "var(--adaptive)" : undefined);
+
+	/** How far the wash reaches sideways from the cover's centre, px. */
+	const WASH_REACH = 420;
+	let footer = $state<HTMLElement | null>(null);
+	let coverButton = $state<HTMLElement | null>(null);
+	/** The cover's centre in the bar, px from its left edge; null before it is measured. */
+	let washX = $state<number | null>(null);
+	const wash = $derived(adaptive.on("barWash") && player.track !== null);
+
+	function measureWash() {
+		if (!footer || !coverButton) {
+			washX = null;
+			return;
+		}
+		const bar = footer.getBoundingClientRect();
+		const cover = coverButton.getBoundingClientRect();
+		washX = cover.left + cover.width / 2 - bar.left;
+	}
+
+	// The cover moves with the layout, the size, the controls and the window's width.
+	$effect(() => {
+		if (!wash || !footer) return;
+		void playerBar.layout;
+		void playerBar.size;
+		void playerBar.controls;
+		void coverButton;
+		const observer = new ResizeObserver(measureWash);
+		observer.observe(footer);
+		const frame = requestAnimationFrame(measureWash);
+		return () => {
+			observer.disconnect();
+			cancelAnimationFrame(frame);
+		};
+	});
 	const scale = $derived(playerBar.scale);
 	const refined = $derived(playerBar.controls === "refined");
 	const waveform = $derived(playerBar.seek === "waveform");
@@ -121,6 +165,7 @@
 	{#if player.track}
 		<!-- The cover opens the track's details in the right panel; fullscreen is the button on the right (F). -->
 		<button
+			bind:this={coverButton}
 			type="button"
 			class="shrink-0 rounded-lg transition-opacity duration-quick ease-standard hover:opacity-85 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			aria-label="Track details"
@@ -250,7 +295,7 @@
 			<span>{formatTime(player.positionSecs)}</span>
 			<span class="invisible mt-0.5 text-(length:--pb-remain)" aria-hidden="true">−0:00</span>
 		</span>
-		<PlayerWaveform height={waveHeight} />
+		<PlayerWaveform height={waveHeight} accent={adaptive.on("seek")} />
 		<span class="{time} flex flex-col items-start leading-none" data-rhythm-quiet>
 			<span>{formatTime(player.durationSecs)}</span>
 			<span class="mt-0.5 text-(length:--pb-remain) whitespace-nowrap text-muted-foreground/70">
@@ -266,9 +311,9 @@
 
 {#snippet seekLine()}
 	{#if refined}
-		<PlayerSeek value={player.positionSecs} max={Math.max(player.durationSecs, 1)} label="Seek" onScrub={(v) => player.seek(v)} />
+		<PlayerSeek value={player.positionSecs} max={Math.max(player.durationSecs, 1)} label="Seek" fill={seekFill} onScrub={(v) => player.seek(v)} />
 	{:else}
-		<ScrubBar value={player.positionSecs} max={Math.max(player.durationSecs, 1)} label="Seek" onScrub={(v) => player.seek(v)} />
+		<ScrubBar value={player.positionSecs} max={Math.max(player.durationSecs, 1)} label="Seek" fill={seekFill} onScrub={(v) => player.seek(v)} />
 	{/if}
 {/snippet}
 
@@ -285,7 +330,7 @@
 	</button>
 
 	<!-- 102px at the default size: the app's volume width (ten percent over Spotify's 93px). -->
-	<ScrubBar class="w-(--pb-volume) shrink-0" compact value={volume} max={1} label="Volume" onScrub={(v) => player.setVolume(v)} />
+	<ScrubBar class="w-(--pb-volume) shrink-0" compact value={volume} max={1} label="Volume" fill={volumeFill} onScrub={(v) => player.setVolume(v)} />
 
 	
 {/snippet}
@@ -398,6 +443,7 @@
 {/snippet}
 
 <footer
+	bind:this={footer}
 	class="relative flex h-(--pb-bar) shrink-0 items-center gap-(--pb-gap-out) px-4 {playerBar.layout === 'edge' ? '' : 'border-t border-border/60'}"
 	style:--pb-bar="{scale.bar}px"
 	style:--pb-cover="{scale.cover}px"
@@ -420,6 +466,16 @@
 	style:--pb-split="{scale.split}px"
 	style:--pb-remain="{scale.remain}px"
 >
+	<!-- Ambient (S45c): the cover's colour as a faint light from the cover, behind everything, the rhythm bars included. -->
+	{#if wash && washX !== null}
+		<div
+			class="pointer-events-none absolute inset-0 -z-10"
+			style:background-image="radial-gradient(ellipse {WASH_REACH}px 180% at {washX}px 50%, color-mix(in oklab, var(--adaptive-glow) var(--adaptive-bar-wash), transparent), transparent)"
+			aria-hidden="true"
+			data-adaptive-wash
+		></div>
+	{/if}
+
 	<!-- First, so it sits behind everything; 9% / 16% of the foreground. -->
 	{#if playerBar.rhythm !== "off"}
 		<RhythmBackdrop strength={playerBar.rhythm === "strong" ? 0.16 : 0.09} />
@@ -446,6 +502,7 @@
 			max={Math.max(player.durationSecs, 1)}
 			label="Seek"
 			handleAtRest={refined}
+			fill={seekFill}
 			onScrub={(v) => player.seek(v)}
 		/>
 

@@ -22,6 +22,7 @@
 	import { byId, type Track } from "../../../data/tracks";
 	import CoverArt from "../../shared/CoverArt.svelte";
 	import PlayingBars from "../../shared/PlayingBars.svelte";
+	import { adaptive } from "../adaptive.svelte";
 	import HistoryMenu from "./queue/HistoryMenu.svelte";
 	import { rightPanel, type QueueView } from "./right-panel.svelte";
 
@@ -285,7 +286,7 @@
 				<span class="truncate text-xs leading-tight text-muted-foreground">{track.artist}</span>
 			</span>
 			{#if current}
-				<PlayingBars animate={player.playing} live class="mr-1 shrink-0 text-foreground" />
+				<PlayingBars animate={player.playing} live accent={adaptive.on("playingBars")} class="mr-1 shrink-0 text-foreground" />
 			{:else}
 				<span class="shrink-0 text-[11px] text-muted-foreground tabular-nums">{formatTime(track.durationSecs)}</span>
 			{/if}

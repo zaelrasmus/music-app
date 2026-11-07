@@ -3,6 +3,7 @@
 	import Play from "@lucide/svelte/icons/play";
 	import { player } from "../../../data/player.svelte";
 	import PlayingBars from "../../shared/PlayingBars.svelte";
+	import { adaptive } from "../adaptive.svelte";
 
 	/**
 	 * A playlist's play control on its cover (S38b, c): plays it from the
@@ -32,9 +33,9 @@
 
 {#if trackIds.length > 0}
 	{#if from && variant === "grid"}
-		<span class="bars-badge" aria-hidden="true"><PlayingBars animate={playing} live /></span>
+		<span class="bars-badge" aria-hidden="true"><PlayingBars animate={playing} live accent={adaptive.on("playingBars")} /></span>
 	{:else if from}
-		<span class="bars-cover" aria-hidden="true"><PlayingBars animate={playing} live /></span>
+		<span class="bars-cover" aria-hidden="true"><PlayingBars animate={playing} live accent={adaptive.on("playingBars")} /></span>
 	{/if}
 	<button
 		type="button"
