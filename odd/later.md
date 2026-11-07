@@ -1,0 +1,89 @@
+# Later
+
+Open work that is known and agreed to wait. Nothing here blocks a release.
+Each item names where it came from; the full context is in that document's
+`## Log`. Move an item into a feature document when it is picked up.
+
+## Fullscreen player (`odd/tasks/fullscreen-player.md`)
+
+### Tuning and polish
+
+- **Visualizer tuning by ear.** The automatic gain constants in
+  `src-tauri/core/src/visualizer.rs` are starting points: `REFERENCE_UP`
+  (attack, ~300 ms on a hit), `REFERENCE_DOWN` (release, ~3 s),
+  `HEADROOM_DB`, `RANGE_DB`, `REFERENCE_MIN_DB`, `BAND_CURVE`. Adjust after
+  more listening. (T13)
+- **Bass-heavy tracks draw the highs low.** The gain follows the single
+  loudest band. A separate reference for the low and high halves would fix
+  it if it bothers. (T13)
+- **A starved stream keeps `active` at 1.** The source pads with zeros, so
+  the bars fall but the "audio is arriving" signal stays on. Not visible
+  today. (T8 verify, D4)
+- **No analyser test at a rate other than 48 kHz.** The code reads the
+  device rate correctly; a test would pin it. (T8 verify)
+
+### Missing data in the app
+
+- **Likes (the heart).** The app stores no liked songs, so the fullscreen
+  player has no heart. Needs storage in the core first. (T10)
+- **Undo for removing one song from the queue.** The queue only changes
+  when the backend confirms, so putting a row back at its old position is
+  not reliable today. Clear already has Undo. (T10)
+- **Queue history is library-wide.** History shows "recently played" across
+  the app, not this queue's own past. A per-session history needs the core
+  to keep one. (T11)
+- **Queue "Reset".** The queue reference (ref E) had a Reset button; what it
+  should do was never defined, so it was left out. Decide first. (L17)
+
+### Playlist cover toggle (T14)
+
+- After an app restart the restored session does not know which playlist
+  it came from: the song cover shows until the playlist is played again.
+- Renaming a playlist while it plays hides the toggle until it is replayed.
+- The playlist cover may arrive a moment after the song cover when a
+  playlist starts.
+
+### Covers and colours
+
+- **CORS lines in the console.** Reading colours from a remote thumbnail
+  whose server sends no CORS header logs a browser error the code cannot
+  silence. The fallback works; only the log line remains. (T11)
+
+### Design lab
+
+- **The lab's 04 Mix is behind the app.** The changes from the live checks
+  (square cover with glow border, bottom bars and wave, blurred cover
+  backdrop, no lyric glow or sweep, queue History, cover toggle) were made
+  in the app only. Port them back if the lab stays the design source. (L17)
+
+### gpui-ce migration (`odd/tasks/gpui-migration.md`)
+
+- The fullscreen drawing (Svelte canvas) is rebuilt in gpui-ce; the audio
+  feed and its analysis in `music-core` are reused as they are. (S6, L9)
+
+## Sidebar (design lab, `design/src/screens/desktop/sidebar/`)
+
+- **The rail keeps the expanded list's choices.** User (2026-11-02): "if a
+  change the order or the sort in expanded mode, and then i go with icons
+  mode, the configuration maintains." Today the Top rail always shows pinned
+  playlists in pin order, whatever Show and Sort say. Agreed to wait.
+- **Pins need storage in the core** before the sidebar reaches the app: the
+  `Playlist` record (`src-tauri/core/src/playlists.rs`) has no pinned field.
+  The sort orders and the three kinds already exist in the data.
+
+## Project-wide, found along the way
+
+- **Flaky integration tests.** `core/tests/player_progress.rs` fails 1-4
+  network or timing tests per run, before and after the fullscreen player
+  (baseline in fullscreen-player L12): `a_local_file_still_seeks_natively`,
+  `a_saved_youtube_track_streams`,
+  `a_stream_can_be_seeked_and_reports_the_real_position`,
+  `a_streamed_track_is_cached_and_replays_without_the_network`,
+  `gapless_measurably_shortens_the_handover`. Also seen once:
+  `engine::reopen_audio_tests::the_decode_a_reopen_rebuilds_is_the_same_audio`
+  under a full parallel run (passes alone).
+- **Unused import warning** in `src-tauri/core/src/media_controls.rs:22`
+  (`Receiver`), seen in the Android build.
+- **Native review of the audio tap.** The native review binary is missing
+  here; when it is installed, review `f868f04` (the real-time audio tap) on
+  its own. An independent verify already found no blocking defects.

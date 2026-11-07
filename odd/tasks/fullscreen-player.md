@@ -331,6 +331,9 @@ Phase 4: second feedback round (S9).
   tap: 2 and 1 failures in two runs, all from the same network / timing
   family. The integration failures are pre-existing and environmental, not
   caused by T8. Baseline worktree removed.
+- L21 (2026-11-01) User: "the open task write down in the repo as later".
+  Every open item is listed in `odd/later.md` (project-wide list of later
+  work).
 - L20 (2026-11-01) User after the live check of T12-T14: "ok, it seems
   good. I can build and ship it?" Release checks: desktop build and tests
   ok; Svelte check 0 errors / 4 old warnings, build ok; Android core
