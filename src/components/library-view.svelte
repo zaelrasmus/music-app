@@ -4,37 +4,40 @@
     import PageShell from "$components/page-shell.svelte";
     import ListHeader from "$components/list-header.svelte";
     import EmptyState from "$components/empty-state.svelte";
-    import SearchField from "$components/search-field.svelte";
-    import SortControl from "$components/sort-control.svelte";
     import TrackRow from "$components/track-row.svelte";
     import VirtualList from "$components/virtual-list.svelte";
+    import LibraryTools from "$components/library/library-tools.svelte";
+    import LetterRail from "$components/library/letter-rail.svelte";
+    import ActiveFilters from "$components/library/active-filters.svelte";
+    import { formatLibraryTotal } from "$components/library/total";
     import { ROW_HEIGHT } from "$lib/virtual.svelte";
-    import TagFilter from "$components/tag-filter.svelte";
-    import { libraryView } from "$lib/library-view.svelte";
+    import { directional, letterOf, libraryView } from "$lib/library-view.svelte";
     import { library } from "$lib/library.svelte";
     import { trackStore } from "$lib/tracks.svelte";
     import { player } from "$lib/player.svelte";
     import { cacheStore } from "$lib/cache.svelte";
     import { nav } from "$lib/nav.svelte";
-    import { formatTotal } from "$lib/duration";
     import LibraryIcon from "@lucide/svelte/icons/library";
-    import UsersIcon from "@lucide/svelte/icons/users";
-    import ListIcon from "@lucide/svelte/icons/list";
     import FolderPlusIcon from "@lucide/svelte/icons/folder-plus";
     import SearchIcon from "@lucide/svelte/icons/search";
 
-    /** Flat view: the visible list is the queue. */
-    const flatIds = $derived(libraryView.results.map((t) => t.id));
-
     /**
-     * Grouped view: the queue is every track in display order, so playing from
-     * inside one artist continues into the next rather than stopping.
+     * The library page (refresh S29-S30, S32; port S9): one toolbar row
+     * (Play, Shuffle, then the filter, Tags, Sort and View, in the page
+     * toolbar's look), the active tag filters under it while tags filter,
+     * and the list, flat or under artist or album headings.
+     *
+     * The list is the store's one query, filtered and sorted; grouping lays
+     * that same answer out under headings, so the queue a row plays into is
+     * exactly what is displayed, in display order: playing from inside one
+     * artist continues into the next rather than stopping.
      */
-    const groupedIds = $derived(
-        libraryView.groups.flatMap((g) => g.tracks.map((t) => t.id)),
-    );
+    const grouped = $derived(libraryView.layout !== "flat");
+    const shown = $derived(libraryView.shown);
+    const ids = $derived(shown.map((t) => t.id));
+    const total = $derived(ids.length);
 
-    /** Where each group starts within that flattened order. */
+    /** Where each group starts within the displayed order. */
     const groupOffsets = $derived.by(() => {
         const offsets: number[] = [];
         let running = 0;
@@ -45,10 +48,69 @@
         return offsets;
     });
 
-    const grouped = $derived(libraryView.groupByArtist);
-    const shown = $derived(grouped ? libraryView.groups.flatMap((g) => g.tracks) : libraryView.results);
-    const ids = $derived(grouped ? groupedIds : flatIds);
-    const total = $derived(ids.length);
+    /**
+     * The first row (flat: its index) or group per letter, in display order,
+     * for the letter rail (refresh S29h).
+     */
+    const firsts = $derived.by(() => {
+        const field = libraryView.letterField;
+        const map = new Map<string, number>();
+        if (field === null) return map;
+        const mark = (at: number, text: string | null) => {
+            const letter = letterOf(text);
+            if (!map.has(letter)) map.set(letter, at);
+        };
+        if (grouped) libraryView.groups.forEach((group, at) => mark(at, group.title));
+        else libraryView.results.forEach((track, at) => mark(at, track[field]));
+        return map;
+    });
+
+    const present = $derived(new Set(firsts.keys()));
+
+    const railShown = $derived(
+        libraryView.letterRail && libraryView.letterField !== null && total > 30,
+    );
+
+    /** Z–A lists get a Z–A rail. Album groups always run A–Z. */
+    const descending = $derived(
+        libraryView.direction === "desc" &&
+            directional(libraryView.sort) &&
+            (!grouped || (libraryView.layout === "artist" && libraryView.sort === "artist")),
+    );
+
+    let rows = $state<HTMLElement | null>(null);
+
+    /**
+     * Puts a letter's first row or group right under the pinned toolbar (the
+     * scroller's `scroll-padding-top`). The flat list is virtualised, so its
+     * row may not be drawn yet: the jump goes to the row's estimated place,
+     * then corrects by the row's real place once it is drawn.
+     */
+    function jump(letter: string, element: HTMLElement) {
+        const at = firsts.get(letter);
+        if (!rows || at === undefined) return;
+        const pinned = parseFloat(getComputedStyle(element).scrollPaddingTop) || 0;
+        const offset = (node: Element) =>
+            node.getBoundingClientRect().top - element.getBoundingClientRect().top - pinned;
+
+        if (grouped) {
+            const section = rows.querySelector(`[data-group="${at}"]`);
+            if (section) element.scrollTo({ top: Math.max(0, element.scrollTop + offset(section)) });
+            return;
+        }
+
+        const list = rows.querySelector("ul");
+        if (!list) return;
+        element.scrollTo({ top: Math.max(0, element.scrollTop + offset(list) + at * ROW_HEIGHT) });
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+                const row = list.querySelector(`[data-index="${at}"]`);
+                if (!row) return;
+                const off = offset(row);
+                if (Math.abs(off) > 1) element.scrollTo({ top: Math.max(0, element.scrollTop + off) });
+            }),
+        );
+    }
 
     const totalSecs = $derived(
         shown.reduce((sum, t) => sum + (t.durationSecs ?? 0), 0),
@@ -107,6 +169,11 @@
     );
 </script>
 
+<!-- Under the toolbar, pinned with it, only while tags filter (refresh S29e). -->
+{#snippet filters()}
+    <ActiveFilters />
+{/snippet}
+
 <PageShell>
     {#snippet hero()}
         <ListHeader
@@ -114,107 +181,21 @@
             empty={total === 0}
             meta={[
                 `${total} ${total === 1 ? "song" : "songs"}`,
-                formatTotal(totalSecs),
+                formatLibraryTotal(totalSecs),
                 anyStreamed && total > 0 ? `${offline} playable offline` : null,
             ]}
             onPlay={() => player.playQueue(ids, 0, "your library")}
             onShuffle={shuffleAll}
+            toolbar={libraryView.selectedTagIds.length > 0 ? filters : undefined}
         >
             {#snippet actions()}
-                <!-- Grouping is a different backend query that takes no
-                     filters, so it is a mode rather than another control
-                     alongside them. In the toolbar's shared look, so it fits
-                     the row when the row docks in the title bar. -->
-                <button
-                    type="button"
-                    class="page-button"
-                    aria-pressed={grouped}
-                    title={grouped
-                        ? "Show one flat, filterable list"
-                        : "Group the library by artist"}
-                    onclick={() => libraryView.toggleGrouping()}
-                >
-                    {#if grouped}
-                        <ListIcon class="size-4" />
-                        <span class="label">Flat list</span>
-                    {:else}
-                        <UsersIcon class="size-4" />
-                        <span class="label">By artist</span>
-                    {/if}
-                </button>
-            {/snippet}
-
-            {#snippet toolbar()}
-                {#if grouped}
-                    <p class="text-muted-foreground text-xs">
-                        Grouped by artist — searching, sorting and tag filters
-                        apply to the flat list.
-                    </p>
-                {:else}
-                    <div class="flex flex-wrap items-center gap-2">
-                        <SearchField
-                            class="min-w-[14rem] max-w-md flex-1"
-                            value={libraryView.query}
-                            placeholder="Search titles and artists…"
-                            oninput={(v) => libraryView.setQuery(v)}
-                        />
-                        <SortControl
-                            sort={libraryView.sort}
-                            direction={libraryView.direction}
-                            searching={libraryView.query.trim() !== ""}
-                            onChange={(s, d) => libraryView.setSort(s, d)}
-                            onToggleDirection={() => libraryView.toggleDirection()}
-                        />
-                    </div>
-
-                    <TagFilter
-                        selectedIds={libraryView.selectedTagIds}
-                        mode={libraryView.mode}
-                        active={libraryView.filtering}
-                        onToggle={(id) => libraryView.toggleTag(id)}
-                        onModeChange={(m) => libraryView.setMode(m)}
-                        onClear={() => libraryView.clearFilters()}
-                    />
-                {/if}
+                <LibraryTools />
             {/snippet}
         </ListHeader>
     {/snippet}
 
     {#if libraryView.loading && total === 0}
         <p class="text-muted-foreground px-3 py-6 text-sm">Loading…</p>
-    {:else if grouped}
-        {#if libraryView.groups.length === 0}
-            <EmptyState
-                icon={LibraryIcon}
-                title="Nothing to group yet"
-                hint="Add a folder of music, or save something from Search."
-            />
-        {:else}
-            <div class="flex flex-col gap-5">
-                {#each libraryView.groups as group, groupIndex (group.artist)}
-                    <section class="flex flex-col gap-1">
-                        <h2
-                            class="text-muted-foreground bg-background/90 sticky top-(--page-pin) z-[1] px-3 py-1.5 text-[11px] font-semibold tracking-[0.07em] uppercase backdrop-blur-sm"
-                        >
-                            {group.artist}
-                            <span class="opacity-60">({group.tracks.length})</span>
-                        </h2>
-                        <ul class="flex flex-col">
-                            {#each group.tracks as track, trackIndex (track.id)}
-                                <li>
-                                    <TrackRow
-                                        {track}
-                                        queueIds={groupedIds}
-                                        index={groupOffsets[groupIndex] +
-                                            trackIndex}
-                                    />
-                                </li>
-                            {/each}
-                        </ul>
-                    </section>
-                {/each}
-            </div>
-        {/if}
     {:else if libraryView.results.length === 0}
         {#if libraryView.filtering}
             <EmptyState
@@ -271,36 +252,80 @@
             </EmptyState>
         {/if}
     {:else}
-        <!--
-          Virtualised: this is the list that holds an entire library, and it
-          is why the query behind it no longer stops at five hundred rows.
-        -->
-        <div class:opacity-60={libraryView.loading}>
-            <SelectionBar order={flatIds} />
+        <!-- The rows' right padding makes room for the rail while it shows (refresh S29h). -->
+        <div class="relative" class:pr-4={railShown} bind:this={rows}>
+            {#if railShown}
+                <LetterRail {present} {descending} onjump={jump} />
+            {/if}
 
-            <!--
-              Everything that decides *which* tracks are listed, and nothing
-              that decides how one of them looks. A rescan or an arriving
-              cover replaces the array without changing the answer to "what am
-              I looking at", and must not move the list.
-            -->
-            <VirtualList
-                rows={libraryView.results}
-                estimateSize={ROW_HEIGHT}
-                key={(track) => track.id}
-                resetKey="{libraryView.query} {libraryView.selectedTagIds.join(
-                    ',',
-                )} {libraryView.mode} {libraryView.sort} {libraryView.direction}"
-            >
-                {#snippet row(track, index)}
-                    <TrackRow
-                        {track}
-                        queueIds={flatIds}
-                        {index}
-                        selectable={flatIds}
-                    />
-                {/snippet}
-            </VirtualList>
+            {#if grouped}
+                <div class:opacity-60={libraryView.loading}>
+                    <SelectionBar order={ids} />
+
+                    <!-- Headings stick under the pinned toolbar (`--page-pin`, refresh S30a). -->
+                    <div class="flex flex-col gap-5">
+                        {#each libraryView.groups as group, groupIndex (group.key)}
+                            <section class="flex flex-col gap-1" data-group={groupIndex}>
+                                <h2
+                                    class="text-muted-foreground bg-background sticky top-(--page-pin) z-[1] truncate px-3 py-1.5 text-[11px] font-semibold tracking-[0.07em] uppercase"
+                                >
+                                    <span class="text-foreground/80">{group.title}</span>
+                                    {#if group.subtitle}
+                                        <span class="opacity-70"> · {group.subtitle}</span>
+                                    {/if}
+                                    <span class="opacity-60">({group.tracks.length})</span>
+                                </h2>
+                                <ul class="flex flex-col">
+                                    {#each group.tracks as track, trackIndex (track.id)}
+                                        <li>
+                                            <TrackRow
+                                                {track}
+                                                queueIds={ids}
+                                                index={groupOffsets[groupIndex] + trackIndex}
+                                                selectable={ids}
+                                                showTags={libraryView.showTags}
+                                            />
+                                        </li>
+                                    {/each}
+                                </ul>
+                            </section>
+                        {/each}
+                    </div>
+                </div>
+            {:else}
+                <!--
+                  Virtualised: this is the list that holds an entire library, and it
+                  is why the query behind it no longer stops at five hundred rows.
+                -->
+                <div class:opacity-60={libraryView.loading}>
+                    <SelectionBar order={ids} />
+
+                    <!--
+                      Everything that decides *which* tracks are listed, and nothing
+                      that decides how one of them looks. A rescan or an arriving
+                      cover replaces the array without changing the answer to "what am
+                      I looking at", and must not move the list.
+                    -->
+                    <VirtualList
+                        rows={libraryView.results}
+                        estimateSize={ROW_HEIGHT}
+                        key={(track) => track.id}
+                        resetKey="{libraryView.query} {libraryView.selectedTagIds.join(
+                            ',',
+                        )} {libraryView.mode} {libraryView.sort} {libraryView.direction}"
+                    >
+                        {#snippet row(track, index)}
+                            <TrackRow
+                                {track}
+                                queueIds={ids}
+                                {index}
+                                selectable={ids}
+                                showTags={libraryView.showTags}
+                            />
+                        {/snippet}
+                    </VirtualList>
+                </div>
+            {/if}
         </div>
     {/if}
 </PageShell>

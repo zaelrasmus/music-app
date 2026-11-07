@@ -1,6 +1,6 @@
 import * as library from "$lib/api/library";
 import { toast } from "svelte-sonner";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import type { Tag } from "$lib/bindings/Tag";
 export type { Tag } from "$lib/bindings/Tag";
@@ -29,6 +29,16 @@ class TagStore {
   byTrack = new SvelteMap<number, TagRef[]>();
   /** The colours the backend will accept, so the picker cannot offer others. */
   palette = $state<string[]>([]);
+  /**
+   * Tags deleted but still undoable: drawn nowhere, kept in the database
+   * until their undo notice closes (`deleteLater`).
+   */
+  #pending = new SvelteSet<number>();
+
+  /** The tags as the UI shows them: without the ones waiting to be deleted. */
+  get shown(): Tag[] {
+    return this.#pending.size === 0 ? this.tags : this.tags.filter((t) => !this.#pending.has(t.id));
+  }
 
   async load() {
     try {
@@ -61,7 +71,8 @@ class TagStore {
   }
 
   forTrack(trackId: number): TagRef[] {
-    return this.byTrack.get(trackId) ?? [];
+    const tags = this.byTrack.get(trackId) ?? [];
+    return this.#pending.size === 0 ? tags : tags.filter((t) => !this.#pending.has(t.id));
   }
 
   /** Creates the tag if it does not exist, then attaches it. */
@@ -120,6 +131,33 @@ class TagStore {
     } catch (e) {
       toast.error(String(e));
     }
+  }
+
+  /**
+   * Deletes a tag with a way back (refresh S29d): it disappears at once, and
+   * an undo notice says so. The delete itself runs only when that notice
+   * closes, on its own or dismissed; Undo puts the tag back untouched, so
+   * nothing has to be rebuilt -- its colour and every song carrying it stay
+   * as they were. A window closed meanwhile keeps the tag.
+   */
+  deleteLater(tag: Tag) {
+    this.#pending.add(tag.id);
+    const commit = async () => {
+      if (!this.#pending.has(tag.id)) return;
+      // Shown again if the delete fails: the tag still exists then, and
+      // hiding it until a restart would say otherwise.
+      try {
+        await this.destroy(tag.id);
+      } finally {
+        this.#pending.delete(tag.id);
+      }
+    };
+    toast(`Deleted “${tag.name}”`, {
+      description: "Taken off every song. The songs stay.",
+      action: { label: "Undo", onClick: () => this.#pending.delete(tag.id) },
+      onAutoClose: () => void commit(),
+      onDismiss: () => void commit(),
+    });
   }
 
   async destroy(tagId: number) {

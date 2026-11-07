@@ -415,10 +415,16 @@ Level / Intensity if D1 says so.
       one listener at a time; needs a shared fan-out), pins (P10).
       Parent kept "Recently played" in the nav until P6 (L6). Evidence:
       check 0 errors in the sidebar files.
-- [ ] T12 (S9) Library page: toolbar (filter field, Tags, Sort, View),
+- [x] T12 (S9) Library page: toolbar (filter field, Tags, Sort, View),
       tags popover with Manage, active filters strip, Dot chips, sort
       detail, letter rail, By artist / By album. Route: one worker (the
-      popover and the page share `library-view.svelte.ts`).
+      popover and the page share `library-view.svelte.ts`). Hidden (L10,
+      P10): sort detail, Enter-to-create and New tag, Exclude / Untagged /
+      Exact. The filter is the S34d button. Tag delete runs when its undo
+      notice closes; parent made a failed delete show the tag again.
+      Grouped views draw every row (as the old By artist did). Evidence:
+      check 0 errors, boundary 4/4, architecture 5/5; not run (T13).
+- [ ] T13 Second tryout with the user: the Library page.
 - [ ] T9 First tryout with the user, on `bun tauri dev` (P2 committed
       through 441cb84). To judge: tone 3 %; Large 48 / Extra large 60 px
       (with "Toolbar in the bar" the bar is at least 48 px, so Standard
@@ -508,3 +514,8 @@ Level / Intensity if D1 says so.
   untagged, exact) or B (hide them until P10). User, verbatim: "aprove the
   plan, dot chips as a constant and the letter rail. But i would go with
   core B, i wanna iterate fast". Recorded as S9; T12.
+- L10 T12 found two more core gaps under core B: the `Track` binding has
+  no date added / last played / play count (so the rows' sort detail has
+  no value), and there is no create-tag command (only assign to a track).
+  Parent decided per port rule 5 and core B: hide the sort detail and its
+  Show checkbox, Enter-to-create and Manage's New tag; both join P10.
