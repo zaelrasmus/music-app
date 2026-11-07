@@ -772,6 +772,18 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
     the docked cover, never before it. Lab sliders Glow strength (6-60%,
     default 24; was 6-16, default 10, widened per L94) and Glow reach
     (150-400px, default 260).
+- S44 Glow source and a second spot (L95). User: "feels so right, i was
+  thinking expands a little to the right the glow, i mean, not only the
+  cover, expands too the title of the playlist and the count songs. And
+  maybe add another spot of glow so i can test it".
+  - (a) Lab switch Glow source: Cover (S43c) / Name (default): one oval
+    centred on the docked name block (cover, title, song count), spanning
+    it and fading out Glow reach px past its ends; same strength.
+  - (b) Lab switch Second spot: Off (default) / Play / Tools: a second,
+    smaller glow behind the Play button or the right-hand group, in the
+    cover's second colour when the palette has one, else the same
+    colour; its own strength slider. Same fade-in gate as the main glow.
+    No layout change.
 
 ## Tasks
 
@@ -1338,7 +1350,23 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
       Check: lab check 0/0 (parent re-ran); parent viewed Hint at 10 and
       16 (barely visible even at 16); t47 and t47b files deleted by
       name. No verifier (L88). Not seen: light, Mica, Tint backdrop,
-      Gradient covers, narrow, live switching. Commit: see L93.
+      Gradient covers, narrow, live switching. Commit: 863962b; range
+      widened in db199e2 (L94).
+- [x] T48 (S44 a-b) Glow source Cover / Name and Second spot Off / Play /
+      Tools with its own strength. Route: gentle-ai-worker mw5pmhvi-2-dn5y
+      (killed by a terminal crash after its edits, check 0/0), checked by
+      continuation mw5pttrl-1-ahrs (no source changes). Second colour
+      `light2` in covers.svelte.ts: the strongest hue group >= 60 deg from
+      the dominant with >= 15% of its weight, lifted like `light`, else
+      the main colour; Gradient covers use their second stop. Measured
+      (CDP, 1440x900, docked): Name oval centre 538.9 = name block centre,
+      rx = half block + reach, follows a resize (1000 wide: 479.7 =
+      479.7); Cover = S43c; Play spot 304.2 = Play centre; Tools spot
+      963.5 = group centre; nothing shows before the docked name. Check:
+      lab check 0/0 (parent re-ran); parent viewed the Play spot shot;
+      t48 and t48b files deleted by name. No verifier (L88). Not seen:
+      light, Mica, Tint, Gradient covers, live switching; layout parity
+      with db199e2 checked by measurement only. Commit: see L96.
 - [ ] T5 (S6) Rail keeps Show/Sort from expanded mode. Deferred (`odd/later.md`).
 - [ ] T6 (S5) Bring the sidebar to the app. Not decided. Needs a pinned field in
       the core's `Playlist` (`src-tauri/core/src/playlists.rs`): stored data,
@@ -1960,4 +1988,10 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
 - L94 User (2026-11-06), verbatim: "its looking good now, the glow its too
   subtle, make the slider much more larger". Parent widened Glow strength
   to 6-60% (default 24) in `playlist-page.svelte.ts` GLOW_STRENGTH; S43c
-  updated. User keeps the no-verifier decision (L88).
+  updated. User keeps the no-verifier decision (L88). Commit db199e2.
+- L95 User (2026-11-06), verbatim: "feels so right, i was thinking
+  expands a little to the right the glow, i mean, not only the cover,
+  expands too the title of the playlist and the count songs. And maybe add
+  another spot of glow so i can test it". Recorded as S44, built as T48.
+- L96 T48 committed by the parent after a third terminal crash (worker
+  relaunched as a continuation).

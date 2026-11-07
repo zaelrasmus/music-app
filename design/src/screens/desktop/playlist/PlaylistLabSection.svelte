@@ -9,16 +9,19 @@
 		playlistLook,
 		REACH_MAX,
 		REACH_MIN,
+		SPOT_STRENGTH,
 		type Backdrop,
 		type CoverSize,
 		type Fade,
+		type GlowSource,
+		type GlowSpot,
 		type ToolbarBackdrop,
 	} from "./playlist-page.svelte";
 
 	/*
 	 * The lab panel's "Playlist page" section (S36, S37): what sits behind
 	 * the header (Backdrop), what of it the toolbar's band shows once stuck
-	 * (Toolbar backdrop, S43b, and Hint's glow, S43c), how far it reaches into the list (Fade into
+	 * (Toolbar backdrop, S43b, and Hint's glow, S43c, its source and second spot, S44), how far it reaches into the list (Fade into
 	 * list: the user's reference 2, Spotify, the user's reference 1 and
 	 * T39a's whole-list version, every one kept to compare, S37a; Reach into
 	 * list for Reference 1), the cover's size, and which covers the lab draws (the
@@ -38,6 +41,17 @@
 		{ value: "neutral", label: "Neutral" },
 		{ value: "hint", label: "Hint" },
 		{ value: "backdrop", label: "Backdrop" },
+	];
+
+	const glowSources: Option<GlowSource>[] = [
+		{ value: "cover", label: "Cover" },
+		{ value: "name", label: "Name" },
+	];
+
+	const glowSpots: Option<GlowSpot>[] = [
+		{ value: "off", label: "Off" },
+		{ value: "play", label: "Play" },
+		{ value: "tools", label: "Tools" },
 	];
 
 	const fades: Option<Fade>[] = [
@@ -95,6 +109,27 @@
 			bind:value={() => playlistLook.glowReach, (v) => (playlistLook.glowReach = v)}
 		/>
 		<p class="hint">Hint only: how much of the colour the glow has at the cover, and how far sideways it fades to nothing.</p>
+		<Segmented
+			label="Glow source"
+			options={glowSources}
+			bind:value={() => playlistLook.glowSource, (v) => (playlistLook.glowSource = v)}
+		/>
+		<p class="hint">
+			Cover: the glow centred on the docked cover. Name: spread over the docked cover, title and song count, fading out Glow reach past
+			their ends.
+		</p>
+		<Segmented label="Second spot" options={glowSpots} bind:value={() => playlistLook.glowSpot, (v) => (playlistLook.glowSpot = v)} />
+		<Slider
+			label="Spot strength"
+			min={SPOT_STRENGTH.min}
+			max={SPOT_STRENGTH.max}
+			unit="%"
+			bind:value={() => playlistLook.spotStrength, (v) => (playlistLook.spotStrength = v)}
+		/>
+		<p class="hint">
+			Hint only: a smaller glow (half the reach) behind Play or the right-hand controls, in the cover's second colour when it has one,
+			fading in with the main glow.
+		</p>
 		<Segmented label="Fade into list" options={fades} bind:value={() => playlistLook.fade, (v) => (playlistLook.fade = v)} />
 		<p class="hint">
 			Header: gone by the toolbar (reference 2). Partway: fades out ~240px into the songs (Spotify). Reference 1: bright behind the header, a

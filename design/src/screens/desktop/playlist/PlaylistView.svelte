@@ -99,7 +99,10 @@
 	 * none of the playlist's colour: the window's surface docked in the bar,
 	 * the page's under it with the Toolbar tone over it (S43a). Hint adds the
 	 * glow of the cover's dominant colour, lifted to read as light (`tones.light`) behind
-	 * the docked cover (`PageHeader`'s `glow`, S43c).
+	 * the docked cover or the docked name's whole line (Glow source, S44a), and
+	 * optionally a second spot behind Play or the right-hand group in the
+	 * cover's second colour (`tones.light2`, Second spot, S44b) (`PageHeader`'s
+	 * `glow`, S43c).
 	 * Over a backdrop the page's muted text is the foreground at 78% rather
 	 * than the theme's grey: the grey needs a near-black background for
 	 * 4.5:1, which would erase the backdrop; at 78% it holds 4.5:1 over a
@@ -186,10 +189,19 @@
 	const scrim = $derived(!!tones && backdropKind === "blur");
 	/** Toolbar backdrop (S43b): the stuck band keeps the backdrop's copy (Backdrop), or takes the plain surface (Neutral, Hint). */
 	const bandKeeps = $derived(playlistLook.toolbarBackdrop === "backdrop");
-	/** Hint: the glow's colour behind the docked cover, the cover's dominant colour as a light (S43c). */
+	/** Hint: the glow's colour behind the docked cover or name, the cover's dominant colour as a light (S43c, S44a); the second spot's, its second colour (S44b). */
 	const glow = $derived(
 		tones && playlistLook.toolbarBackdrop === "hint"
-			? { colour: tones.light, strength: playlistLook.glowStrength, reach: playlistLook.glowReach }
+			? {
+					colour: tones.light,
+					strength: playlistLook.glowStrength,
+					reach: playlistLook.glowReach,
+					source: playlistLook.glowSource,
+					spot:
+						playlistLook.glowSpot === "off"
+							? null
+							: { at: playlistLook.glowSpot, colour: tones.light2, strength: playlistLook.spotStrength },
+				}
 			: null,
 	);
 	/** The plain surface the band takes as it sticks: the window's docked in the bar, the page's under it (the band's own). */

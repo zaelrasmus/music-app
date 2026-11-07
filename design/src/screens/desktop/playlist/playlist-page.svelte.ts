@@ -38,6 +38,15 @@
  *   docked cover (default 24, S43c, Hint)
  * - `?glowReach=150..400` Glow reach, px from the docked cover to where the
  *   glow is gone, sideways (default 260, S43c, Hint)
+ * - `?glowSource=cover|name` Glow source (default name, S44a, Hint): the
+ *   glow centred on the docked cover (S43c's), or spanning the docked
+ *   name's line (cover, name, song count) and fading out Glow reach past
+ *   its ends
+ * - `?glowSpot=off|play|tools` Second spot (default off, S44b, Hint): a
+ *   smaller glow (half the reach) behind Play or the right-hand group, in
+ *   the cover's second colour (`tones.light2`)
+ * - `?spotStrength=6..60` Spot strength, % of that colour at the spot's
+ *   centre (default 18, S44b)
  * - `?plEmpty=1` (screenshots): the playlist opened from the URL starts
  *   empty, for the empty state (S35g)
  * The toolbar's look is the library's (`pageLook`, the "Library" lab
@@ -381,6 +390,13 @@ const TOOLBAR_BACKDROPS: readonly ToolbarBackdrop[] = ["neutral", "hint", "backd
 /** Hint's glow (S43c): strength, % of the colour at the cover, and reach, px; ranges and defaults. */
 export const GLOW_STRENGTH = { min: 6, max: 60, initial: 24 } as const;
 export const GLOW_REACH = { min: 150, max: 400, initial: 260 } as const;
+/** What the glow is centred on (S44a): the docked cover, or the docked name's whole line. */
+export type GlowSource = "cover" | "name";
+const GLOW_SOURCES: readonly GlowSource[] = ["cover", "name"];
+/** The second spot (S44b): none, behind Play, or behind the right-hand group; its strength's range and default. */
+export type GlowSpot = "off" | "play" | "tools";
+const GLOW_SPOTS: readonly GlowSpot[] = ["off", "play", "tools"];
+export const SPOT_STRENGTH = { min: 6, max: 60, initial: 18 } as const;
 
 class PlaylistLook {
 	#backdrop = $state<Backdrop>(initialPref("plBackdrop", "backdrop", BACKDROPS, "blur"));
@@ -394,6 +410,11 @@ class PlaylistLook {
 		initialNumber("glowStrength", "glowStrength", GLOW_STRENGTH.min, GLOW_STRENGTH.max, GLOW_STRENGTH.initial),
 	);
 	#glowReach = $state(initialNumber("glowReach", "glowReach", GLOW_REACH.min, GLOW_REACH.max, GLOW_REACH.initial));
+	#glowSource = $state<GlowSource>(initialPref("glowSource", "glowSource", GLOW_SOURCES, "name"));
+	#glowSpot = $state<GlowSpot>(initialPref("glowSpot", "glowSpot", GLOW_SPOTS, "off"));
+	#spotStrength = $state(
+		initialNumber("spotStrength", "spotStrength", SPOT_STRENGTH.min, SPOT_STRENGTH.max, SPOT_STRENGTH.initial),
+	);
 
 	get backdrop() {
 		return this.#backdrop;
@@ -449,6 +470,30 @@ class PlaylistLook {
 	set glowReach(value: number) {
 		this.#glowReach = value;
 		savePref("glowReach", String(value));
+	}
+
+	get glowSource() {
+		return this.#glowSource;
+	}
+	set glowSource(value: GlowSource) {
+		this.#glowSource = value;
+		savePref("glowSource", value);
+	}
+
+	get glowSpot() {
+		return this.#glowSpot;
+	}
+	set glowSpot(value: GlowSpot) {
+		this.#glowSpot = value;
+		savePref("glowSpot", value);
+	}
+
+	get spotStrength() {
+		return this.#spotStrength;
+	}
+	set spotStrength(value: number) {
+		this.#spotStrength = value;
+		savePref("spotStrength", String(value));
 	}
 }
 

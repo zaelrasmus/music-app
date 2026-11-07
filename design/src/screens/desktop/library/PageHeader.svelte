@@ -10,10 +10,23 @@
 	export type Dock = { bar: number; end: number; toolbar: ToolbarOnScroll };
 
 	/**
-	 * The Hint glow behind the docked cover (S43c): the playlist's colour, its
-	 * share at the cover, %, and how far sideways it fades to nothing, px.
+	 * The Hint glow behind the docked name (S43c, S44): the playlist's colour,
+	 * its share at the centre, %, how far sideways it fades to nothing, px,
+	 * what it is centred on (`source`), and a second, smaller spot (`spot`).
 	 */
-	export type BandGlow = { colour: string; strength: number; reach: number };
+	export type BandGlow = {
+		colour: string;
+		strength: number;
+		reach: number;
+		source: GlowSource;
+		spot?: GlowSpot | null;
+	};
+
+	/** Cover: centred on the docked cover, `reach` to either side (S43c). Name: spanning the docked cover, name and meta, then `reach` past each end (S44a). */
+	export type GlowSource = "cover" | "name";
+
+	/** The second spot (S44b): behind Play or the right-hand group, its own colour and strength, half the reach. */
+	export type GlowSpot = { at: "play" | "tools"; colour: string; strength: number };
 
 	/** The glow's height over its row: the oval's vertical radius per px of the bar, so it is all but gone by the band's edges. */
 	const GLOW_RISE = 0.625;
@@ -214,8 +227,15 @@
 	 * the cover (measured, `data-docked-cover`), `glow.strength` % of the
 	 * colour there easing to nothing `glow.reach` px to either side and by
 	 * the band's top and bottom (`GLOW_RISE`); the rest of the band stays
-	 * neutral. A background on a layer over the band's layer and under its
-	 * controls, so it takes no room. It shows exactly when the docked cover
+	 * neutral. Source Name (S44a): the oval is centred on the docked name's
+	 * whole line (cover, name, meta, `data-docked-name`) and is half its
+	 * width plus `glow.reach` wide each way, so it spans the line and fades
+	 * out `glow.reach` past its ends; the line is watched, so the oval
+	 * follows a rename or a narrower box. A second spot (S44b, `glow.spot`):
+	 * the same oval at half the reach, centred on Play or on the right-hand
+	 * group, in its own colour and strength, in the same layer (so it fades
+	 * with the main one). A background on a layer over the band's layer and
+	 * under its controls, so it takes no room. It shows exactly when the docked cover
 	 * does (`nameShown`: never before the name and cover, nor while the
 	 * opened filter or a lack of room hides them), fading in over 150ms that
 	 * end with the name's 200ms (a 50ms delay, so it never runs ahead of the
@@ -300,7 +320,11 @@
 	/** Docking: the band, the free space holding the docked name, and the docked cover's centre in the band, px. */
 	let band = $state<HTMLElement | null>(null);
 	let freeBox = $state<HTMLElement | null>(null);
-	let coverAt = $state<{ x: number; y: number } | null>(null);
+	let coverAt = $state<{ x: number; y: number; half: number } | null>(null);
+	let spotAt = $state<{ x: number; y: number } | null>(null);
+	/** Docking: what the second spot is centred on. */
+	let playButton = $state<HTMLButtonElement | null>(null);
+	let toolsGroup = $state<HTMLElement | null>(null);
 
 	const expandable = $derived(pageLook.filter === "button");
 	const expanded = $derived(expandable && (searching || query !== ""));
@@ -396,32 +420,64 @@
 	/** The glow is drawn: docking, with a cover to come from. */
 	const glowing = $derived(!!glow && docking && !!docked?.cover);
 
-	/** Where the docked cover sits in the band: it moves only with the band's or the free space's size. */
+	/** The glow's source and the second spot's place: what the measuring below depends on. */
+	const glowSource = $derived(glow?.source ?? "cover");
+	const spotPlace = $derived(glow?.spot?.at ?? null);
+
+	/**
+	 * Where the glow's source sits in the band (its centre, and half its width
+	 * for Name), and the second spot's centre: they move only with the band's,
+	 * the free space's, the name line's or the right-hand group's size.
+	 */
 	$effect(() => {
 		const outer = band;
 		const inner = freeBox;
+		const source = glowSource;
+		const spotOn = spotPlace === "play" ? playButton : spotPlace === "tools" ? toolsGroup : null;
 		if (!glowing || !outer || !inner) {
 			coverAt = null;
+			spotAt = null;
 			return;
 		}
+		const line = inner.querySelector("[data-docked-name]");
 		const measure = () => {
-			const cover = inner.querySelector("[data-docked-cover]");
-			if (!cover) return;
 			const b = outer.getBoundingClientRect();
-			const c = cover.getBoundingClientRect();
-			coverAt = { x: c.left + c.width / 2 - b.left, y: c.top + c.height / 2 - b.top };
+			const from = source === "name" ? line : inner.querySelector("[data-docked-cover]");
+			if (from) {
+				const c = from.getBoundingClientRect();
+				coverAt = {
+					x: c.left + c.width / 2 - b.left,
+					y: c.top + c.height / 2 - b.top,
+					half: source === "name" ? c.width / 2 : 0,
+				};
+			}
+			if (spotOn) {
+				const s = spotOn.getBoundingClientRect();
+				spotAt = { x: s.left + s.width / 2 - b.left, y: s.top + s.height / 2 - b.top };
+			} else {
+				spotAt = null;
+			}
 		};
 		const observer = new ResizeObserver(measure);
 		observer.observe(outer);
 		observer.observe(inner);
+		if (source === "name" && line) observer.observe(line);
+		if (spotOn) observer.observe(spotOn);
 		return () => observer.disconnect();
 	});
 
-	/** The oval: the colour's share at the cover, easing to nothing at its edge. */
+	/** One oval: the colour's share at its centre, easing to nothing at its edge. */
+	function oval(colour: string, strength: number, width: number, x: number, y: number): string {
+		const at = (k: number) => `color-mix(in srgb, ${colour} ${+(strength * k).toFixed(2)}%, transparent)`;
+		return `radial-gradient(${+width.toFixed(2)}px ${bar * GLOW_RISE}px at ${x}px ${y}px, ${at(1)} 0%, ${at(0.55)} 35%, ${at(0.2)} 70%, transparent 100%)`;
+	}
+
+	/** The main oval (spanning the name line for Name), then the second spot at half the reach. */
 	const glowImage = $derived.by(() => {
 		if (!glow || !coverAt) return null;
-		const at = (k: number) => `color-mix(in srgb, ${glow.colour} ${+(glow.strength * k).toFixed(2)}%, transparent)`;
-		return `radial-gradient(${glow.reach}px ${bar * GLOW_RISE}px at ${coverAt.x}px ${coverAt.y}px, ${at(1)} 0%, ${at(0.55)} 35%, ${at(0.2)} 70%, transparent 100%)`;
+		const main = oval(glow.colour, glow.strength, coverAt.half + glow.reach, coverAt.x, coverAt.y);
+		if (!glow.spot || !spotAt) return main;
+		return `${main}, ${oval(glow.spot.colour, glow.spot.strength, glow.reach / 2, spotAt.x, spotAt.y)}`;
 	});
 
 	async function focusField() {
@@ -467,7 +523,7 @@
 
 {#snippet actions()}
 	<div class="flex shrink-0 items-center gap-2">
-		<button type="button" class={solid} disabled={empty} onclick={onPlay}>
+		<button type="button" class={solid} disabled={empty} onclick={onPlay} bind:this={playButton}>
 			<Play class="size-4 fill-current" />
 			Play
 		</button>
@@ -573,7 +629,7 @@
 			{/if}
 		</div>
 
-		<div class="flex min-w-0 items-center gap-2">
+		<div class="flex min-w-0 items-center gap-2" bind:this={toolsGroup}>
 			{@render filter()}
 			{@render tools()}
 		</div>

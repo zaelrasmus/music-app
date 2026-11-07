@@ -16,7 +16,10 @@
 	 * A page with a cover (the playlist page, S35b) puts a 20px copy of it
 	 * before the name, so the docked band still says which playlist this is
 	 * at a glance; it rides in the same line and fades with it. The band
-	 * finds it by `data-docked-cover` (the Hint glow is centred on it, S43c).
+	 * finds it by `data-docked-cover` (the Hint glow is centred on it, S43c),
+	 * and the whole line (cover, name, meta: its own box, as wide as what it
+	 * shows, the ellipsis included) by `data-docked-name` (Glow source Name,
+	 * S44a); that box is an inline block so the band can watch its width.
 	 */
 	interface Props {
 		name: string;
@@ -31,7 +34,10 @@
 </script>
 
 <div class="docked-name" class:shown aria-hidden="true">
-	{#if cover}<span class="thumb" data-docked-cover style:background={cover}></span>{/if}<span class="name">{name}</span>{#if meta}<span class="meta">{` · ${meta}`}</span>{/if}
+	<span class="line" data-docked-name
+		>{#if cover}<span class="thumb" data-docked-cover style:background={cover}></span>{/if}<span class="name">{name}</span
+		>{#if meta}<span class="meta">{` · ${meta}`}</span>{/if}</span
+	>
 </div>
 
 <style>
@@ -51,6 +57,15 @@
 
 	.shown {
 		opacity: 1;
+	}
+
+	/* As wide as what it shows, never past the box; the ellipsis is its own. */
+	.line {
+		display: inline-block;
+		max-width: 100%;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		vertical-align: top;
 	}
 
 	.name {

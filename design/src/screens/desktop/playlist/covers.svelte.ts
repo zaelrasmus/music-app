@@ -25,6 +25,12 @@
  *   colour, not darkened but lifted to at least `LIGHT_FLOOR` OKLCH
  *   lightness, as a light is; at the glow's 6-60% over the dark surface the
  *   capped `colour` lifts it by a few sRGB levels only, which cannot be seen.
+ * - `light2`, the Hint's second spot (S44b): the cover's second colour,
+ *   lifted the same way. Artwork: the hue bin with the most chroma weight
+ *   at least `SECOND_APART` degrees from the dominant one, if it holds at
+ *   least `SECOND_SHARE` of the dominant bin's weight (else the cover has
+ *   no second colour and `light2` is `light`). A gradient: its second
+ *   colour (`coverGradient`'s `oklch(0.48 0.19 hue + shift)`), lifted.
  * - `blur`, the Blurred cover backdrop: a CSS background for a layer the
  *   size of the page's column. Artwork is pre-blurred once into a 64px
  *   canvas (blur 7px at that size, the picture overscanned so the blur
@@ -133,6 +139,8 @@ export type CoverTones = {
 	colour: string;
 	/** The Hint glow's colour (S43c), hex: the dominant colour, lifted to `LIGHT_FLOOR`. */
 	light: string;
+	/** The second spot's colour (S44b), hex: the cover's second colour, lifted the same way; `light` when it has none. */
+	light2: string;
 	/** The Blurred cover backdrop's layer, a CSS background. */
 	blur: string;
 	/** The surface's alpha over the blurred cover behind the header, 0-1. */
@@ -175,8 +183,17 @@ const started = new Set<string>();
 export function coverTones(seed: string): CoverTones | undefined {
 	if (covers.style === "gradient") {
 		// Known without sampling; computed on the spot (no state written while deriving).
-		const from: Oklch = { l: 0.66, c: 0.16, h: hash(seed || "untitled") % 360 };
-		return { colour: capped(from), light: lit(from), blur: coverGradient(seed), ...levels(greyOf(0.66 ** 3)) };
+		const h = hash(seed || "untitled");
+		const from: Oklch = { l: 0.66, c: 0.16, h: h % 360 };
+		// `coverGradient`'s second colour: the same hue shift.
+		const to: Oklch = { l: 0.48, c: 0.19, h: ((h % 360) + 24 + ((h >>> 9) % 44)) % 360 };
+		return {
+			colour: capped(from),
+			light: lit(from),
+			light2: lit(to),
+			blur: coverGradient(seed),
+			...levels(greyOf(0.66 ** 3)),
+		};
 	}
 	const known = tones.get(seed);
 	if (!known && !started.has(seed)) {
@@ -196,6 +213,11 @@ const LIGHT_FLOOR = 0.72;
 function lit(colour: Oklch): string {
 	return oklchHex({ ...colour, l: Math.max(colour.l, LIGHT_FLOOR) });
 }
+
+/** The second colour's hue, at least this far from the dominant one, degrees (three 20-degree bins). */
+const SECOND_APART = 60;
+/** The second colour's bin, at least this share of the dominant bin's weight: less is a speck, not a colour. */
+const SECOND_SHARE = 0.15;
 
 const SAMPLE = 48;
 const BLUR = 64;
@@ -233,7 +255,23 @@ async function sample(seed: string): Promise<CoverTones> {
 	const top = bins.reduce((best, bin) => (bin.w > best.w ? bin : best));
 	const n = data.length / 4;
 	const lab = top.w > 0 ? { l: top.l / top.w, a: top.a / top.w, b: top.b / top.w } : { l: sum.l / n, a: sum.a / n, b: sum.b / n };
-	const dominant: Oklch = { l: lab.l, c: Math.hypot(lab.a, lab.b), h: ((Math.atan2(lab.b, lab.a) * 180) / Math.PI + 360) % 360 };
+	const toOklch = (p: { l: number; a: number; b: number }): Oklch => ({
+		l: p.l,
+		c: Math.hypot(p.a, p.b),
+		h: ((Math.atan2(p.b, p.a) * 180) / Math.PI + 360) % 360,
+	});
+	const dominant = toOklch(lab);
+
+	// The second colour: the strongest bin far enough round the wheel from the first.
+	const topIndex = bins.indexOf(top);
+	const apart = (i: number) => {
+		const d = Math.abs(i - topIndex) * 20;
+		return Math.min(d, 360 - d) >= SECOND_APART;
+	};
+	const second = bins
+		.filter((bin, i) => apart(i) && bin.w >= top.w * SECOND_SHARE)
+		.reduce<(typeof bins)[number] | null>((best, bin) => (!best || bin.w > best.w ? bin : best), null);
+	const secondary = top.w > 0 && second ? toOklch({ l: second.l / second.w, a: second.a / second.w, b: second.b / second.w }) : null;
 
 	const blurCanvas = document.createElement("canvas");
 	blurCanvas.width = blurCanvas.height = BLUR;
@@ -259,6 +297,7 @@ async function sample(seed: string): Promise<CoverTones> {
 	return {
 		colour: capped(dominant),
 		light: lit(dominant),
+		light2: secondary ? lit(secondary) : lit(dominant),
 		blur: `url("${blurCanvas.toDataURL()}") center / cover no-repeat`,
 		...levels(greyOf(bright)),
 	};
