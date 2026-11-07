@@ -15,6 +15,12 @@
         /** Supplying this adds the × — omit it and the chip is not removable. */
         onremove?: () => void;
         size?: "sm" | "md";
+        /**
+         * Tinted: the whole chip in the tag's hue. Dot (refresh S29f, a
+         * constant for tags in rows): a neutral chip whose only colour is a
+         * small dot, so colour stays a marker in the black and white UI.
+         */
+        look?: "tinted" | "dot";
         children?: Snippet;
     }
 
@@ -27,6 +33,7 @@
         onclick,
         onremove,
         size = "sm",
+        look = "tinted",
     }: Props = $props();
 
     /**
@@ -42,13 +49,17 @@
 </script>
 
 <span
-    class="tag-chip inline-flex max-w-[14rem] items-center gap-1 rounded-full border font-medium transition-[filter,opacity,box-shadow] {padding}
+    class="{look === 'dot' ? 'dot-chip' : 'tag-chip'} inline-flex max-w-[14rem] items-center gap-1 rounded-full border font-medium transition-[filter,opacity,box-shadow] {padding}
            {interactive ? 'cursor-pointer hover:brightness-105 dark:hover:brightness-125' : ''}
            {interactive && !selected ? 'opacity-70 hover:opacity-100' : ''}"
     style="--tag-h: {hue}{selected
         ? '; box-shadow: 0 0 0 1.5px oklch(var(--tag-fg-l) var(--tag-fg-c) var(--tag-h) / 0.5)'
         : ''}"
 >
+    {#if look === "dot"}
+        <span class="dot size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
+    {/if}
+
     {#if interactive}
         <button
             type="button"
@@ -77,3 +88,15 @@
         </button>
     {/if}
 </span>
+
+<style>
+    .dot-chip {
+        border-color: transparent;
+        background: color-mix(in oklch, var(--foreground) 6%, transparent);
+        color: var(--muted-foreground);
+    }
+
+    .dot {
+        background: oklch(0.7 0.15 var(--tag-h));
+    }
+</style>

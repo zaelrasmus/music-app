@@ -75,6 +75,8 @@
          * what order it is currently showing.
          */
         selectable?: number[];
+        /** The song's tags as chips; the library's View menu can hide them (refresh S30c). */
+        showTags?: boolean;
     }
 
     let {
@@ -86,6 +88,7 @@
         reorder,
         extra,
         selectable,
+        showTags = true,
     }: Props = $props();
 
     const selected = $derived(!!selectable && selection.has(track.id));
@@ -121,7 +124,11 @@
     const tags = $derived(tagStore.forTrack(track.id));
     const missing = $derived(track.state === "missing");
 
-    /** Two fit before the duration column starts losing to them. */
+    /**
+     * Two fit before the duration column starts losing to them. Drawn as Dot
+     * chips (refresh S29f): a neutral chip with a colour dot, so a list of
+     * tagged rows stays black and white.
+     */
     const shownTags = $derived(tags.slice(0, 2));
     const hiddenTags = $derived(tags.slice(2));
 
@@ -437,10 +444,10 @@
                 </span>
             </button>
 
-            {#if tags.length > 0}
+            {#if showTags && tags.length > 0}
                 <div class="hidden shrink-0 items-center gap-1 sm:flex">
                     {#each shownTags as tag (tag.id)}
-                        <TagChip id={tag.id} name={tag.name} color={tag.color} />
+                        <TagChip id={tag.id} name={tag.name} color={tag.color} look="dot" />
                     {/each}
                     {#if hiddenTags.length > 0}
                         <span
@@ -526,6 +533,7 @@
                     id={tag.id}
                     name={tag.name}
                     color={tag.color}
+                    look="dot"
                     onremove={() => tagStore.remove(track.id, tag.id)}
                 />
             {/each}
