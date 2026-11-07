@@ -34,8 +34,8 @@
  * - `?toolbarBackdrop=neutral|hint|backdrop` Toolbar backdrop (default
  *   neutral, S43b): what the toolbar's band shows of the backdrop once it is
  *   stuck (docked in the bar or pinned under it); backdrop is T39-T40's
- * - `?glowStrength=6..16` Glow strength, % of the playlist's colour at the
- *   docked cover (default 10, S43c, Hint)
+ * - `?glowStrength=6..60` Glow strength, % of the playlist's colour at the
+ *   docked cover (default 24, S43c, Hint)
  * - `?glowReach=150..400` Glow reach, px from the docked cover to where the
  *   glow is gone, sideways (default 260, S43c, Hint)
  * - `?plEmpty=1` (screenshots): the playlist opened from the URL starts
@@ -379,7 +379,7 @@ const COVER_SIZES: readonly CoverSize[] = ["176", "232"];
 export type ToolbarBackdrop = "neutral" | "hint" | "backdrop";
 const TOOLBAR_BACKDROPS: readonly ToolbarBackdrop[] = ["neutral", "hint", "backdrop"];
 /** Hint's glow (S43c): strength, % of the colour at the cover, and reach, px; ranges and defaults. */
-export const GLOW_STRENGTH = { min: 6, max: 16, initial: 10 } as const;
+export const GLOW_STRENGTH = { min: 6, max: 60, initial: 24 } as const;
 export const GLOW_REACH = { min: 150, max: 400, initial: 260 } as const;
 
 class PlaylistLook {

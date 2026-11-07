@@ -769,8 +769,9 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
     coming from the docked cover, a soft oval glow of the playlist's
     dominant colour centred behind the cover, strongest there, fading to
     nothing; the rest of the band stays neutral. It fades in (150 ms) with
-    the docked cover, never before it. Lab sliders Glow strength (6-16%,
-    default 10) and Glow reach (150-400px, default 260).
+    the docked cover, never before it. Lab sliders Glow strength (6-60%,
+    default 24; was 6-16, default 10, widened per L94) and Glow reach
+    (150-400px, default 260).
 
 ## Tasks
 
@@ -1956,3 +1957,7 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
 - L93 T47 committed by the parent after a second terminal crash (worker
   relaunched as a continuation). Open for the user's tryout: the glow is
   very faint even at strength 16.
+- L94 User (2026-11-06), verbatim: "its looking good now, the glow its too
+  subtle, make the slider much more larger". Parent widened Glow strength
+  to 6-60% (default 24) in `playlist-page.svelte.ts` GLOW_STRENGTH; S43c
+  updated. User keeps the no-verifier decision (L88).

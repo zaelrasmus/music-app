@@ -23,7 +23,7 @@
  *   (`coverGradient`'s `oklch(0.66 0.16 hue)`).
  * - `light`, the Toolbar backdrop Hint's glow (S43c): the same dominant
  *   colour, not darkened but lifted to at least `LIGHT_FLOOR` OKLCH
- *   lightness, as a light is; at the glow's 6-16% over the dark surface the
+ *   lightness, as a light is; at the glow's 6-60% over the dark surface the
  *   capped `colour` lifts it by a few sRGB levels only, which cannot be seen.
  * - `blur`, the Blurred cover backdrop: a CSS background for a layer the
  *   size of the page's column. Artwork is pre-blurred once into a 64px
