@@ -163,9 +163,42 @@ D2 decides what happens to these.
     when the undo notice closes). **Core B:** Exclude, Untagged and Exact
     are hidden until P10. Active filters strip while tags filter (refresh
     S29e), without excluded chips.
+  - **Filter (L11, replaces S34d's button):** a field always showing; on a
+    narrow window it becomes the icon button. The switch follows the
+    toolbar's available width, never the filter's state, so typing or
+    clearing never moves it.
   - Rows show the sorted value when not already visible; totals in days
     past 48 hours (refresh S29g).
   - Out of P3: aligning with the right panel (refresh S30b, P6).
+- **S10 Right panel (P6, L12).** User: "i aprove the plan with exceptions,
+  first the meters, always constant as segments, and the EQ Simple,
+  constant too just detailed." Refresh S7-S17, S23-S28, S41d, S42b (panel
+  half), S42d, S30b:
+  - One panel with tabs Queue, Lyrics, Details, Sound (refresh S10 icon
+    tabs). It replaces the queue panel, the lyrics overlay (refresh S8),
+    the Details page and the Settings EQ section (refresh S27; the output
+    device stays in Settings). The sidebar's Recently played row goes
+    (refresh S39c): the Queue tab's Up next / Recently played switch
+    (refresh S9) has See all, which opens the full history page.
+  - Settings → Appearance → Right panel: Lyrics background (Spotlight ·
+    Mono · Cover · Plain, default Spotlight, refresh S11, S17); Tabs (In
+    the title bar · Below it, default In the title bar, refresh S41d);
+    Sound (Own tab · Inside Details, default Own tab, refresh S24c).
+  - Remembered: the panel width (drag 280-480 px, 320 default), its open
+    tab and whether it is open.
+  - Constants: behaviour Hybrid with a 600 px minimum content width
+    (refresh S7), tint 0 % (refresh S15), Sound colour Mono (refresh
+    S23a), meters Segments (L12), EQ one layer, Detailed (L12, confirm
+    before T19).
+  - Ctrl+Q opens Queue, Ctrl+L opens Lyrics; the same key on the open tab
+    closes the panel. The player bar's queue and lyrics buttons do the
+    same.
+  - Hidden until P10 (core B): BPM in the Sound tab, custom EQ presets
+    (the 7 existing presets work), per-play history, likes.
+  - The sleep timer stays an optional player bar button (Extras) and also
+    shows in the Sound tab (refresh S28).
+  - Order: Queue, Lyrics, tryout, Details, Sound, tryout; one commit per
+    tab.
 
 ## Port rules (settled, L2)
 
@@ -424,7 +457,23 @@ Level / Intensity if D1 says so.
       notice closes; parent made a failed delete show the tag again.
       Grouped views draw every row (as the old By artist did). Evidence:
       check 0 errors, boundary 4/4, architecture 5/5; not run (T13).
-- [ ] T13 Second tryout with the user: the Library page.
+- [x] T13 Second tryout with the user: "feels good" (L11).
+- [x] T14 (S9 Filter, L11) Filter field always showing, icon on a narrow
+      toolbar; compare the lab's TrackRow with the app's rows (report).
+      Route: worker, mw6teulw-1-8svp. Field 240 px; icon below a 640 px
+      toolbar (container query `page-head`), so state never moves it.
+      Row report: the visible gap is the rhythm behind the playing row
+      (refresh S25b), live playing bars (S22), tags hiding by row width
+      and the +N weight (S29f), row motion timing; about 90-140 lines with
+      a shared rhythm canvas. Not built yet (L12). Evidence: check 0
+      errors.
+- [ ] T15 Right panel shell + Queue tab (S10). Route: worker.
+- [ ] T16 Lyrics tab, replacing the overlay (S10). Route: worker, after
+      T15.
+- [ ] T17 Tryout: Queue and Lyrics.
+- [ ] T18 Details tab, replacing the Details page (S10).
+- [ ] T19 Sound tab, the EQ moving out of Settings (S10).
+- [ ] T20 Tryout: Details and Sound.
 - [ ] T9 First tryout with the user, on `bun tauri dev` (P2 committed
       through 441cb84). To judge: tone 3 %; Large 48 / Extra large 60 px
       (with "Toolbar in the bar" the bar is at least 48 px, so Standard
@@ -519,3 +568,19 @@ Level / Intensity if D1 says so.
   no value), and there is no create-tag command (only assign to a track).
   Parent decided per port rule 5 and core B: hide the sort detail and its
   Show checkbox, Enter-to-create and Manage's New tag; both join P10.
+- L11 User (2026-11-07) after the library tryout, verbatim: "feels good,
+  the list song are not changed though, i suppose its for later. Also, a
+  quick fix, the filter bar always should be showing, but responsive in
+  screen small then its a icon. While you make the fix, we can go the
+  decisions for the right panel". S9 gains the Filter bullet; T14.
+- L12 Parent proposed P6 (settings: lyrics background, tabs place, Sound
+  place as settings; meters in Fine-tune; width and EQ layer remembered;
+  hybrid, 600 px, 0 % tint, mono Sound as constants; the overlay, the
+  Details page, the Settings EQ and the sidebar's Recently played row go;
+  order Queue, Lyrics, tryout, Details, Sound, tryout; Ctrl+Q / Ctrl+L;
+  BPM and custom EQ presets hidden until P10; sleep timer stays in the
+  bar and also shows in the Sound tab). User, verbatim: "i aprove the plan
+  with exceptions, first the meters, always constant as segments, and the
+  EQ Simple, constant too just detailed." Read as: meters constant
+  Segments; EQ one constant layer, Detailed only (asked to confirm, it
+  matters only for T19). Recorded as S10.
