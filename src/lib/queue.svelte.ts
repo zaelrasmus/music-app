@@ -22,9 +22,6 @@ class QueueStore {
   contextName = $state<string | null>(null);
   contextRemaining = $state(0);
 
-  /** Whether the panel is showing. */
-  open = $state(false);
-
   async listenForQueue() {
     const unlisten = await on("player-queue", (q) => {
       this.current = q.current;
@@ -53,10 +50,6 @@ class QueueStore {
   /** Asks the coordinator to re-emit the current queue. */
   async refresh() {
     await this.run(playback.requestQueueState());
-  }
-
-  toggle() {
-    this.open = !this.open;
   }
 
   /**
