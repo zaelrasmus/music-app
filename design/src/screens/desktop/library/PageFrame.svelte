@@ -1,3 +1,21 @@
+<script lang="ts" module>
+	import { getContext, setContext } from "svelte";
+
+	/**
+	 * What the page's head tells its frame (S42a): the toolbar is stuck
+	 * (docked in the bar, pinned under it, or folded up to it), and whether
+	 * that is docked in the bar. The frame shows the gutter's cap from it.
+	 */
+	export type FrameState = { stuck: boolean; docked: boolean };
+
+	const FRAME = Symbol("page-frame");
+
+	/** The enclosing frame's state, for the head (none outside a frame). */
+	export function pageFrame(): FrameState | undefined {
+		return getContext<FrameState | undefined>(FRAME);
+	}
+</script>
+
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { CORNER_RADIUS, pageLook, TOOLBAR_PADDING } from "./library.svelte";
@@ -38,11 +56,20 @@
 	 * window top, between the sidebar and the panel or the window buttons.
 	 * With the head inside the scroller (Scroll, docking) the scroller
 	 * starts there too, and its scrollbar's track starts under the bar. The
-	 * root carries `scrolled` once the list has left the top: the bar's
-	 * backdrop (the head's `bar-shade`) fades in on it with Dynamic. The
-	 * scroller cannot paint in its scrollbar's gutter, so the backdrop goes
-	 * on there as a cap of the same look (`gutter-cap`), or the bar's
-	 * hairline would stop 10px short of the column's edge.
+	 * root carries `stuck` while the head reports its toolbar stuck
+	 * (`pageFrame()`, S42a): the bar's backdrop (the head's `bar-shade`)
+	 * fades in on it with Dynamic. The scroller cannot paint in its
+	 * scrollbar's gutter, so the backdrop goes on there as a cap of the same
+	 * look (`gutter-cap`), or the bar's hairline would stop 10px short of the
+	 * column's edge. Over a backdrop, once the band has docked, the cap goes:
+	 * the page draws the band's own continuation there (the playlist's
+	 * `page-gutter`, behind the scroller), and the cap would paint the plain
+	 * bar over it (L86).
+	 *
+	 * The bar's tone (S42b, `--bar-surface`): the window's surface with the
+	 * Bar tone's share of the foreground mixed in, read by the bar's
+	 * backdrop, its cap and the band docked in the bar, so the bar keeps one
+	 * colour as the toolbar docks.
 	 *
 	 * Backdrop (S36, the playlist page's, `backdrop`): a layer behind the
 	 * whole column, the head, the scroller and its scrollbar's gutter,
@@ -93,17 +120,11 @@
 	/** The column reaches under the bar; with no head above it, the scroller does too. */
 	const reaching = $derived(reach > 0);
 	const scrollerReaches = $derived(reaching && !head);
-	/** The list has left the top (Dynamic shows the bar's backdrop from then on). */
-	let scrolled = $state(false);
-
-	$effect(() => {
-		const el = scroller;
-		if (!el) return;
-		const update = () => (scrolled = el.scrollTop > 0);
-		update();
-		el.addEventListener("scroll", update, { passive: true });
-		return () => el.removeEventListener("scroll", update);
-	});
+	/** Set by the head: Dynamic shows the bar's backdrop only while the toolbar is stuck. */
+	const frame = $state<FrameState>({ stuck: false, docked: false });
+	setContext(FRAME, frame);
+	/** The gutter's cap goes with the bar's backdrop, but not over a backdrop page's docked band. */
+	const capShown = $derived((pageLook.barPresence === "always" || frame.stuck) && !(backdrop && frame.docked));
 
 	const padding = $derived(TOOLBAR_PADDING[pageLook.toolbarSize]);
 </script>
@@ -111,12 +132,13 @@
 <div
 	class="library flex h-full min-h-0 flex-col"
 	class:filled={pageLook.toolbarStyle === "filled"}
-	class:scrolled
+	class:stuck={frame.stuck}
 	style:--lib-control="{pageLook.toolbarSize}px"
 	style:--lib-radius="{CORNER_RADIUS[pageLook.corners]}px"
 	style:--lib-pad="{padding.pad}px"
 	style:--lib-pad-start="{padding.start}px"
 	style:--lib-pad-end="{padding.end}px"
+	style:--bar-surface="color-mix(in oklch, var(--foreground) {pageLook.barTone}%, var(--window-surface, var(--background)))"
 	style:margin-top={reaching ? `${-reach}px` : undefined}
 	style:height={reaching ? `calc(100% + ${reach}px)` : undefined}
 	style:position={backdrop ? "relative" : undefined}
@@ -154,7 +176,7 @@
 		{#if scrollerReaches}
 			<div
 				class="gutter-cap"
-				class:always={pageLook.barPresence === "always"}
+				class:shown={capShown}
 				style:height="{reach}px"
 				aria-hidden="true"
 			></div>
@@ -255,15 +277,14 @@
 		right: 0;
 		z-index: 3;
 		width: 10px;
-		background: var(--window-surface, var(--background));
+		background: var(--bar-surface);
 		box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--border) 60%, transparent);
 		opacity: 0;
 		pointer-events: none;
 		transition: opacity 150ms var(--ease-standard);
 	}
 
-	.gutter-cap.always,
-	.scrolled .gutter-cap {
+	.gutter-cap.shown {
 		opacity: 1;
 		pointer-events: auto;
 	}

@@ -5,14 +5,15 @@
 	import { TITLEBAR_RANGE } from "../../stages/desktop/chrome";
 	import { desktop } from "../../stages/desktop/desktop-settings.svelte";
 	import { titlebar } from "../../stages/desktop/titlebar.svelte";
-	import { libraryState, type BarPresence, type ToolbarOnScroll } from "./library/library.svelte";
+	import { BAR_TONE_RANGE, libraryState, type BarPresence, type ToolbarOnScroll } from "./library/library.svelte";
 	import { rightPanel, type PanelPlace } from "./panel/right-panel.svelte";
 
 	/*
 	 * The lab panel's "Title bar" section (S41): the bar's height (the stage
 	 * draws it at this height, or taller while a toolbar docked in it needs
-	 * more), whether it is drawn over the pages always or only once they
-	 * scroll, where the pinned toolbar goes on scroll, and whether the right
+	 * more), whether it is drawn over the pages always or only once their
+	 * toolbar sticks (S42a), its tone (S42b), where the pinned toolbar goes on
+	 * scroll, and whether the right
 	 * panel runs up into the bar or sits under it as a card. Replaces the
 	 * stage's title bar style and size, the Library section's Toolbar switch
 	 * and the Right panel section's Panel frame and Reaches the title bar
@@ -55,7 +56,15 @@
 			options={presences}
 			bind:value={() => libraryState.barPresence, (v) => (libraryState.barPresence = v)}
 		/>
-		<p class="hint">Always: the bar is drawn over the page at rest and scrolled. Dynamic: at rest the page shows through it; it fades in once the page scrolls.</p>
+		<p class="hint">Always: the bar is drawn over the page at rest and scrolled, the title 24 px under it. Dynamic: at rest the page shows through it; it fades in once the toolbar sticks (docked in the bar, or pinned under it).</p>
+		<Slider
+			label="Bar tone"
+			min={BAR_TONE_RANGE.min}
+			max={BAR_TONE_RANGE.max}
+			unit="%"
+			bind:value={() => libraryState.barTone, (v) => (libraryState.barTone = v)}
+		/>
+		<p class="hint">How much of the foreground the bar mixes into the window's surface; the toolbar docked in the bar takes the same tone.</p>
 		<Segmented
 			label="Toolbar on scroll"
 			options={onScroll}

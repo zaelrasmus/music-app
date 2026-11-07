@@ -14,9 +14,11 @@
  * Lab switches: what the title does as the list scrolls (S30a: scrolls away
  * under a pinned toolbar that carries no compact title and never changes,
  * folds as T31's did, or stays fixed), the title bar over the pages (S41b:
- * always drawn, or only once the page has scrolled), where the pinned toolbar
- * goes on scroll (S41c: it docks in the title bar row as S32's did, or sticks
- * under the bar; see `PageHeader.svelte`), the toolbar's control height (S33a, S34a: 36, 32 or 28px,
+ * always drawn, or only once the toolbar sticks, S42a), its tone (S42b: how
+ * much of the foreground the bar mixes into the window's surface, 0-8%),
+ * where the pinned toolbar goes on scroll (S41c: it docks in the title bar
+ * row as S32's did, or sticks under the bar; see `PageHeader.svelte`), the
+ * toolbar's control height (S33a, S34a: 36, 32 or 28px,
  * the same at rest and docked) and corners (S33b, S34b: a pill, soft 10px or
  * rounded 8px), its style (S34b: outlined, or borderless fills after the
  * user's reference), its labels (S34c: Tags and View by their words, or
@@ -30,7 +32,7 @@
  * album`, `&libTags=1,-5,u` (include 1, exclude 5, Untagged), `&libMatch=any|
  * all|exact`, `&libTagsOpen=1` (`&libManage=1`: on the manager),
  * `&libRowTags=1|0`, `&libRowDetail=1|0`, `&libTitle=scroll|fold|fixed`,
- * `&barPresence=always|dynamic`, `&toolbarOnScroll=bar|below`, `&libSize=36|32|28`,
+ * `&barPresence=always|dynamic`, `&barTone=0..8`, `&toolbarOnScroll=bar|below`, `&libSize=36|32|28`,
  * `&libCorners=pill|soft|rounded`, `&libStyle=outline|filled`,
  * `&libLabels=full|compact`, `&libFilter=field|button`,
  * `&libDockedName=1|0`, `&libTagStyle=dot|tinted`, `&libRail=1|0`, `&libScroll=<px>` (scroll the
@@ -56,9 +58,11 @@ export type TagStyle = "dot" | "tinted";
 export type TitleMode = "scroll" | "fold" | "fixed";
 /**
  * The title bar over the pages (S41b). Always: drawn over the page at rest
- * and scrolled. Dynamic: at rest the page shows through it (the bar is part
- * of the content); it fades in once the page leaves the top. The page
- * reaches up under the bar either way, so nothing moves between the two.
+ * and scrolled, the title 24px under it (S42c). Dynamic: at rest the page
+ * shows through it (the bar is part of the content); it fades in only once
+ * the toolbar sticks (S42a: docked in the bar, or pinned under it), never
+ * merely because the page left the top. The page reaches up under the bar
+ * either way.
  */
 export type BarPresence = "always" | "dynamic";
 /**
@@ -118,6 +122,8 @@ const CORNERS: readonly Corners[] = ["pill", "soft", "rounded"];
 const TOOLBAR_STYLES: readonly ToolbarStyle[] = ["outline", "filled"];
 const TOOLBAR_LABELS: readonly ToolbarLabels[] = ["full", "compact"];
 const FILTER_KINDS: readonly FilterKind[] = ["field", "button"];
+/** The bar's tone (S42b): % of the foreground mixed into the window's surface. */
+export const BAR_TONE_RANGE = { min: 0, max: 8 } as const;
 
 /** Each corner style's radius, px (999: a pill at any height). Rounded was 6px until S34b. */
 export const CORNER_RADIUS: Record<Corners, number> = { pill: 999, soft: 10, rounded: 8 };
@@ -263,6 +269,7 @@ type Saved = {
 	layout?: LibraryLayout;
 	titleMode?: TitleMode;
 	barPresence?: BarPresence;
+	barTone?: number;
 	toolbarOnScroll?: ToolbarOnScroll;
 	toolbarSize?: ToolbarSize;
 	corners?: Corners;
@@ -285,6 +292,11 @@ function size(value: unknown): ToolbarSize | undefined {
 	return TOOLBAR_SIZES.find((s) => s === n);
 }
 
+function tone(value: unknown): number | undefined {
+	const n = typeof value === "string" && value !== "" ? Number(value) : value;
+	return typeof n === "number" && Number.isInteger(n) && n >= BAR_TONE_RANGE.min && n <= BAR_TONE_RANGE.max ? n : undefined;
+}
+
 function flag(value: string | null): boolean | undefined {
 	if (value === "1" || value === "true") return true;
 	if (value === "0" || value === "false") return false;
@@ -304,6 +316,7 @@ function read(): Saved {
 			// T31 saved a boolean: collapse off was a fixed title.
 			titleMode: oneOf(TITLE_MODES, saved.titleMode) ?? (saved.collapseTitle === false ? "fixed" : undefined),
 			barPresence: oneOf(BAR_PRESENCES, saved.barPresence),
+			barTone: tone(saved.barTone),
 			toolbarOnScroll: oneOf(TOOLBAR_ON_SCROLL, saved.toolbarOnScroll),
 			// Saved before S34 (no style yet): T36's defaults were saved with any change, so take S34's new ones.
 			toolbarSize: saved.toolbarStyle === undefined ? undefined : size(saved.toolbarSize),
@@ -371,6 +384,7 @@ class LibraryState extends TagFilter {
 
 	#titleMode = $state<TitleMode>(oneOf(TITLE_MODES, params.get("libTitle")) ?? saved.titleMode ?? "scroll");
 	#barPresence = $state<BarPresence>(oneOf(BAR_PRESENCES, params.get("barPresence")) ?? saved.barPresence ?? "always");
+	#barTone = $state(tone(params.get("barTone")) ?? saved.barTone ?? 3);
 	#toolbarOnScroll = $state<ToolbarOnScroll>(
 		oneOf(TOOLBAR_ON_SCROLL, params.get("toolbarOnScroll")) ?? saved.toolbarOnScroll ?? "bar",
 	);
@@ -419,6 +433,13 @@ class LibraryState extends TagFilter {
 	}
 	set barPresence(value: BarPresence) {
 		this.#barPresence = value;
+		this.#save();
+	}
+	get barTone() {
+		return this.#barTone;
+	}
+	set barTone(value: number) {
+		this.#barTone = value;
 		this.#save();
 	}
 	get toolbarOnScroll() {
@@ -506,6 +527,7 @@ class LibraryState extends TagFilter {
 			layout: this.#layout,
 			titleMode: this.#titleMode,
 			barPresence: this.#barPresence,
+			barTone: this.#barTone,
 			toolbarOnScroll: this.#toolbarOnScroll,
 			toolbarSize: this.#toolbarSize,
 			corners: this.#corners,
@@ -594,10 +616,10 @@ export const libraryState = new LibraryState();
 
 /**
  * The pages' look (S35): the library's head and toolbar switches (title
- * mode, the title bar's presence and where the toolbar goes on scroll, size, corners, style, labels, filter, docked name, tag
+ * mode, the title bar's presence and tone and where the toolbar goes on scroll, size, corners, style, labels, filter, docked name, tag
  * chips) are every page's,
  * so the playlist page reads them here and the "Library" lab section (the
- * "Title bar" section for the two S41 ones) sets them. Saved with the library's own state (`design-lab:library`), where
+ * "Title bar" section for the S41 and S42 ones) sets them. Saved with the library's own state (`design-lab:library`), where
  * they started; the shared page parts (`PageFrame`, `PageHeader`) read only
  * this view of it.
  */
@@ -605,6 +627,7 @@ export type PageLook = Pick<
 	LibraryState,
 	| "titleMode"
 	| "barPresence"
+	| "barTone"
 	| "toolbarOnScroll"
 	| "toolbarSize"
 	| "corners"

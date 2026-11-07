@@ -240,6 +240,11 @@
 		display: contents;
 	}
 
+	/* Under the bar: the field is 8px taller than the controls, so the pinned or folded row rises 4px to keep its centre on the others' line (S42d). */
+	.search-head:not(.docking) {
+		--pin-lift: 4px;
+	}
+
 	/* A spacing below 0 (the raised panel's row, `--head-top` from the head) moves the heading only. */
 	.heading {
 		margin-top: min(var(--head-top, 0px), 0px);

@@ -62,7 +62,7 @@ taskbar (Windows) or dock (macOS). Looks matter; behaviour is approximate.
   stage's, over the content); the screen reserves `--lab-titlebar-height`,
   the desktop screen's "Title bar" section's Height (36-72px, default 36),
   grown while a toolbar docks in it. Its other settings (Always / Dynamic,
-  Toolbar on scroll, Right panel) are the screen's.
+  Bar tone, Toolbar on scroll, Right panel) are the screen's.
 - **Material**: Opaque, Mica (the wallpaper blurred and tinted behind the
   window) or Acrylic (blurs whatever is behind, other windows included),
   with Tint and Blur sliders. Screens paint

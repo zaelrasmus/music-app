@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { CARD_GAP, CARD_HEADER } from "../panel/right-panel.svelte";
 	import type { ToolbarOnScroll } from "./library.svelte";
 
 	/**
@@ -23,6 +24,17 @@
 	 * band's own padding is more than the slack there).
 	 */
 	const ROW = 36;
+	/** Title bar Always: the title's top, px under the bar, on every page (S42c). */
+	const ALWAYS_TOP = 24;
+	/**
+	 * Under the bar: the air over a pinned or folded toolbar's 36px row, px
+	 * (S42b), from the settings alone: the row centred on a card's tab row
+	 * (S42d: the card's gap and half its header, less half the row), 16px over
+	 * 28px controls. With the panel in the bar it keeps the same air: its
+	 * first row (Queue's Up next / Recently played) centres ~15px under the
+	 * bar, too close to the bar's line for a toolbar to centre on it.
+	 */
+	const UNDER_AIR = CARD_GAP + CARD_HEADER / 2 - ROW / 2;
 	export function dockGap(bar: number): number {
 		return Math.max(0, 16 + (ROW - bar) / 2);
 	}
@@ -52,6 +64,7 @@
 	import { rightPanel } from "../panel/right-panel.svelte";
 	import DockedName from "./DockedName.svelte";
 	import { pageLook, type TitleMode } from "./library.svelte";
+	import { pageFrame } from "./PageFrame.svelte";
 
 	/**
 	 * A page's head, shared by the library and the playlist page (S35): the
@@ -87,20 +100,24 @@
 	 * No line between the head and the list (house rule): the opaque toolbar
 	 * alone sets it apart.
 	 *
-	 * Top spacing (S30b), from the settings alone, never from whether the
-	 * panel is open, so opening or closing it never moves the page:
-	 * - The panel starts under the title bar (the default): 12px, so the
-	 *   title's cap line is centred on the panel's tab row, and a pinned or
-	 *   folded toolbar's centre lies on that same line.
-	 * - The panel reaches the window top (Right panel: In the bar): its tabs sit in the title bar and its
+	 * Top spacing (S30b, S42), from the settings alone, never from whether
+	 * the panel is open or floating, so opening or closing it never moves
+	 * the page. The title (`--head-top`, under the bar):
+	 * - Title bar Always: 24px on every page (S42c).
+	 * - Dynamic, Right panel Card below: 12px, the title's cap line on the
+	 *   card's tab row.
+	 * - Dynamic, Right panel In the bar: its tabs sit in the bar and its
 	 *   first row under it is Queue's Up next / Recently played, a 13px line
-	 *   whose centre is 14.8px below the bar. The title's cap centre sits
+	 *   whose centre is ~15px below the bar. The title's cap centre sits
 	 *   17.6px below its line box's top, so the heading alone is pulled up
-	 *   3px (its ink still starts under the bar) and the toolbar keeps no top
-	 *   padding: its 36px row cannot centre 14.8px down (32px controls sit
-	 *   centred in it, S33a), so a pinned or folded toolbar sits ~3px below
-	 *   that line. The page's title block reads `--head-top` for that pull
-	 *   (`min(var(--head-top), 0px)` on its heading).
+	 *   3px (its ink still starts under the bar). The page's title block
+	 *   reads `--head-top` for that pull (`min(var(--head-top), 0px)` on its
+	 *   heading).
+	 * A toolbar pinned under the bar or folded up to it (`--pin-top`, S42b,
+	 * d) keeps `UNDER_AIR` over its 36px row whatever the panel: its centre
+	 * on a card's tab row, 16px of air over 28px controls. At rest the gap
+	 * between the title and the toolbar stays 16px (the title block's
+	 * bottom padding gives up what the toolbar's air takes).
 	 *
 	 * Narrow (the head's own width, a container query): Shuffle and the
 	 * tools drop their words (`.label`) before anything wraps; the filter
@@ -112,11 +129,14 @@
 	 * rest everything sits under the bar. The bar's backdrop (`bar-shade`:
 	 * the window's surface, the bar's height, a hairline at its foot) lies
 	 * over the rows and under the pinned toolbar: always (Title bar: Always)
-	 * or once the page has left the top, fading in over 150ms (Dynamic; the
-	 * frame's `scrolled` class). In Scroll and docking it is sticky in the
-	 * scroller; in Fold and Fixed (the head above the scroller) it covers the
-	 * head's top. Shown, it takes the pointer, so the bar drags the window
-	 * over the rows as well.
+	 * or only while the toolbar is stuck, fading in over 150ms (Dynamic,
+	 * S42a: docked in the bar, pinned under it, or folded up to it; never in
+	 * Fixed, whose toolbar never moves). The head tells the frame (`stuck`
+	 * on `pageFrame()`), which shows the gutter's cap from it. Its surface
+	 * is the Bar tone's (`--bar-surface`, S42b). In Scroll and docking it is
+	 * sticky in the scroller; in Fold and Fixed (the head above the
+	 * scroller) it covers the head's top. Shown, it takes the pointer, so
+	 * the bar drags the window over the rows as well.
 	 *
 	 * Toolbar on scroll, Under the bar (`dock.toolbar` "below"): the Title
 	 * switch applies; Scroll's pinned toolbar sticks at the bar's foot, not
@@ -255,8 +275,8 @@
 
 	/** The right panel's region reaches the window top (see Top spacing above): a setting, open or not. */
 	const panelRaised = $derived(rightPanel.place === "bar");
-	/** The head's top spacing, px; below 0 only the heading moves up. */
-	const headTop = $derived(panelRaised ? -3 : 12);
+	/** Dynamic shows the bar's backdrop only while the toolbar is stuck (S42a). */
+	const shadeAlways = $derived(pageLook.barPresence === "always");
 
 	/** The controls' height, the air over and under them in the 36px row at rest, and in the docked band, px. */
 	const size = $derived(pageLook.toolbarSize);
@@ -265,8 +285,53 @@
 	const bar = $derived(dock?.bar ?? 0);
 	const docking = $derived(dock?.toolbar === "bar");
 	const dockPad = $derived((bar - size) / 2);
-	/** Dynamic shows the bar's backdrop only once the page has scrolled (the frame's `scrolled` class). */
-	const shadeAlways = $derived(pageLook.barPresence === "always");
+	/** The title's top spacing under the bar, px (see Top spacing above); below 0 only the heading moves up. */
+	const headTop = $derived(bar > 0 && shadeAlways ? ALWAYS_TOP : panelRaised ? -3 : 12);
+	/** Pinned under the bar or folded up to it: the air over the toolbar's 36px row, px (S42b, d). */
+	const pinTop = $derived(bar > 0 ? UNDER_AIR : Math.max(headTop, 0));
+
+	/**
+	 * The toolbar is stuck (S42a): Scroll and docking, its band has reached
+	 * its sticky top (the bar's foot, or the window top when it docks); Fold,
+	 * the title has folded it up to the bar; Fixed, never (it never moves).
+	 * Scroll and docking watch a 1px probe at the band's place in the flow
+	 * against the scroller shrunk by that top: the band sticks exactly when
+	 * the probe passes above that line, so the bar's backdrop shows with the
+	 * band, never as soon as the list leaves the top.
+	 */
+	let probe = $state<HTMLElement | null>(null);
+	let pinned = $state(false);
+	const stuck = $derived(mode === "fold" ? collapsed : mode === "fixed" ? false : pinned);
+	const shadeShown = $derived(shadeAlways || stuck);
+	const frame = pageFrame();
+
+	$effect(() => {
+		const node = probe;
+		if (!node) {
+			pinned = false;
+			return;
+		}
+		const top = docking ? 0 : bar;
+		const observer = new IntersectionObserver(
+			([entry]) => {
+				const line = entry.rootBounds?.top ?? -Infinity;
+				pinned = !entry.isIntersecting && entry.boundingClientRect.top < line;
+			},
+			{ root: scrollParent(node), rootMargin: `${-top}px 0px 0px 0px` },
+		);
+		observer.observe(node);
+		return () => observer.disconnect();
+	});
+
+	$effect(() => {
+		if (!frame) return;
+		frame.stuck = stuck;
+		frame.docked = stuck && docking;
+		return () => {
+			frame.stuck = false;
+			frame.docked = false;
+		};
+	});
 
 	/**
 	 * Watch the title's last line against the scroller: out once no pixel of
@@ -451,9 +516,14 @@
 {/snippet}
 
 <!-- The bar's backdrop (S41b): sticky in the scroller (Scroll, docking) or over the head's top (Fold, Fixed). -->
+<!-- Scroll, docking: at the band's place in the flow, 1px; it passes the band's sticky top as the band sticks (S42a). -->
+{#snippet stuckProbe()}
+	<div class="stuck-probe" bind:this={probe} aria-hidden="true"></div>
+{/snippet}
+
 {#snippet barShade()}
 	{#if bar > 0}
-		<div class="bar-shade" class:always={shadeAlways} style:--shade-height="{bar}px" aria-hidden="true"></div>
+		<div class="bar-shade" class:shown={shadeShown} style:--shade-height="{bar}px" aria-hidden="true"></div>
 	{/if}
 {/snippet}
 
@@ -465,12 +535,15 @@
 		style:--bar="{dock.bar}px"
 		style:--dock-pad="{dockPad}px"
 		style:--slack="{slack}px"
+		style:--pin-top="{pinTop}px"
 		bind:clientHeight={titleHeight}
 	>
 		{@render title()}
 	</div>
+	{@render stuckProbe()}
 	<div
 		class="head pinned docked"
+		class:stuck
 		class:frost={bandFrost}
 		style:--dock-pad="{dockPad}px"
 		style:--dock-end="{dock.end}px"
@@ -484,13 +557,21 @@
 	{@render children?.()}
 {:else if mode === "scroll"}
 	{@render barShade()}
-	<div class="title-block" style:--head-top="{headTop}px" style:--bar="{bar}px" bind:clientHeight={titleHeight}>
+	<div
+		class="title-block"
+		style:--head-top="{headTop}px"
+		style:--bar="{bar}px"
+		style:--pin-top="{pinTop}px"
+		bind:clientHeight={titleHeight}
+	>
 		{@render title()}
 	</div>
+	{@render stuckProbe()}
 	<div
 		class="head pinned"
 		class:frost={bandFrost}
 		style:--head-top="{headTop}px"
+		style:--pin-top="{pinTop}px"
 		style:top="{bar}px"
 		style:background={bandFill}
 		bind:clientHeight={pinHeight}
@@ -505,6 +586,7 @@
 		class:collapsed={mode === "fold" && collapsed}
 		style:--head-top="{headTop}px"
 		style:--bar="{bar}px"
+		style:--pin-top="{pinTop}px"
 	>
 		{@render barShade()}
 		<div class="title">
@@ -521,8 +603,14 @@
 		container: library-head / inline-size;
 		display: flex;
 		flex-direction: column;
-		/* The title's cap line (and a folded toolbar's centre) on the right panel's first row (S30b), under the bar (S41). */
-		padding: calc(var(--bar, 0px) + max(var(--head-top), 0px)) 32px 16px;
+		/*
+		 * Fold, Fixed: the folded toolbar's air under the bar (S42b, d); the
+		 * title moves itself to its own top spacing (`.title`). Scroll: the
+		 * pinned toolbar's air (`.pinned`). A page whose row is taller than
+		 * the controls' 36px (Search's field) lifts it by half the difference
+		 * (`--pin-lift`), so its centre stays on the same line.
+		 */
+		padding: calc(var(--bar, 0px) + var(--pin-top) - var(--pin-lift, 0px)) 32px 16px;
 	}
 
 	/* Fold, Fixed: the bar's backdrop lies over the head's top. */
@@ -530,9 +618,16 @@
 		position: relative;
 	}
 
-	/* Scroll: the title block, the list's first content, under the bar (S41). With the toolbar's own top padding it makes a 16px gap, as in the other modes. */
+	/* Scroll: the title block, the list's first content, under the bar (S41). With the pinned toolbar's own top padding it makes a 16px gap, as in the other modes. */
 	.title-block {
-		padding: calc(var(--bar, 0px) + max(var(--head-top), 0px)) 32px calc(16px - max(var(--head-top), 0px));
+		padding: calc(var(--bar, 0px) + max(var(--head-top), 0px)) 32px calc(16px - var(--pin-top) + var(--pin-lift, 0px));
+	}
+
+	/* Takes no room: the band that follows starts where it does. */
+	.stuck-probe {
+		height: 1px;
+		margin-bottom: -1px;
+		pointer-events: none;
 	}
 
 	/*
@@ -540,8 +635,8 @@
 	 * player bar has, the bar's height. Scroll and docking: sticky at the
 	 * scroller's top, over the rows and their sticky headings, under the
 	 * pinned toolbar (3); it takes no room (the negative margin). Fold,
-	 * Fixed: over the head's top padding. Dynamic: hidden until the page
-	 * leaves the top, then it fades in.
+	 * Fixed: over the head's top padding. Dynamic: hidden until the toolbar
+	 * sticks, then it fades in (S42a). The Bar tone's surface (S42b).
 	 */
 	.bar-shade {
 		position: sticky;
@@ -549,7 +644,7 @@
 		z-index: 2;
 		height: var(--shade-height);
 		margin-bottom: calc(-1 * var(--shade-height));
-		background: var(--window-surface, var(--background));
+		background: var(--bar-surface, var(--window-surface, var(--background)));
 		box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--border) 60%, transparent);
 		opacity: 0;
 		pointer-events: none;
@@ -562,8 +657,7 @@
 		margin: 0;
 	}
 
-	.bar-shade.always,
-	:global(.library.scrolled) .bar-shade {
+	.bar-shade.shown {
 		opacity: 1;
 		pointer-events: auto;
 	}
@@ -582,28 +676,35 @@
 	}
 
 	/*
-	 * Scroll: pinned at the top of the scroller, full width so no row shows at
-	 * its sides, opaque and above the rows (their `isolate` and the group
-	 * headings' z-index stay under it; its popovers ride in its own stack).
-	 * Its top padding puts the pinned toolbar's centre on the panel's tab row
-	 * (S30b; ~3px below the raised panel's first row).
+	 * Scroll: pinned at the top of the scroller (under the bar: at its foot),
+	 * full width so no row shows at its sides, opaque and above the rows
+	 * (their `isolate` and the group headings' z-index stay under it; its
+	 * popovers ride in its own stack). Its top padding is the air under the
+	 * bar (S42b), which centres the toolbar on a card's tab row (S42d).
 	 */
 	.pinned {
 		position: sticky;
 		top: 0;
 		z-index: 3;
+		padding-top: calc(var(--pin-top) - var(--pin-lift, 0px));
 		background: var(--background);
 	}
 
 	/*
 	 * Docking: the band. Its row is the bar's height (the controls centred),
 	 * the strip under it; at the window top it is the title bar row, on the
-	 * window's own surface so it reads as the bar. Its right end keeps the
-	 * title bar's buttons (or a raised panel's place) clear.
+	 * window's own surface, and docked on the bar's tone (S42b) so it reads
+	 * as the bar and the bar keeps its colour. Its right end keeps the title
+	 * bar's buttons (or a raised panel's place) clear.
 	 */
 	.pinned.docked {
 		padding: var(--dock-pad) var(--dock-end) var(--dock-pad) 32px;
 		background: var(--window-surface, var(--background));
+		transition: background-color 150ms var(--ease-standard);
+	}
+
+	.pinned.docked.stuck {
+		background: var(--bar-surface, var(--window-surface, var(--background)));
 	}
 
 	/* Over a backdrop: what passes under a translucent band blurs past reading. */
@@ -621,13 +722,19 @@
 		pointer-events: none;
 	}
 
-	/* Rows to 0fr: the block folds to nothing without measuring its height. */
+	/*
+	 * Rows to 0fr: the block folds to nothing without measuring its height.
+	 * Its margin moves it from the toolbar's air to its own top spacing (the
+	 * heading's pull below 0 is the heading's), and folds with it.
+	 */
 	.title {
 		display: grid;
 		grid-template-rows: 1fr;
+		margin-top: calc(max(var(--head-top), 0px) - var(--pin-top) + var(--pin-lift, 0px));
 		opacity: 1;
 		transition:
 			grid-template-rows 200ms var(--ease-standard),
+			margin-top 200ms var(--ease-standard),
 			opacity 160ms var(--ease-standard);
 	}
 
@@ -641,6 +748,7 @@
 
 	.collapsed .title {
 		grid-template-rows: 0fr;
+		margin-top: 0;
 		opacity: 0;
 	}
 

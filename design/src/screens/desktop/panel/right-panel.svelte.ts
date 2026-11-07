@@ -106,6 +106,8 @@ export const LYRICS_TINT = 40;
 
 /** A card's distance from the window's edges and, docked, from the main view. */
 export const CARD_GAP = 8;
+/** A card's (or an unraised region's) header height, px (`RightPanel`'s `h-11`): its tab row is centred in it. */
+export const CARD_HEADER = 44;
 
 /** Open and close length in ms; reduced motion fades for 100 ms instead. */
 export const DURATION = 220;

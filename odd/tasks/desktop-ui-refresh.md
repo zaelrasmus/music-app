@@ -721,6 +721,33 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
     its showing": Library, Playlist, Playlists index and Search behave the
     same.
   - (g) "build all the steps in once so i can feel it".
+- S42 Title bar refinements after the user's tryout (L87), verbatim per
+  item:
+  - (a) Dynamic. "the bar in dynamic mode should be appear the bar only
+    when the toolbar reach the top. There's no bar until the toolbar reach
+    to be docked. For example, in a playlist, appear the bar before the
+    toolbar can acoply in the bar. That should dont happen." The backdrop
+    shows only once the toolbar is stuck (docked In the bar, or pinned
+    Under the bar), not as soon as the page scrolls.
+  - (b) Under the bar. "when the toolbar it is under the bar, the spacing
+    looks off, and the color should be slightly different", clarified
+    (L88): "i mean when the toolbar its under the bar but the right panel
+    tabs are still in the title bar." With Under + panel In the bar, the
+    pinned toolbar gets real air from the bar's line and lines up with the
+    panel's first row under its raised tabs where they are close; the bar takes a tone
+    slightly different from the content: lab slider "Bar tone" (0-8%
+    foreground mixed into the surface, default 3%), also used by the
+    toolbar while docked In the bar so the bar never changes colour when
+    it docks.
+  - (c) Always. "in always mode the spacin for the content looks off too.
+    When i enter a playlist in always mode, the title of the content its
+    very close to the bar." With Always, the title starts 24px below the
+    bar on every page; Dynamic at rest keeps today's spacing.
+  - (d) "when under the bar, and the right panel its under too, the toolbar
+    and the tabs should be aligned too, looks off." Under the bar with
+    Right panel Card below: the toolbar's centre line equals the card's
+    tab row centre line. It follows the setting, never whether the panel
+    is open (no layout shift).
 
 ## Tasks
 
@@ -1249,6 +1276,26 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
         (setting-driven). Old saved `toolbarPlace` / `frame` / `reachTop`
         are ignored. Commit: 759d7c2. Independent verification: unavailable
         (L86); open.
+- [x] T46 (S42 a-d, L86) Title bar refinements: Dynamic backdrop on the
+      toolbar's stuck state; Under air + "Bar tone" slider; Always title
+      24px below the bar; Under + Card toolbar aligned with the card's
+      tabs; confirm/fix the gutter-cap over the playlist band and stale
+      comments. Route: gentle-ai-worker mw5f4s8n-5-iun6. Stuck state: a
+      1px IntersectionObserver probe in PageHeader, told to PageFrame via
+      a `pageFrame()` context. Measured (CDP, 1440x900): Dynamic shade 0
+      6px short of docking, 1 docked/pinned on all four pages (Fold: once
+      folded; Fixed: never); Under air 16px over 28px controls; Always
+      title 24px below the bar on every page; Under + Card toolbar centre
+      66 = card tab centre 66, unchanged across live panel open/close;
+      Under + panel In the bar not aligned with "Up next" (14px apart,
+      aligning would cram the toolbar against the hairline), same 16px
+      air instead. L86 gutter-cap defect confirmed (grey 10x48 strip) and
+      fixed. Check: lab check 0/0 (parent re-ran); parent viewed Card
+      below with Queue open and Dynamic 6px short; all shots, cdp.ts,
+      JSON and Edge profile deleted by name. No verifier (L88). Not seen:
+      light, Mica/Acrylic, narrow, floating panel, the fade. Bar tone
+      applied to the title bar backdrop: corrected by T47 (L89).
+      Commit: see L92.
 - [ ] T5 (S6) Rail keeps Show/Sort from expanded mode. Deferred (`odd/later.md`).
 - [ ] T6 (S5) Bring the sidebar to the app. Not decided. Needs a pinned field in
       the core's `Playlist` (`src-tauri/core/src/playlists.rs`): stored data,
@@ -1825,3 +1872,42 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
   plus stale comments, then failed as unavailable before its verdict. Not
   retried. Its 46 shots, `t45v-cdp.ts` and Edge profile deleted by name.
   Needs the user's decision.
+- L87 User (2026-11-06), verbatim: "I tested, i write some things i wanna
+  change. First error, the bar in dynamic mode should be appear the bar
+  only when the toolbar reach the top. There's no bar until the toolbar
+  reach to be docked. For example, in a playlist, appear the bar before
+  the toolbar can acoply in the bar. That should dont happen. Second, when
+  the toolbar it is under the bar, the spacing looks off, and the color
+  should be slightly different, third error, in always mode the spacin for
+  the content looks off too. When i enter a playlist in always mode, the
+  title of the content  its very close to the bar. And lastly, when under
+  the bar, and the right panel its under too, the toolbar and the tabs
+  should be aligned too, looks off." Recorded as S42, built as T46 (with
+  L86's suspected gutter-cap defect and stale comments).
+- L88 User (2026-11-06), verbatim: "also, dont run verify spent too much
+  tokens, and i forget mention the spacing looks off under the bar, i mean
+  when the toolbar its under the bar but the right panel tabs are still in
+  the title bar." S42b clarified; sent to worker mw5f4s8n-5-iun6. User
+  decision: no independent verifier for T46 (and T45 stays without one);
+  the parent's check, measurements and shots plus the user's tryout are
+  the acceptance.
+- L89 User (2026-11-06), verbatim: "The limit was hit while working, but i
+  tested the things and i can say it, first, the tone bar you misunderstood
+  me, i mean the toolbar when it is under the bar only. And the other thing
+  i wanna say and i wanna you answer me only in this,, its the backdrop when
+  toolbar it is under the bar, also when its docked in the bar. When the
+  toolbar its docked in the bar, the blurred cover dont work in the docked
+  toolbar, colour either, and the tint, as you can say this filter it is
+  for the playlist itself, but i feel something off with the toolbar,
+  maybe dont add colour, and if added color should be subtle, like a
+  detail". Parent proposed a neutral pinned/docked toolbar and a lab
+  switch Toolbar backdrop Neutral / Hint / Backdrop.
+- L90 User (2026-11-06), verbatim: "i want the hint as the faint wash, but
+  i was thinking not in the entire toolbar, more like in certain areas like
+  ilumination, like in a drawing and you paint the colour in a way that
+  feels like a light, you underdanst me?" Parent proposed the light coming
+  from the docked cover: a soft oval glow of the dominant colour behind
+  it, fading out within ~200-300px, fading in with the cover.
+- L91 User (2026-11-06), verbatim: "you idea is right, you can build the
+  refinements". Recorded as S43, built as T47.
+- L92 T46 committed by the parent before T47 (see `git log`).
