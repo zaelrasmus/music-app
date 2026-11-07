@@ -145,6 +145,11 @@
      * bar's backdrop shows with the band, never as soon as the list leaves
      * the top. Without a band the probe follows the title block and is
      * watched against the bar's foot.
+     *
+     * The line sits 2px below that top. A filter reset scrolls the band to
+     * exactly its sticky place, where the probe would only touch the line,
+     * and the observer counts touching as intersecting: the band would read
+     * as not stuck and the Blends backdrop would fade out while it is stuck.
      */
     let probe = $state<HTMLElement | null>(null);
     let stuck = $state(false);
@@ -164,7 +169,7 @@
                 const line = entry.rootBounds?.top ?? -Infinity;
                 stuck = !entry.isIntersecting && entry.boundingClientRect.top < line;
             },
-            { root: scrollParent(node), rootMargin: `${-top}px 0px 0px 0px` },
+            { root: scrollParent(node), rootMargin: `${-top - 2}px 0px 0px 0px` },
         );
         observer.observe(node);
         return () => observer.disconnect();

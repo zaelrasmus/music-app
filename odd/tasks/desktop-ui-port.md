@@ -358,8 +358,26 @@ Level / Intensity if D1 says so.
       title modes, Hint backdrop and glow (P7), docked cover (P7), letter
       rail (P3), right panel place (P6). Evidence: check 0 errors; the four
       states read in code, not run (T9).
-- [ ] T7 (S5, S7) Player bar: Layout, Size, Seek, Rhythm, Refined
-      controls. Route: worker B, background, parallel with T6.
+- [x] T7 (S5, S7) Player bar: Layout, Size, Seek, Rhythm, Refined
+      controls. Route: worker B, background, parallel with T6 (resumed
+      after the usage limit). Edge keeps its line, so Waveform is disabled
+      there; Rhythm is off under reduced motion. Not ported: the
+      waveform's hover lyric line and lyric ticks (the lyrics store has no
+      public track id), the moon sleep status, the cover opening Details
+      (P6), the EQ button (P6). Evidence: 1d0908d, ad1a2a2 (restore moved
+      into `+layout`), check 0 errors.
+- [x] T10 (S6, L7) Filter scroll reset keeps the docked toolbar
+      (virtual-list `scrollMargin`, `scrollToTop` to the list's offset
+      minus the pinned toolbar) and title bar pills 28 px at every height
+      (was 24 at 36 px; same as the sidebar toggle). Route: worker,
+      mw6f4e18-3-i2rn. Parent moved the stuck probe's line 2 px down in
+      `page-header.svelte` so a reset landing exactly at the sticky place
+      still reads as stuck. Left for T9: a filter whose results are too
+      short to keep the scroll position still lets the toolbar slide down.
+      Evidence: ecdb569, check 0 errors.
+- [ ] T11 (S7, S8) One shared visualizer feed for fullscreen, the bar's
+      rhythm and the sidebar's S26 row spectrum; no waveform measuring
+      under Edge. Route: worker, mw6f7761-4-aw7m.
 - [x] T8 (S5, S8) Sidebar: Icons, Sort, Group by type. Route: worker C,
       background, parallel with T6. Sorts: Recently played, Most played,
       Name, Date created (core `PlaylistSort`); Group by type from the
