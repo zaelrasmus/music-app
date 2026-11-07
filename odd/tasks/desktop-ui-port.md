@@ -3,7 +3,9 @@
 Bring the desktop design approved in the lab (`design/`, feature
 `desktop-ui-refresh`) into the production app (`src/`, `src-tauri/`).
 
-**Status:** prepared 2026-11-07. No code yet. Start with `## Resume here`.
+**Status:** decisions D2-D6 settled 2026-11-07 (L2); P0-P1 in progress.
+Stop before P2 for its settings and decisions (L3). Start with
+`## Resume here`, then `## Port rules`.
 
 ## Resume here (handoff, 2026-11-07)
 
@@ -88,7 +90,39 @@ D2 decides what happens to these.
 - **S2 Source of truth.** The lab at d8593a7 plus the refresh specs
   S1-S45. Where a lab switch exists, D1 says which option ships.
 
-## Decisions needed (ask one at a time, then record in `## Log`)
+## Port rules (settled, L2)
+
+1. **The lab is a catalog, not a spec.** Each switch ships one winner. The
+   switch itself does not ship: no `?param`, no lab sections, no stage
+   tuning. A switch survives only when promoted to a real setting.
+2. **Defaults win unless the user says otherwise.** A look ships the lab
+   default as a constant; the user names exceptions. A user-setting
+   candidate is also a constant by default; it becomes a setting only
+   when the user would flip it by context.
+3. **Decide each phase just before building it (D1).** Walk only that
+   phase's switches from `desktop-ui-port-switches.md`, after the user has
+   tried the previous slice in the app.
+4. **Port, don't copy.** Markup and CSS move nearly as they are; state is
+   rewritten onto the app's stores and `src/lib/api/*`. Fake data never
+   ships.
+5. **Missing core data means hidden UI.** Pins, likes, descriptions,
+   per-play history, tag exclude filters do not render until their core
+   work lands (P10), each in its own commit.
+6. **One region at a time in the real shell.** Every slice runs in
+   `bun tauri dev` with `bun run check` and `cargo test` green. The branch
+   is the flag; no feature flags.
+
+**Order (D4):** P0 housekeeping → P1 foundations (tokens, ui-prefs) → P2
+shell: title bar + page frame, player bar, sidebar without pins (first
+tryout) → P3 library (second tryout) → P6 right panel tab by tab (Queue,
+Lyrics, Details, Sound) → P7 playlists → P8 search → P9 adaptive colour →
+P10 core features one per commit (pins, likes, play log, descriptions, tag
+filters, EQ presets, sleep fade, BPM). P4 sidebar and P5 player bar are
+folded into P2. The shared page frame moved from P1 to P2: `PageHeader`
+reads the title bar looks (`pageLook`, `ToolbarOnScroll`) and the right
+panel.
+
+## Decisions (settled in L2; the original questions are kept below)
 
 **D1 Switch winners.** For every row of
 `odd/tasks/desktop-ui-port-switches.md`:
@@ -236,11 +270,17 @@ Level / Intensity if D1 says so.
 
 ## Tasks
 
-- [ ] T1 (S1, D1-D6) Settle the decisions with the user, one question at a
-      time; record each in `## Log`. Route: parent.
-- [ ] T2 (D2) Commit or drop the uncommitted T1-T2 app changes. Route:
-      parent.
-- Further tasks are written per phase once D4 is settled.
+- [x] T1 (S1, D1-D6) Settle the decisions with the user; record them in
+      `## Log`. Route: parent. Evidence: L2.
+- [ ] T2 (D2, D3) Commit the T1-T2 app changes as one unit on
+      `feature/desktop-ui-refresh`, then branch `feature/desktop-ui-port`.
+      Route: parent.
+- [ ] T3 (P1) Token diff lab vs app; add the lab-only tokens to
+      `src/routes/layout.css`, keep `.dark`. Route: parent.
+- [ ] T4 (P1) `ui-prefs` store on `readSetting` for the settings P2 will
+      promote. Route: parent.
+- [ ] T5 (L3) Before P2: walk the P2 switches and settings with the user.
+      Route: parent.
 
 ## Log
 
@@ -249,3 +289,16 @@ Level / Intensity if D1 says so.
   start in another session". Parent prepared this document and the switch
   inventory from two read-only explorer maps (lab switches; production
   app). No code changed.
+- L2 User (2026-11-07) asked, verbatim: "Not everything in the lab will
+  ship and in the same way, the lab its a reference after all, but here
+  its decision final so we can port it. Also i wanna establish a priority
+  so we know what came first so we can try quickly the new design." The
+  parent proposed the six `## Port rules` and the order; user, verbatim:
+  "yes, i accept. You can start building." Settled: D1 = rule 2 + rule 3
+  (decide per phase, defaults win); D2 = commit T1-T2 as one unit; D3 =
+  new branch `feature/desktop-ui-port` from `feature/desktop-ui-refresh`;
+  D4 = the order under `## Port rules`; D5 = P10, one feature per commit
+  in that order; D6 = keep the lab as the playground, frozen during the
+  port.
+- L3 User (2026-11-07), verbatim: "Just before the start phase 2 we need
+  to think the settings and some decisions in that phase".
