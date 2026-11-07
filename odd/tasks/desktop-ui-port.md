@@ -3,7 +3,7 @@
 Bring the desktop design approved in the lab (`design/`, feature
 `desktop-ui-refresh`) into the production app (`src/`, `src-tauri/`).
 
-**Status:** decisions D2-D6 settled 2026-11-07 (L2); P0-P1 in progress.
+**Status:** P0-P2 committed through 441cb84 (2026-11-07); next is the T9 tryout.
 Stop before P2 for its settings and decisions (L3). Start with
 `## Resume here`, then `## Port rules`.
 
@@ -392,8 +392,15 @@ Level / Intensity if D1 says so.
       one listener at a time; needs a shared fan-out), pins (P10).
       Parent kept "Recently played" in the nav until P6 (L6). Evidence:
       check 0 errors in the sidebar files.
-- [ ] T9 First tryout with the user (tone, 48 / 60 px, the four title bar
-      states).
+- [ ] T9 First tryout with the user, on `bun tauri dev` (P2 committed
+      through 441cb84). To judge: tone 3 %; Large 48 / Extra large 60 px
+      (with "Toolbar in the bar" the bar is at least 48 px, so Standard
+      and Large match there, L7); the four Presence x When scrolling states
+      on every page; the pills at 28 px; a short filter result letting the
+      toolbar slide down (T10). To check: the player bar's four layouts and
+      three sizes, Waveform disabled under Edge, Rhythm with fullscreen
+      open and closed, the sidebar's Top / Centered glide, flyout, sort,
+      grouping, the row spectrum on hover, window dragging over the bar.
 
 ## Log
 
