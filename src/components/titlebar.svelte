@@ -1,6 +1,5 @@
 <script lang="ts">
     import WindowControls from "$components/window-controls.svelte";
-    import ThemeToggle from "$components/theme-toggle.svelte";
     import ActivityButton from "$components/activity-button.svelte";
     import { sidebar } from "$lib/sidebar.svelte";
     import { titlebar } from "$lib/titlebar.svelte";
@@ -103,20 +102,14 @@
       Measured for what a docked toolbar keeps clear (`titlebar.buttonsEnd`),
       plus the activity button's slot whether it shows or not, so a download
       starting never moves the toolbar.
+
+      Only the window's buttons: the theme lives in Settings → Appearance,
+      which gives the right panel's tabs room in this row (port L15).
     -->
     <div
         class="pointer-events-auto relative flex shrink-0 items-stretch"
         bind:clientWidth={null, (width) => (titlebar.buttonsEnd = (width ?? 0) + ACTIVITY_SLOT)}
     >
-        <ThemeToggle chrome />
-
-        <!--
-          The app's buttons on one side, the window's on the other. A hairline
-          says it with less room than a gap; it is decoration, so hidden from
-          assistive tech.
-        -->
-        <div class="bg-border mx-1 h-6 w-px shrink-0 self-center" aria-hidden="true"></div>
-
         <WindowControls />
     </div>
 </header>

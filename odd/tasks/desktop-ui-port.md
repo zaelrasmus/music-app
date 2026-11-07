@@ -622,3 +622,14 @@ Level / Intensity if D1 says so.
   sleep timer only; A-B loop stays in Extras. T15b.
 - L14 User (2026-11-07), verbatim: "the song list is for later for now".
   The row polish from T14's report is listed in `odd/later.md`.
+- L15 Parent: with tabs in the title bar, four tabs need 363 px beside
+  the bar's 225 px of buttons, over the 320 px default; options A (380
+  default), B (Sound inside Details), C (accept the own row). User,
+  verbatim: "i see, the icon of change the icon and put more closer to
+  that line separation, that should work?". Parent: tightening saves 10-14
+  px of the 43 needed; removing the theme button saves 49 and the theme
+  already lives in Settings → Appearance. User, verbatim: "yeah, take the
+  theme icon out of the bar, and its now in the settings. That settles?".
+  Done: the theme button and the hairline leave the bar (the hairline
+  only separated the app's buttons from the window's); the bar's corner
+  is 176 px, the lab's budget; four icon tabs fit from 314 px.

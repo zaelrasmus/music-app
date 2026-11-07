@@ -50,8 +50,8 @@
      *   (`titlebar.buttonsEnd`); its empty space drags the window, since no
      *   part of the bar does there (`titlebar.svelte`). When the bar's row
      *   cannot hold every tab as an icon, the tabs drop to a row of their
-     *   own under it (the bar's buttons take about 225px, so with two tabs
-     *   below 315px, with four below 363px; see `barRowRoom` below). Only the
+     *   own under it (the bar's buttons take about 176px, so with two tabs
+     *   below 266px, with four below 314px; see `barRowRoom` below). Only the
      *   width decides, never the tab, so switching tabs moves nothing.
      * - Below it: under the bar, inset `CARD_GAP`, 12px radius, a 4% lift.
      * Floating is always a card with a shadow and a faint edge: it really
@@ -124,8 +124,8 @@
     /**
      * The tab strip's budget, px. In the bar's row: the reserve, the 8px
      * start, the close button and every tab as an icon at its narrowest
-     * padding. With 225px of buttons that is 315 for two tabs and 363 for
-     * four. In a row of its own (a card, or a raised panel too narrow for the
+     * padding. With 176px of buttons that is 266 for two tabs and 314 for
+     * four, so four fit at the 320px default. In a row of its own (a card, or a raised panel too narrow for the
      * bar's row): every tab at full padding, the close button and the
      * selected tab's label, 190 for two tabs and 258 for four, so even four
      * keep the label at 280px.
