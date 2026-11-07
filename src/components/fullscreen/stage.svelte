@@ -27,8 +27,8 @@
     import type { NowPlaying } from "$lib/fullscreen/now-playing.svelte";
     import { paletteFor, type Palette } from "$lib/fullscreen/palette";
     import { playlistCover } from "$lib/fullscreen/playlist-cover";
-    import { VisualizerFeed } from "$lib/fullscreen/visualizer-feed";
     import { lyricsStore } from "$lib/lyrics.svelte";
+    import { useVisualizer } from "$lib/visualizer-hub.svelte";
 
     /**
      * The fullscreen player's layout: the design lab's direction 04 "Mix".
@@ -105,16 +105,12 @@
     const sleeping = $derived(idle && fullscreen.mode !== "queue" && !keyboardFocus);
 
     /*
-     * The audio feed runs only while the visualizer is on screen: started on
-     * entering the mode, stopped on leaving it, on closing fullscreen (which
-     * flips `open` before the leave transition ends) and on unmount.
+     * The visualizer holds the shared audio feed only while it is on screen:
+     * subscribed on entering the mode, released on leaving it, on closing
+     * fullscreen (which flips `open` before the leave transition ends) and on
+     * unmount.
      */
-    const feed = new VisualizerFeed();
-    $effect(() => {
-        if (!fullscreen.open || !centred) return;
-        feed.start();
-        return () => feed.stop();
-    });
+    const feed = useVisualizer(() => fullscreen.open && centred);
 
     // FLIP: snapshot before the DOM changes layout, play once it has.
     let snapshot: FlipSnapshot | null = null;

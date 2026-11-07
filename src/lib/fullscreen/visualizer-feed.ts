@@ -21,6 +21,9 @@ let warned = false;
 /**
  * The visualizer's view of the audio feed.
  *
+ * Views never own one: the window has one core session, so they share the
+ * hub's (`$lib/visualizer-hub.svelte`), which starts and stops it.
+ *
  * Holds the latest frame the core pushed (about 30 a second); the drawing
  * loop samples it at its own rate and smooths between frames. Anything that
  * goes wrong -- the command not registered, no Tauri at all, frames that stop
