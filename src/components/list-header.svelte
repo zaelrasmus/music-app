@@ -3,6 +3,7 @@
     import PlayIcon from "@lucide/svelte/icons/play";
     import ShuffleIcon from "@lucide/svelte/icons/shuffle";
     import type { Snippet } from "svelte";
+    import { shellBand } from "$components/page-shell.svelte";
 
     /**
      * The head of a track list.
@@ -17,6 +18,15 @@
      * not say which playlist it is -- and a two-track one reads as broken
      * rather than as small. Giving the list an identity fixes both, and costs
      * nothing but the space it fills with something worth reading.
+     *
+     * Inside a `PageShell` the identity block stays here, in the shell's
+     * title block, and the action row and the toolbar go to the shell
+     * (`shellBand`), which pins them as the page's toolbar (refresh S41): the
+     * row docks in the title bar or sticks under it, the toolbar rides under
+     * the row, and once the meta line has scrolled out the title and meta
+     * fade into the row's free space as the docked name. Play and Shuffle
+     * take the shared toolbar look (refresh S34: Filled, 28px, 8px corners),
+     * read from the frame's custom properties.
      */
     interface Props {
         /** "Playlist", "Recently played" — what kind of thing this is. */
@@ -71,12 +81,58 @@
 
     const parts = $derived(meta.filter((m): m is string => !!m));
 
-    /** The white pill. One per screen, on the action everyone came for. */
+    /** Inside a shell, the row and toolbar are pinned by it rather than drawn here. */
+    const band = shellBand();
+    let metaLine = $state<HTMLElement | null>(null);
+    let titleLine = $state<HTMLElement | null>(null);
+
+    $effect(() => {
+        if (!band) return;
+        band.row = actionRow;
+        band.strip = toolbar ?? null;
+        band.docked = { name: title, meta: parts.join(" · ") };
+        band.watch = metaLine ?? titleLine;
+        return () => {
+            band.row = null;
+            band.strip = null;
+            band.docked = null;
+            band.watch = null;
+        };
+    });
+
+    /**
+     * The bright control. One per screen, on the action everyone came for. The
+     * toolbar's size and corners (S34), the theme's primary (L53).
+     */
     const solid =
-        "inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-primary px-4 text-[13px] font-medium text-primary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-40";
-    const outline =
-        "inline-flex h-9 shrink-0 items-center gap-2 rounded-full border border-border px-4 text-[13px] font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40";
+        "h-(--lib-control) rounded-(--lib-radius) bg-(--lib-primary) px-(--lib-pad) text-(--lib-primary-fg) inline-flex shrink-0 items-center gap-2 text-[13px] font-medium transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40";
 </script>
+
+{#snippet spacer()}
+    <div class="flex-1"></div>
+{/snippet}
+
+<!-- Play, Shuffle, then the free space the shell hands it, then the view's actions. -->
+{#snippet actionRow(free: Snippet)}
+    {#if onPlay}
+        <button type="button" class={solid} disabled={empty} onclick={onPlay}>
+            <PlayIcon class="size-4 fill-current" />
+            Play
+        </button>
+    {/if}
+    {#if onShuffle}
+        <button type="button" class="page-button disabled:opacity-40" disabled={empty} aria-label="Shuffle" onclick={onShuffle}>
+            <ShuffleIcon class="size-4" />
+            <span class="label">Shuffle</span>
+        </button>
+    {/if}
+
+    {@render free()}
+
+    {#if actions}
+        <div class="flex shrink-0 items-center gap-2">{@render actions()}</div>
+    {/if}
+{/snippet}
 
 <div class="flex flex-col gap-4">
     <div class="flex items-end gap-4">
@@ -112,38 +168,27 @@
             <h1
                 class="truncate text-[28px] leading-[1.15] font-bold tracking-[-0.02em]"
                 {title}
+                bind:this={titleLine}
             >
                 {title}
             </h1>
 
             {#if parts.length > 0}
-                <p class="text-muted-foreground truncate text-[13px]">
+                <p class="text-muted-foreground truncate text-[13px]" bind:this={metaLine}>
                     {parts.join(" · ")}
                 </p>
             {/if}
         </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2">
-        {#if onPlay}
-            <button type="button" class={solid} disabled={empty} onclick={onPlay}>
-                <PlayIcon class="size-4 fill-current" />
-                Play
-            </button>
-        {/if}
-        {#if onShuffle}
-            <button type="button" class={outline} disabled={empty} onclick={onShuffle}>
-                <ShuffleIcon class="size-4" />
-                Shuffle
-            </button>
-        {/if}
+    {#if !band}
+        <div class="flex flex-wrap items-center gap-2">
+            {@render actionRow(spacer)}
+        </div>
 
-        {#if actions}
-            <div class="ml-auto flex items-center gap-2">{@render actions()}</div>
+        {#if toolbar}
+            <div class="flex flex-col gap-2">{@render toolbar()}</div>
         {/if}
-    </div>
-
-    {#if toolbar}
-        <div class="flex flex-col gap-2">{@render toolbar()}</div>
     {/if}
 </div>
+

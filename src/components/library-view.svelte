@@ -123,11 +123,11 @@
             {#snippet actions()}
                 <!-- Grouping is a different backend query that takes no
                      filters, so it is a mode rather than another control
-                     alongside them. -->
-                <Button
-                    variant="outline"
-                    size="sm"
-                    class="rounded-full"
+                     alongside them. In the toolbar's shared look, so it fits
+                     the row when the row docks in the title bar. -->
+                <button
+                    type="button"
+                    class="page-button"
                     aria-pressed={grouped}
                     title={grouped
                         ? "Show one flat, filterable list"
@@ -135,13 +135,13 @@
                     onclick={() => libraryView.toggleGrouping()}
                 >
                     {#if grouped}
-                        <ListIcon data-icon="inline-start" />
-                        Flat list
+                        <ListIcon class="size-4" />
+                        <span class="label">Flat list</span>
                     {:else}
-                        <UsersIcon data-icon="inline-start" />
-                        By artist
+                        <UsersIcon class="size-4" />
+                        <span class="label">By artist</span>
                     {/if}
-                </Button>
+                </button>
             {/snippet}
 
             {#snippet toolbar()}
@@ -194,7 +194,7 @@
                 {#each libraryView.groups as group, groupIndex (group.artist)}
                     <section class="flex flex-col gap-1">
                         <h2
-                            class="text-muted-foreground bg-background/90 sticky top-0 z-[1] px-3 py-1.5 text-[11px] font-semibold tracking-[0.07em] uppercase backdrop-blur-sm"
+                            class="text-muted-foreground bg-background/90 sticky top-(--page-pin) z-[1] px-3 py-1.5 text-[11px] font-semibold tracking-[0.07em] uppercase backdrop-blur-sm"
                         >
                             {group.artist}
                             <span class="opacity-60">({group.tracks.length})</span>

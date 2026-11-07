@@ -437,7 +437,7 @@
                                 <button
                                     {...props}
                                     type="button"
-                                    class="text-muted-foreground hover:bg-accent hover:text-foreground grid size-9 place-items-center rounded-full border transition-colors"
+                                    class="page-button square"
                                     aria-label="Playlist options"
                                 >
                                     <MoreHorizontalIcon class="size-4" />

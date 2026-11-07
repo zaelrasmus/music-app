@@ -21,13 +21,15 @@
      * screen when maximised, and a rem-based size would drift with the font
      * scale.
      *
+     * As tall as the bar, whatever height the user gave it.
+     *
      * The hover fills the whole button, edge to edge, as window controls do.
      * An inset pill like the other titlebar buttons was tried and read wrong
      * here: these belong to the window, not to the app.
      */
 
     const base =
-        "inline-grid h-10 w-[44px] place-items-center text-titlebar-foreground transition-colors duration-75 hover:bg-foreground/10 hover:text-foreground active:bg-foreground/[0.16] focus-visible:outline-none focus-visible:bg-foreground/10";
+        "inline-grid h-full w-[44px] place-items-center text-titlebar-foreground transition-colors duration-75 hover:bg-foreground/10 hover:text-foreground active:bg-foreground/[0.16] focus-visible:outline-none focus-visible:bg-foreground/10";
 
     /**
      * Close is the only control with a colour: its glyph turns red on hover

@@ -3,6 +3,7 @@
     import ThemeToggle from "$components/theme-toggle.svelte";
     import ActivityButton from "$components/activity-button.svelte";
     import { sidebar } from "$lib/sidebar.svelte";
+    import { titlebar } from "$lib/titlebar.svelte";
     import PanelLeftIcon from "@lucide/svelte/icons/panel-left";
     import PanelLeftCloseIcon from "@lucide/svelte/icons/panel-left-close";
     import PanelLeftDashedIcon from "@lucide/svelte/icons/panel-left-dashed";
@@ -27,6 +28,15 @@
      * 02-one-grid-40.html); the window controls are wider, 44px, so their
      * glyphs get more room between them. The hover shape is a pill inset inside each
      * button; the whole button is the hit area.
+     *
+     * Its height is the user's (Settings → Appearance → Title bar), grown to
+     * fit a toolbar docked in it (`titlebar.height`, refresh S41a). Every page
+     * reaches up under it and draws the bar's backdrop itself, at rest or once
+     * its toolbar sticks (`page/page-header.svelte`), so the strip draws
+     * nothing and lets the pointer through to the page between the sidebar
+     * and the queue panel: a toolbar docked there stays usable, and the page's
+     * own drag regions move the window. Over the sidebar and the queue panel,
+     * where no page lies under it, the strip drags the window itself.
      */
 
     const TOGGLE_LABELS = {
@@ -36,20 +46,35 @@
     } as const;
 
     const toggleLabel = $derived(TOGGLE_LABELS[sidebar.mode]);
+
+    /** The activity button's width, held for it while it is absent. */
+    const ACTIVITY_SLOT = 40;
 </script>
 
 <header
-    data-tauri-drag-region
-    class="bg-titlebar flex h-10 shrink-0 items-stretch pl-1"
+    class="pointer-events-none relative z-20 flex shrink-0 items-stretch pl-1"
+    style:height="{titlebar.height}px"
 >
+    <!-- Over the sidebar and the queue panel: no page under the strip there. -->
+    <div
+        data-tauri-drag-region
+        class="pointer-events-auto absolute inset-y-0 left-0"
+        style:width="{titlebar.pageLeft}px"
+    ></div>
+    <div
+        data-tauri-drag-region
+        class="pointer-events-auto absolute inset-y-0 right-0"
+        style:width="{titlebar.pageRight}px"
+    ></div>
+
     <!--
       The one control that has to live here. Hiding the sidebar removes every
       other way to bring it back, so the toggle cannot live inside the thing it
-      hides.
+      hides. Its pill keeps the panel tabs' 28px at every bar height.
     -->
     <button
         type="button"
-        class="text-titlebar-foreground hover:text-foreground hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 relative inline-grid h-full w-10 shrink-0 place-items-center transition-colors before:absolute before:inset-x-[3px] before:inset-y-1.5 before:rounded-md before:transition-colors focus-visible:outline-none [&>svg]:relative"
+        class="text-titlebar-foreground hover:text-foreground hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 pointer-events-auto relative inline-grid h-full w-10 shrink-0 place-items-center transition-colors before:absolute before:inset-x-[3px] before:top-1/2 before:h-7 before:-translate-y-1/2 before:rounded-md before:transition-colors focus-visible:outline-none [&>svg]:relative"
         aria-label={toggleLabel}
         title="{toggleLabel}  (Ctrl+B)"
         onclick={() => sidebar.cycle()}
@@ -63,20 +88,31 @@
         {/if}
     </button>
 
-    <div data-tauri-drag-region class="h-full flex-1"></div>
+    <div class="h-full flex-1"></div>
 
-    <div class="flex shrink-0 items-stretch">
+    <div class="pointer-events-auto relative flex shrink-0 items-stretch">
         <!-- Only present while there is something to report. -->
         <ActivityButton />
-        <ThemeToggle chrome />
     </div>
 
     <!--
-      The app's buttons on one side, the window's on the other. A hairline
-      says it with less room than a gap; it is decoration, so hidden from
-      assistive tech.
+      Measured for what a docked toolbar keeps clear (`titlebar.buttonsEnd`),
+      plus the activity button's slot whether it shows or not, so a download
+      starting never moves the toolbar.
     -->
-    <div class="bg-border mx-1 h-6 w-px shrink-0 self-center" aria-hidden="true"></div>
+    <div
+        class="pointer-events-auto relative flex shrink-0 items-stretch"
+        bind:clientWidth={null, (width) => (titlebar.buttonsEnd = (width ?? 0) + ACTIVITY_SLOT)}
+    >
+        <ThemeToggle chrome />
 
-    <WindowControls />
+        <!--
+          The app's buttons on one side, the window's on the other. A hairline
+          says it with less room than a gap; it is decoration, so hidden from
+          assistive tech.
+        -->
+        <div class="bg-border mx-1 h-6 w-px shrink-0 self-center" aria-hidden="true"></div>
+
+        <WindowControls />
+    </div>
 </header>

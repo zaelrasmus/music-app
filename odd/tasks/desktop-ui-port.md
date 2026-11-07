@@ -120,7 +120,7 @@ D2 decides what happens to these.
     the toolbar docks, refresh S42a). Default Always.
   - **When scrolling:** "Toolbar in the bar" (default) · "Toolbar under the
     bar". With Presence, four free states (refresh S41c). Tone 3 % on the
-    Under band and the docked toolbar (refresh S43a).
+    Under band only (refresh S43a; corrected in L7).
   - **Sidebar Icons:** Top (continuity) · Centered (calm), refresh S5.
     Default Top. The existing Mode row stays.
   - **Player bar Layout:** Classic · Inline · Edge · Split, each chip with a
@@ -350,9 +350,14 @@ Level / Intensity if D1 says so.
       Appearance groups `appearance-titlebar.svelte`,
       `appearance-sidebar.svelte` (Mode row moved there),
       `appearance-player-bar.svelte`, wired in `settings-view.svelte`.
-- [ ] T6 (S5-S6) Title bar: height, Size + Fine-tune, Presence, When
+- [x] T6 (S5-S6) Title bar: height, Size + Fine-tune, Presence, When
       scrolling; port PageFrame / PageHeader / DockedName so every page
-      docks. Route: worker A, background.
+      docks. Route: worker A, background (resumed after the usage limit).
+      Every page gets the frame through `page-shell.svelte`; tone constant
+      in `src/components/page/page-look.ts`. Not ported: Fold / Fixed
+      title modes, Hint backdrop and glow (P7), docked cover (P7), letter
+      rail (P3), right panel place (P6). Evidence: check 0 errors; the four
+      states read in code, not run (T9).
 - [ ] T7 (S5, S7) Player bar: Layout, Size, Seek, Rhythm, Refined
       controls. Route: worker B, background, parallel with T6.
 - [x] T8 (S5, S8) Sidebar: Icons, Sort, Group by type. Route: worker C,
@@ -425,3 +430,10 @@ Level / Intensity if D1 says so.
   in). Known gaps: the S26 spectrum needs a shared visualizer feed; the
   filter's scroll reset un-docks the toolbar (virtual-list `resetKey`
   scrolls to 0; parent fixes it after T6).
+- L7 (2026-11-07) T6 report. S5's "and the docked toolbar" was the
+  parent's error: refresh S43a (later, decided) tints the Under band only;
+  T6 follows S43a. With "Toolbar in the bar" the bar is at least 48 px so
+  the docked toolbar fits (refresh S41a), so Standard and Large look the
+  same in that mode: a T9 tryout question. Outside T6: the theme and
+  activity buttons' hover pill stretches with tall bars; virtual-list
+  `scrollMargin` and `scrollToTop` (T10).

@@ -15,6 +15,7 @@
 	import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
 	import { chrome } from "$lib/chrome.svelte";
 	import { sidebar } from "$lib/sidebar.svelte";
+	import { titlebar } from "$lib/titlebar.svelte";
 	import { queueStore } from "$lib/queue.svelte";
 	import { player } from "$lib/player.svelte";
 	import { lyricsStore } from "$lib/lyrics.svelte";
@@ -33,6 +34,24 @@
 		lyricsStore.trackChanged(player.trackId);
 	});
 
+	/**
+	 * Where the open view lies under the title bar: the row's width less the
+	 * sidebar on the left and the queue panel on the right. The bar drags the
+	 * window outside it and lets the pointer through to the view inside it.
+	 */
+	let rowWidth = $state(0);
+	let mainLeft = $state(0);
+	let mainWidth = $state(0);
+	/** Hoisted so the attachment keeps its identity; the sidebar resizing resizes the view. */
+	function watchLeft(node: HTMLElement) {
+		const observer = new ResizeObserver(() => (mainLeft = node.offsetLeft));
+		observer.observe(node);
+		return () => observer.disconnect();
+	}
+	$effect(() => {
+		titlebar.pageLeft = mainLeft;
+		titlebar.pageRight = Math.max(0, rowWidth - mainLeft - mainWidth);
+	});
 
 	/**
 	 * The window is configured `visible: false`, so showing it is this app's
@@ -43,6 +62,7 @@
 	onMount(() => {
 		const chromeReady = chrome.start();
 		void sidebar.restore();
+		void titlebar.restore();
 
 		return () => {
 			chromeReady.then((stop) => stop());
@@ -144,12 +164,18 @@
 	<div class="flex min-h-0 flex-1 flex-col" inert={fullscreen.open}>
 		<Titlebar />
 
-		<div class="flex min-h-0 flex-1 overflow-hidden">
+		<!-- Clipped sideways only: every view reaches up under the title bar
+		     (`page/page-frame.svelte`), which lies over it. -->
+		<div class="flex min-h-0 flex-1 overflow-x-clip" bind:clientWidth={rowWidth}>
 			<AppSidebar />
 
 			<!-- `relative` so the lyrics panel can cover the view without covering
 			     the sidebar or the player bar, both of which stay usable. -->
-			<main class="relative min-w-0 flex-1 overflow-hidden">
+			<main
+				class="relative min-w-0 flex-1 overflow-x-clip"
+				bind:clientWidth={mainWidth}
+				{@attach watchLeft}
+			>
 				{@render children()}
 				{#if lyricsStore.open}
 					<LyricsView />
