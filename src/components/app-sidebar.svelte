@@ -13,6 +13,8 @@
     import { historyStore } from "$lib/history.svelte";
     import { cacheStore, formatBytes } from "$lib/cache.svelte";
     import { libraryView } from "$lib/library-view.svelte";
+    import { player } from "$lib/player.svelte";
+    import { queueStore } from "$lib/queue.svelte";
     import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
     import { reducedMotion } from "$lib/fullscreen/motion.svelte";
     import CoverArt from "$components/cover-art.svelte";
@@ -54,8 +56,11 @@
      * nearly full. Recently played keeps its row until the right panel (port
      * P6) takes the history over; without it the history view has no way in.
      *
-     * Left for later: pins (the core has none yet) and the playing source's
-     * rhythm backdrop (the visualizer feed has one listener at a time).
+     * Rhythm (refresh S26): the playing source's row (Library, or the playing
+     * playlist, expanded or as a rail cover) shows the rhythm backdrop while
+     * hovered (`SidebarRow`); the label and count stay clear of it.
+     *
+     * Left for later: pins (the core has none yet).
      */
 
     type Item = {
@@ -90,6 +95,18 @@
 
     /** The open playlist, if the Playlists view shows one. */
     const openPlaylist = $derived(nav.view === "playlists" ? (playlistStore.open?.playlist.id ?? null) : null);
+
+    /**
+     * What is playing from: `"library"`, a playlist's id, or null (history, a
+     * search, radio, nothing). A playlist only while the queue still carries
+     * its name, as the fullscreen cover toggle reads it (`playlistCover`).
+     */
+    const playingFrom = $derived.by((): "library" | number | null => {
+        if (player.trackId === null) return null;
+        const from = player.playlistContext;
+        if (from && queueStore.contextName === from.name) return from.id;
+        return queueStore.contextName === "your library" ? "library" : null;
+    });
 
     function open(playlistId: number) {
         nav.go("playlists");
@@ -509,6 +526,7 @@
                             {widthMs}
                             {labelOpacity}
                             labelMs={fadeMs}
+                            spectrum={item.view === "library" && playingFrom === "library"}
                             keyshortcuts={isPlaylists && railShown ? "ArrowRight" : undefined}
                             onclick={isPlaylists ? playlistsClick : () => nav.go(item.view)}
                             onhover={isPlaylists ? playlistsHover : undefined}
@@ -520,11 +538,11 @@
                                     <item.icon class="size-[19px] shrink-0" stroke-width={current ? 2.2 : 1.8} />
                                 </span>
                             {/snippet}
-                            <span class="min-w-0 flex-1 truncate text-[13px] {current ? 'font-medium' : ''}">
+                            <span class="min-w-0 flex-1 truncate text-[13px] {current ? 'font-medium' : ''}" data-rhythm-quiet>
                                 {item.label}
                             </span>
                             {#if item.count !== undefined}
-                                <span class="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                                <span class="text-muted-foreground shrink-0 text-[11px] tabular-nums" data-rhythm-quiet>
                                     {item.count.toLocaleString("en-US")}
                                 </span>
                             {/if}
@@ -620,6 +638,7 @@
                                                 {widthMs}
                                                 {labelOpacity}
                                                 labelMs={fadeMs}
+                                                spectrum={playingFrom === playlist.id}
                                                 onclick={() => open(playlist.id)}
                                                 ontip={(row) => showTip(row, playlist.name)}
                                             >
@@ -641,10 +660,13 @@
                                                         />
                                                     </span>
                                                 {/snippet}
-                                                <span class="min-w-0 flex-1 truncate text-[13px] {current ? 'font-medium' : ''}">
+                                                <span
+                                                    class="min-w-0 flex-1 truncate text-[13px] {current ? 'font-medium' : ''}"
+                                                    data-rhythm-quiet
+                                                >
                                                     {playlist.name}
                                                 </span>
-                                                <span class="text-muted-foreground shrink-0 text-[11px] tabular-nums">
+                                                <span class="text-muted-foreground shrink-0 text-[11px] tabular-nums" data-rhythm-quiet>
                                                     {playlist.trackCount}
                                                 </span>
                                             </SidebarRow>

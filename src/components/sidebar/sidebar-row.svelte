@@ -1,5 +1,9 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
+    import { fade } from "svelte/transition";
+    import RowSpectrum from "$components/sidebar/row-spectrum.svelte";
+    import { reducedMotion } from "$lib/fullscreen/motion.svelte";
+    import { playerBar } from "$lib/player-bar.svelte";
 
     /**
      * One sidebar row, the same anatomy in every mode: a 40px slot whose
@@ -7,9 +11,17 @@
      * label. The content is held at its expanded width, so collapsing narrows
      * the row to its slot and clips the label instead of reflowing it.
      *
-     * Ported from the design lab (`design/src/screens/desktop/sidebar/SidebarRow.svelte`)
-     * without its rhythm backdrop: the visualizer feed has one listener at a
-     * time, and the player bar holds it.
+     * The playing source's row (`spectrum`, refresh S26) carries a rhythm
+     * backdrop inside its own rounded box while the pointer is on it or it has
+     * keyboard focus, fading in and out: the row is `isolate` and clips, so
+     * the bars paint over its fill and under its slot and label, and follow
+     * its width as it collapses (the rail keeps them in the 40px square). The
+     * caller marks the label and count `data-rhythm-quiet`. Its strength is
+     * the player bar's Rhythm (6% Subtle, 11% Strong); Off, or the system's
+     * reduced motion, mounts nothing. The bars sit inside the row's box and
+     * take no space, so showing them moves nothing.
+     *
+     * Ported from the design lab (`design/src/screens/desktop/sidebar/SidebarRow.svelte`).
      */
     let {
         label,
@@ -28,6 +40,7 @@
         onkeydown,
         popup,
         keyshortcuts,
+        spectrum = false,
         element = $bindable(null),
         lead,
         children,
@@ -57,11 +70,26 @@
         popup?: { open: boolean };
         /** `aria-keyshortcuts`, for a dialog opened by a key rather than activation. */
         keyshortcuts?: string;
+        /** This row is the playing source's: it may carry the rhythm backdrop. */
+        spectrum?: boolean;
         element?: HTMLButtonElement | null;
         /** The 40px slot: an icon or a cover. */
         lead: Snippet;
         children: Snippet;
     } = $props();
+
+    let hovered = $state(false);
+    /** Keyboard focus only: a click leaves focus behind, and that should not pin the bars on. */
+    let focused = $state(false);
+
+    const rhythm = $derived(reducedMotion.current ? "off" : playerBar.rhythm);
+    const spectrumShown = $derived(spectrum && rhythm !== "off" && (hovered || focused));
+    /** The `duration-base` token. */
+    const spectrumMs = $derived.by(() => {
+        if (typeof document === "undefined") return 0;
+        const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--transition-duration-base"));
+        return Number.isFinite(value) ? value : 200;
+    });
 </script>
 
 <button
@@ -85,17 +113,34 @@
     {onclick}
     {onkeydown}
     onpointerenter={(event) => {
+        hovered = true;
         // Hover first, so a row that is about to open a flyout can hold its tooltip back.
         onhover?.(true);
         ontip(event.currentTarget, label);
     }}
     onpointerleave={() => {
+        hovered = false;
         onhover?.(false);
         ontip(null, label);
     }}
-    onfocus={(event) => ontip(event.currentTarget, label)}
-    onblur={() => ontip(null, label)}
+    onfocus={(event) => {
+        focused = event.currentTarget.matches(":focus-visible");
+        ontip(event.currentTarget, label);
+    }}
+    onblur={() => {
+        focused = false;
+        ontip(null, label);
+    }}
 >
+    {#if spectrumShown}
+        <!--
+          `-z-10` in the row's stacking context: over its fill, under its
+          content. The quiet marks are the row's, not this wrapper's.
+        -->
+        <span class="pointer-events-none absolute inset-0 -z-10" transition:fade={{ duration: spectrumMs }}>
+            <RowSpectrum strength={rhythm === "strong" ? 0.11 : 0.06} quiet={element} />
+        </span>
+    {/if}
     <span class="flex h-full shrink-0 items-center" style:width="{contentWidth}px">
         <span class="grid h-full w-10 shrink-0 place-items-center">{@render lead()}</span>
         <span

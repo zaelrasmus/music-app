@@ -375,9 +375,15 @@ Level / Intensity if D1 says so.
       still reads as stuck. Left for T9: a filter whose results are too
       short to keep the scroll position still lets the toolbar slide down.
       Evidence: ecdb569, check 0 errors.
-- [ ] T11 (S7, S8) One shared visualizer feed for fullscreen, the bar's
+- [x] T11 (S7, S8) One shared visualizer feed for fullscreen, the bar's
       rhythm and the sidebar's S26 row spectrum; no waveform measuring
-      under Edge. Route: worker, mw6f7761-4-aw7m.
+      under Edge. Route: worker, mw6f7761-4-aw7m. Hub
+      `src/lib/visualizer-hub.svelte.ts` (reference-counted, one core
+      session); the 600 ms restart guess and the unmount leak are gone.
+      Spectrum on the playing source's row (playlist by queue name,
+      Library by the "your library" context) on hover or focus, 6 % /
+      11 % by Rhythm, none when Rhythm is Off or under reduced motion.
+      Evidence: check 0 errors; motion not run (T9).
 - [x] T8 (S5, S8) Sidebar: Icons, Sort, Group by type. Route: worker C,
       background, parallel with T6. Sorts: Recently played, Most played,
       Name, Date created (core `PlaylistSort`); Group by type from the
