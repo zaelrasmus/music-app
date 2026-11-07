@@ -1,5 +1,4 @@
 <script lang="ts">
-    import { onMount } from "svelte";
     import * as library from "$lib/api/library";
     import ScrubBar from "$components/scrub-bar.svelte";
     import EdgeSeek from "$components/player-bar/edge-seek.svelte";
@@ -59,12 +58,6 @@
      * change: the extras (A-B loop, sleep timer) when switched on, the panels
      * (lyrics, queue), the volume, then fullscreen in the corner.
      */
-
-    // The bar is mounted for the whole session, so its looks are read here
-    // rather than by the shell; the defaults draw until they arrive.
-    onMount(() => {
-        void playerBar.restore();
-    });
 
     /**
      * What is playing, described by whichever list can describe it.

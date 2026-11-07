@@ -16,6 +16,7 @@
 	import { chrome } from "$lib/chrome.svelte";
 	import { sidebar } from "$lib/sidebar.svelte";
 	import { titlebar } from "$lib/titlebar.svelte";
+	import { playerBar } from "$lib/player-bar.svelte";
 	import { queueStore } from "$lib/queue.svelte";
 	import { player } from "$lib/player.svelte";
 	import { lyricsStore } from "$lib/lyrics.svelte";
@@ -63,6 +64,7 @@
 		const chromeReady = chrome.start();
 		void sidebar.restore();
 		void titlebar.restore();
+		void playerBar.restore();
 
 		return () => {
 			chromeReady.then((stop) => stop());
