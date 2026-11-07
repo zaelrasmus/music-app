@@ -7,7 +7,10 @@
     import CheckIcon from "@lucide/svelte/icons/check";
 
     interface Props {
-        /** Titlebar buttons are flatter and dimmer than buttons in the page. */
+        /**
+         * Titlebar buttons are flatter and dimmer than buttons in the page. Its
+         * pill keeps the sidebar toggle's 28px at every bar height.
+         */
         chrome?: boolean;
     }
 
@@ -32,7 +35,7 @@
 
     const trigger = $derived(
         chrome
-            ? "relative inline-grid h-full w-10 place-items-center text-titlebar-foreground transition-colors hover:text-foreground focus-visible:outline-none before:absolute before:inset-x-[3px] before:inset-y-1.5 before:rounded-md before:transition-colors hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 [&>svg]:relative"
+            ? "relative inline-grid h-full w-10 place-items-center text-titlebar-foreground transition-colors hover:text-foreground focus-visible:outline-none before:absolute before:inset-x-[3px] before:top-1/2 before:h-7 before:-translate-y-1/2 before:rounded-md before:transition-colors hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 [&>svg]:relative"
             : "inline-grid size-9 place-items-center rounded-md border transition-colors hover:bg-accent",
     );
 </script>

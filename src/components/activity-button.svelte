@@ -46,7 +46,7 @@
     <div class="relative flex">
         <button
             type="button"
-            class="text-titlebar-foreground hover:text-foreground hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 relative inline-grid h-full w-10 shrink-0 place-items-center transition-colors before:absolute before:inset-x-[3px] before:inset-y-1.5 before:rounded-md before:transition-colors focus-visible:outline-none [&>svg]:relative
+            class="text-titlebar-foreground hover:text-foreground hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 relative inline-grid h-full w-10 shrink-0 place-items-center transition-colors before:absolute before:inset-x-[3px] before:top-1/2 before:h-7 before:-translate-y-1/2 before:rounded-md before:transition-colors focus-visible:outline-none [&>svg]:relative
                    {open ? 'text-foreground before:bg-foreground/10' : ''}"
             aria-label={label}
             title={label}
@@ -65,10 +65,12 @@
               The count, not a dot. "Three waiting" is a different situation
               from "one waiting", and the queue runs one at a time — so the
               number is the only thing that says how long this will take.
+              Placed from the centre, so it stays on the 28px pill however tall
+              the bar is.
             -->
             {#if pending > 1}
                 <span
-                    class="bg-primary text-primary-foreground absolute right-1 bottom-1.5 grid min-w-3.5 place-items-center rounded-full px-[3px] text-[9px] leading-[14px] font-semibold tabular-nums"
+                    class="bg-primary text-primary-foreground absolute right-1 bottom-[calc(50%-12px)] grid min-w-3.5 place-items-center rounded-full px-[3px] text-[9px] leading-[14px] font-semibold tabular-nums"
                 >
                     {pending}
                 </span>

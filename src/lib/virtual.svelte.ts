@@ -38,6 +38,14 @@ export type RowVirtualizer = {
   /** The height the spacer must have for the scrollbar to be honest. */
   readonly totalSize: number;
   /**
+   * The `scrollMargin` the published `items` were laid out with.
+   *
+   * Their `start` counts from the scroll element's top, so a row is placed
+   * inside the list at `start - scrollMargin`. Published with the items rather
+   * than read from the caller, so the two never disagree for a frame.
+   */
+  readonly scrollMargin: number;
+  /**
    * Whether the list is being scrolled right now.
    *
    * Goes false 150ms after the last scroll event. Exposed because hover
@@ -57,6 +65,15 @@ export type RowVirtualizer = {
   scrollToIndex: (index: number, options?: { align?: "start" | "center" | "end" | "auto" }) => void;
   /**
    * Back to the first row.
+   *
+   * Not to 0: the list is not always the first thing in its scroller. A page's
+   * head sits above it in the same one, and scrolling to 0 would bring the
+   * title back down and un-dock the toolbar on every keystroke in a filter
+   * typed into that toolbar. So the target is where the first row shows right
+   * under whatever the scroller keeps clear at its top (`scrollMargin` less
+   * the element's `scroll-padding-top`, the pinned toolbar's end), and never
+   * further down than the list already is: a list not scrolled past its head
+   * does not move at all. A scroller holding only the list has both at 0.
    *
    * Through the virtualizer rather than by assigning `scrollTop`, because it
    * keeps bookkeeping the raw property would leave stale: the offset it
@@ -93,6 +110,15 @@ export function virtualRows(config: {
    */
   getItemKey?: (index: number) => string | number;
   /**
+   * The list's offset inside the scroll element, px. Read reactively.
+   *
+   * Everything in the scroller above the list: a page's head, a selection
+   * bar. The virtualizer reads its scroll offset against row positions, so
+   * without this it counts the rows as starting at the scroller's top and
+   * renders the wrong window of them by the head's height.
+   */
+  scrollMargin?: () => number;
+  /**
    * Rows kept mounted beyond the viewport.
    *
    * Enough that a flick of the wheel lands on rendered rows rather than on
@@ -102,6 +128,7 @@ export function virtualRows(config: {
 }): RowVirtualizer {
   let items = $state<VirtualItem[]>([]);
   let totalSize = $state(0);
+  let scrollMargin = $state(0);
   let scrolling = $state(false);
 
   // Deliberately not `$state`: nothing renders the instance, and making it
@@ -111,6 +138,7 @@ export function virtualRows(config: {
   const publish = (virtualizer: Virtualizer<HTMLElement, HTMLElement>) => {
     items = virtualizer.getVirtualItems();
     totalSize = virtualizer.getTotalSize();
+    scrollMargin = virtualizer.options.scrollMargin;
     // The core already notifies on this changing -- it is one of the three
     // things its `maybeNotify` watches -- so reading it here costs nothing.
     scrolling = virtualizer.isScrolling;
@@ -126,6 +154,9 @@ export function virtualRows(config: {
       // and resetting the scroll position, which is the exact outcome the
       // second effect exists to avoid. The count is kept current there.
       count: untrack(config.count),
+      // Untracked for the same reason: the head above the list changes
+      // height, and that must not cost the measured rows either.
+      scrollMargin: untrack(() => config.scrollMargin?.() ?? 0),
       getScrollElement: () => element,
       // Seeded from the element, because the core does not do it itself: its
       // offset observer only registers listeners, so a virtualizer built onto
@@ -160,15 +191,16 @@ export function virtualRows(config: {
     };
   });
 
-  // Kept separate from the effect above so a list growing does not tear down
-  // and rebuild the virtualizer — which would lose every measured row height
-  // and reset the scroll position.
+  // Kept separate from the effect above so a list growing, or the head above
+  // it changing height, does not tear down and rebuild the virtualizer — which
+  // would lose every measured row height and reset the scroll position.
   $effect(() => {
     const count = config.count();
+    const margin = config.scrollMargin?.() ?? 0;
     const virtualizer = instance;
     if (!virtualizer) return;
 
-    virtualizer.setOptions({ ...virtualizer.options, count });
+    virtualizer.setOptions({ ...virtualizer.options, count, scrollMargin: margin });
     virtualizer._willUpdate();
     publish(virtualizer);
   });
@@ -180,12 +212,24 @@ export function virtualRows(config: {
     get totalSize() {
       return totalSize;
     },
+    get scrollMargin() {
+      return scrollMargin;
+    },
     get scrolling() {
       return scrolling;
     },
     measure: (node: HTMLElement) => instance?.measureElement(node),
     scrollToIndex: (index, options) => instance?.scrollToIndex(index, options),
-    scrollToTop: () => instance?.scrollToOffset(0),
+    scrollToTop: () => {
+      const virtualizer = instance;
+      const element = virtualizer?.scrollElement;
+      if (!virtualizer || !element) return;
+
+      // `auto` and anything unparsable is no padding.
+      const clear = parseFloat(getComputedStyle(element).scrollPaddingTop) || 0;
+      const top = Math.max(0, virtualizer.options.scrollMargin - clear);
+      virtualizer.scrollToOffset(Math.min(element.scrollTop, top));
+    },
   };
 }
 

@@ -65,6 +65,48 @@
     }: Props = $props();
 
     const fromContext = scrollContainer();
+    const scroller = $derived(scrollElement ?? fromContext?.element);
+
+    let list = $state<HTMLElement>();
+
+    /**
+     * Where the list starts inside its scroller, px: everything above it in
+     * the same one. A page's head lives in the page's scroller with the rows
+     * (`page/page-header.svelte`), so inside a `PageShell` this is the title
+     * and the pinned toolbar; a caller's own scroller holding only the list
+     * makes it 0.
+     *
+     * Kept current by watching what can move the list: every element before
+     * it at each level up to the scroller, and each level itself, which grows
+     * when something is inserted above the list. Border boxes, because the
+     * head's title block changes its padding, not its content, with the title
+     * bar's height.
+     */
+    let scrollMargin = $state(0);
+
+    $effect(() => {
+        const element = scroller;
+        const node = list;
+        if (!element || !node) return;
+
+        const update = () => {
+            scrollMargin =
+                node.getBoundingClientRect().top -
+                element.getBoundingClientRect().top -
+                element.clientTop +
+                element.scrollTop;
+        };
+
+        const observer = new ResizeObserver(update);
+        for (let at: Element | null = node; at && at !== element; at = at.parentElement) {
+            if (at !== node) observer.observe(at, { box: "border-box" });
+            for (let before = at.previousElementSibling; before; before = before.previousElementSibling) {
+                observer.observe(before, { box: "border-box" });
+            }
+        }
+        update();
+        return () => observer.disconnect();
+    });
 
     /**
      * Hoisted so the attachment keeps its identity.
@@ -79,13 +121,16 @@
 
     const virtualizer = virtualRows({
         count: () => rows.length,
-        scrollElement: () => scrollElement ?? fromContext?.element,
+        scrollElement: () => scroller,
         estimateSize,
+        scrollMargin: () => scrollMargin,
         getItemKey: key ? (index) => key(rows[index], index) : undefined,
     });
 
     /**
-     * Back to the top when the caller says this is a different list.
+     * Back to the first row when the caller says this is a different list:
+     * right under the page's pinned toolbar if the list was scrolled past it,
+     * nowhere if it was not -- see `scrollToTop` in `virtualRows`.
      *
      * Declared after `virtualRows` so it runs after the effect that tells the
      * virtualizer the new row count — scrolling to the top of a list whose
@@ -165,6 +210,7 @@
   row that cannot be hit is a row that cannot be dropped on.
 -->
 <ul
+    bind:this={list}
     class={cn("relative", className)}
     style="height: {virtualizer.totalSize}px"
     data-scrolling={virtualizer.scrolling ? "true" : undefined}
@@ -172,7 +218,7 @@
     {#each visible as item (item.key)}
         <li
             class="absolute top-0 left-0 w-full"
-            style="transform: translateY({item.start}px)"
+            style="transform: translateY({item.start - virtualizer.scrollMargin}px)"
             data-index={item.index}
             {@attach measure}
         >
