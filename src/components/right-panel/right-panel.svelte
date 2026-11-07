@@ -1,8 +1,10 @@
 <script lang="ts">
     import { untrack, type Component } from "svelte";
+    import Disc3Icon from "@lucide/svelte/icons/disc-3";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
     import MicVocalIcon from "@lucide/svelte/icons/mic-vocal";
     import XIcon from "@lucide/svelte/icons/x";
+    import DetailsTab from "$components/right-panel/details-tab.svelte";
     import LyricsTab from "$components/right-panel/lyrics-tab.svelte";
     import QueueTab from "$components/right-panel/queue-tab.svelte";
     import { coverGradient, coverSeed } from "$lib/cover";
@@ -25,8 +27,8 @@
     /**
      * The right panel, ported from the lab's `RightPanel` (refresh S7,
      * S10-S16, S41d): one surface with icon tabs, resizable from its left
-     * edge. Queue and Lyrics for now; Details and Sound join with their own
-     * tasks (port T18, T19).
+     * edge. Queue, Lyrics and Details for now; Sound joins with its own task
+     * (port T19).
      *
      * Rendered as the last children of the box the open view sits in: a
      * spacer that takes the docked panel's width from the view, and the
@@ -50,14 +52,14 @@
      *   (`titlebar.buttonsEnd`); its empty space drags the window, since no
      *   part of the bar does there (`titlebar.svelte`). When the bar's row
      *   cannot hold every tab as an icon, the tabs drop to a row of their
-     *   own under it (the bar's buttons take about 176px, so with two tabs
-     *   below 266px, with four below 314px; see `barRowRoom` below). Only the
+     *   own under it (the bar's buttons take about 176px, so with three tabs
+     *   below 290px, with four below 314px; see `barRowRoom` below). Only the
      *   width decides, never the tab, so switching tabs moves nothing.
      * - Below it: under the bar, inset `CARD_GAP`, 12px radius, a 4% lift.
      * Floating is always a card with a shadow and a faint edge: it really
      * lies over the content, and the different shape says so.
      *
-     * No cover tint behind Queue (S15, 0%, a constant): it matches the rest
+     * No cover tint behind Queue or Details (S15, 0%, a constant): they match the rest
      * of the app. Behind Lyrics, Settings → Appearance → Right panel → Lyrics
      * background (S11, S17): Cover and Mono draw the playing cover blurred
      * past recognition behind the whole panel, tabs included, as the old
@@ -104,6 +106,7 @@
     const TAB_ICONS: Record<PanelTab, Component<{ class?: string }>> = {
         queue: ListMusicIcon,
         lyrics: MicVocalIcon,
+        details: Disc3Icon,
     };
 
     const floating = $derived(rightPanel.floats(available));
@@ -124,10 +127,10 @@
     /**
      * The tab strip's budget, px. In the bar's row: the reserve, the 8px
      * start, the close button and every tab as an icon at its narrowest
-     * padding. With 176px of buttons that is 266 for two tabs and 314 for
+     * padding. With 176px of buttons that is 290 for three tabs and 314 for
      * four, so four fit at the 320px default. In a row of its own (a card, or a raised panel too narrow for the
      * bar's row): every tab at full padding, the close button and the
-     * selected tab's label, 190 for two tabs and 258 for four, so even four
+     * selected tab's label, 224 for three tabs and 258 for four, so even four
      * keep the label at 280px.
      */
     function barRowRoom(padding: number) {
@@ -203,7 +206,11 @@
 
     // ---- Tabs
 
-    const tabButtons: Record<PanelTab, HTMLButtonElement | null> = $state({ queue: null, lyrics: null });
+    const tabButtons: Record<PanelTab, HTMLButtonElement | null> = $state({
+        queue: null,
+        lyrics: null,
+        details: null,
+    });
 
     function tabKey(event: KeyboardEvent) {
         const i = TABS.indexOf(rightPanel.tab);
@@ -383,6 +390,8 @@
             <QueueTab />
         {:else if rightPanel.tab === "lyrics"}
             <LyricsTab />
+        {:else if rightPanel.tab === "details"}
+            <DetailsTab />
         {/if}
     </div>
 

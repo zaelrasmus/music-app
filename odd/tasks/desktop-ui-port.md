@@ -504,11 +504,14 @@ Level / Intensity if D1 says so.
       alignment does not follow the dropped row. Evidence: check 0
       errors; not run (T17).
 - [x] T17 Tryout: Queue and Lyrics. "feels good" (L16).
-- [ ] T18 Details tab: the playing track as in the lab, on the fields the
+- [x] T18 Details tab: the playing track as in the lab, on the fields the
       core sends (cover, title, artist, album, length, source); the review
       page stays (S10, L17). Route: worker, continuation of
-      mw6v8bh3-5-mvm3.
-- [ ] T19 Sound tab, the EQ moving out of Settings (S10).
+      mw6v8bh3-5-mvm3 (mw6vfj1p-6-ba68). The player bar's cover and title
+      toggle it (the cover opened fullscreen before; fullscreen stays on
+      its button and F). Three tabs fit in the bar row from 290 px.
+      Evidence: check 0 errors; not run (T20).
+- [ ] T19 Sound tab (S10). Route: worker.
 - [ ] T20 Tryout: Details and Sound.
 - [ ] T9 First tryout with the user, on `bun tauri dev` (P2 committed
       through 441cb84). To judge: tone 3 %; Large 48 / Extra large 60 px

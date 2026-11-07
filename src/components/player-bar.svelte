@@ -243,13 +243,20 @@
 
 {#snippet trackInfo()}
     {#if nowPlaying}
-        <!-- The cover opens the fullscreen player, like the button on the right. -->
+        <!--
+          The cover and the title open the track's details in the right
+          panel, a toggle like the queue and lyrics buttons (as the lab);
+          fullscreen is the button in the corner and F.
+        -->
         <button
             type="button"
-            class="group/cover focus-visible:ring-ring relative shrink-0 rounded-lg focus-visible:ring-2 focus-visible:outline-none"
-            aria-label="Open the fullscreen player"
-            title="Fullscreen  (F)"
-            onclick={() => fullscreen.enter()}
+            id="right-panel-details-button"
+            class="focus-visible:ring-ring shrink-0 rounded-lg transition-opacity duration-quick ease-standard hover:opacity-85 focus-visible:ring-2 focus-visible:outline-none"
+            aria-label="Track details"
+            title="Track details"
+            aria-pressed={rightPanel.showing("details")}
+            aria-controls="right-panel"
+            onclick={() => rightPanel.toggle("details")}
         >
             <CoverArt
                 seed={coverSeed(nowPlaying)}
@@ -257,17 +264,19 @@
                 src={remoteThumbnail}
                 class="size-(--pb-cover) rounded-lg"
             />
-            <span
-                class="absolute inset-0 grid place-items-center rounded-lg bg-black/45 text-white opacity-0 transition-opacity group-hover/cover:opacity-100 group-focus-visible/cover:opacity-100"
-            >
-                <Maximize2Icon class="size-4" />
-            </span>
         </button>
-        <div class="flex min-w-0 flex-col gap-0.5" data-rhythm-quiet>
-            <span class="selectable truncate text-(length:--pb-title) leading-tight font-medium">
+        <div class="flex min-w-0 flex-col items-start gap-0.5" data-rhythm-quiet>
+            <button
+                type="button"
+                class="max-w-full truncate rounded-sm text-left text-(length:--pb-title) leading-tight font-medium underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+                title="Track details"
+                aria-pressed={rightPanel.showing("details")}
+                aria-controls="right-panel"
+                onclick={() => rightPanel.toggle("details")}
+            >
                 {nowPlaying.title}
-            </span>
-            <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-(length:--pb-artist) leading-tight">
+            </button>
+            <span class="text-muted-foreground flex max-w-full min-w-0 items-center gap-1.5 text-(length:--pb-artist) leading-tight">
                 {#if stalled}
                     <span class="text-foreground/80 flex items-center gap-1">
                         <WifiOffIcon class="size-3" />
