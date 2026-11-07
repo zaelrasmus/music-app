@@ -1,11 +1,12 @@
 /**
  * The page toolbar's look, settled in the lab (refresh S34) and shipped as
- * constants: Filled controls, Compact labels, the filter behind a button,
- * 28px tall with 8px corners. Each page keeps its own toolbar contents until
+ * constants: Filled controls, Compact labels, 28px tall with 8px corners.
+ * The filter is a field that turns into a button on a narrow toolbar (port
+ * S9, L11; was S34d's button). Each page keeps its own toolbar contents until
  * its redesign; what they share reads these through the frame's custom
  * properties (`page-frame.svelte`, always Filled). Compact labels and the
- * filter button belong to controls no page has yet (P3+), so they have no
- * value here.
+ * filter belong to the library's own controls (`library-tools.svelte`,
+ * `library-filter.svelte`), so they have no value here.
  */
 export const TOOLBAR_SIZE = 28;
 export const TOOLBAR_RADIUS = 8;

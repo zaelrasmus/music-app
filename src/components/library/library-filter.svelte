@@ -2,28 +2,41 @@
     import { tick } from "svelte";
     import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
     import { TOOLBAR_SIZE } from "$components/page/page-look";
+    import ListFilterIcon from "@lucide/svelte/icons/list-filter";
     import SearchIcon from "@lucide/svelte/icons/search";
     import XIcon from "@lucide/svelte/icons/x";
 
-    /** The field's width once open, px: its own basis, 15rem. */
-    const OPEN_WIDTH = 240;
+    /**
+     * The field's width, px, shown and opened alike: the lab field's basis,
+     * 15rem, so the button opens to the very field the wider toolbar shows.
+     */
+    const FIELD_WIDTH = 240;
     /** The toolbar's gap, px (`gap-2`). */
     const GAP = 8;
 
     /**
-     * The library's filter (refresh S29a, S34d, ported from the lab's
-     * `PageHeader`): a search button at the right group's left end that opens
-     * the field leftwards, over the free space between Shuffle and the right
-     * group. The field is laid over the button, anchored at its right edge,
-     * and only its width changes, so nothing in the row moves (refresh S30a:
-     * no layout shift). It opens to 15rem, or to the whole free space when
-     * that is narrower: it covers the docked name, on an opaque backing, and
-     * never pushes.
+     * The library's filter (refresh S29a, S34d, port S9 "Filter", L11),
+     * ported from the lab's `PageHeader`, both of its variants.
      *
-     * It stays open while it holds focus or text; leaving it empty closes
-     * it. Escape clears it, closes it and puts focus back on the button.
-     * `Ctrl+F` anywhere and `/` outside a field open it, text selected. Its
-     * width eases over 200ms (at once with reduced motion).
+     * A field (the lab's `field`): "Filter library" at 15rem in the right
+     * group's left end, always showing while the toolbar has room for it.
+     * Escape clears it. `Ctrl+F` anywhere and `/` outside a field focus it,
+     * text selected.
+     *
+     * A button on a narrow toolbar (the lab's `button`, S34d): a search square
+     * that opens the same field leftwards, over the free space between Shuffle
+     * and the right group. The field is laid over the button, anchored at its
+     * right edge, and only its width changes, so nothing in the row moves
+     * (refresh S30a: no layout shift). It opens to 15rem, or to the whole free
+     * space when that is narrower: it covers the docked name, on an opaque
+     * backing, and never pushes. It stays open while it holds focus or text;
+     * leaving it empty closes it. Escape clears it, closes it and puts focus
+     * back on the button. The shortcuts open it. Its width eases over 200ms
+     * (at once with reduced motion).
+     *
+     * Which one shows is the toolbar's width alone (a container query on the
+     * page head, `page-header.svelte`), never the filter's state: typing,
+     * clearing, focus, docking or pinning never move or resize anything.
      *
      * The free space is the page head's (`page-header.svelte`, `.free`), the
      * element just before the row's right group; measured from here, since
@@ -45,9 +58,15 @@
     let searching = $state(false);
     let freeWidth = $state(0);
 
+    /** The button's field is open; the wide toolbar's field ignores it. */
     const expanded = $derived(searching || value !== "");
     /** Up to the field's width, never past the free space (the button's own square and the gap before it count). */
-    const openWidth = $derived(Math.min(OPEN_WIDTH, freeWidth + GAP + TOOLBAR_SIZE));
+    const openWidth = $derived(Math.min(FIELD_WIDTH, freeWidth + GAP + TOOLBAR_SIZE));
+
+    /** The toolbar is narrow: the container query shows the button (it has no box otherwise). */
+    function iconMode() {
+        return !!button && button.getClientRects().length > 0;
+    }
 
     /** The head's free space: the sibling just before the group holding this filter. */
     $effect(() => {
@@ -81,6 +100,15 @@
         button?.focus({ preventScroll: true });
     }
 
+    /** Escape: the button's field clears and closes; the wide field clears, and lets an empty one's Escape through. */
+    function onescape(event: KeyboardEvent) {
+        if (iconMode()) collapse();
+        else if (value !== "") oninput("");
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+    }
+
     /** `Ctrl+F` anywhere, `/` when not already typing: the filter, text selected. */
     function onkeydown(event: KeyboardEvent) {
         if (event.defaultPrevented || fullscreen.open) return;
@@ -101,7 +129,13 @@
 
 <svelte:window {onkeydown} />
 
-<div bind:this={root} class="search" class:expanded style:--open-width="{openWidth}px">
+<div
+    bind:this={root}
+    class="search"
+    class:expanded
+    style:--field-width="{FIELD_WIDTH}px"
+    style:--open-width="{openWidth}px"
+>
     <button
         bind:this={button}
         type="button"
@@ -117,8 +151,12 @@
     </button>
 
     <div class="search-field">
+        <!-- The lab's icons: a filter's on the field, the button's own once it opens from it. -->
+        <ListFilterIcon
+            class="field-icon wide text-muted-foreground pointer-events-none absolute top-1/2 left-(--field-icon) size-4 -translate-y-1/2"
+        />
         <SearchIcon
-            class="text-muted-foreground pointer-events-none absolute top-1/2 left-(--field-icon) size-4 -translate-y-1/2"
+            class="field-icon narrow text-muted-foreground pointer-events-none absolute top-1/2 left-(--field-icon) size-4 -translate-y-1/2"
         />
         <input
             bind:this={field}
@@ -132,10 +170,7 @@
             onfocus={() => (searching = true)}
             onblur={() => (searching = false)}
             onkeydown={(e) => {
-                if (e.key !== "Escape") return;
-                e.preventDefault();
-                e.stopPropagation();
-                collapse();
+                if (e.key === "Escape") onescape(e);
             }}
         />
         {#if value !== ""}
@@ -155,40 +190,81 @@
 </div>
 
 <style>
-    /* The button's square in the row: the field's anchor. */
+    /*
+     * The field's place in the row, a fixed 15rem whatever it holds. The
+     * button and the button's icon have no box here.
+     */
     .search {
         position: relative;
         flex-shrink: 0;
-        width: var(--lib-control);
+        width: var(--field-width);
         height: var(--lib-control);
     }
 
-    /*
-     * The field, laid over the button and anchored at its right edge: closed
-     * it is the button's square (hidden, so it takes no focus), open it grows
-     * leftwards. Its icon sits where the button's does, so it slides out of
-     * the button as the field opens. Hidden only once it has closed. The
-     * backing is the page's surface, so the docked name under it never shows
-     * through the field's translucent fill.
-     */
+    .search > .page-button,
+    .search :global(.field-icon.narrow) {
+        display: none;
+    }
+
+    /* Its icon at the pills' start padding, the text 8px past it (the lab's field). */
     .search-field {
         position: absolute;
         top: 0;
         right: 0;
-        width: var(--lib-control);
+        width: 100%;
         border-radius: var(--lib-radius);
         background: var(--background);
-        visibility: hidden;
-        --field-icon: calc((var(--lib-control) - 16px) / 2);
-        transition:
-            width 200ms var(--ease-standard),
-            visibility 0s linear 200ms;
+        --field-icon: var(--lib-pad-start);
     }
 
-    .expanded .search-field {
-        width: var(--open-width);
-        visibility: visible;
-        transition: width 200ms var(--ease-standard);
+    /*
+     * Narrow: the button. Below 640px of toolbar the row would not hold the
+     * field: Play (~75px), Shuffle without its word (40px, words go at 720px),
+     * the 240px field, Tags and View (28px each), Sort at its widest ("Date
+     * uploaded", ~150px) and the row's six gaps (48px) come to ~610px, so 640
+     * keeps ~30px of free space before the field would squeeze or the row wrap
+     * (560px). Below it the button and the right group need ~400px.
+     */
+    @container page-head (max-width: 640px) {
+        /* The button's square in the row: the field's anchor. */
+        .search {
+            width: var(--lib-control);
+        }
+
+        .search > .page-button {
+            display: inline-flex;
+        }
+
+        .search :global(.field-icon.narrow) {
+            display: block;
+        }
+
+        .search :global(.field-icon.wide) {
+            display: none;
+        }
+
+        /*
+         * The field, laid over the button and anchored at its right edge:
+         * closed it is the button's square (hidden, so it takes no focus), open
+         * it grows leftwards. Its icon sits where the button's does, so it
+         * slides out of the button as the field opens. Hidden only once it has
+         * closed. The backing is the page's surface, so the docked name under
+         * it never shows through the field's translucent fill.
+         */
+        .search-field {
+            width: var(--lib-control);
+            visibility: hidden;
+            --field-icon: calc((var(--lib-control) - 16px) / 2);
+            transition:
+                width 200ms var(--ease-standard),
+                visibility 0s linear 200ms;
+        }
+
+        .expanded .search-field {
+            width: var(--open-width);
+            visibility: visible;
+            transition: width 200ms var(--ease-standard);
+        }
     }
 
     /*
@@ -224,7 +300,7 @@
 
     @media (prefers-reduced-motion: reduce) {
         .search-field,
-        .expanded .search-field {
+        .search.expanded .search-field {
             transition-duration: 1ms;
             transition-delay: 0s;
         }
