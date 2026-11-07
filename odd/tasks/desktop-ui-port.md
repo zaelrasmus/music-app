@@ -272,15 +272,25 @@ Level / Intensity if D1 says so.
 
 - [x] T1 (S1, D1-D6) Settle the decisions with the user; record them in
       `## Log`. Route: parent. Evidence: L2.
-- [ ] T2 (D2, D3) Commit the T1-T2 app changes as one unit on
+- [x] T2 (D2, D3) Commit the T1-T2 app changes as one unit on
       `feature/desktop-ui-refresh`, then branch `feature/desktop-ui-port`.
-      Route: parent.
-- [ ] T3 (P1) Token diff lab vs app; add the lab-only tokens to
-      `src/routes/layout.css`, keep `.dark`. Route: parent.
-- [ ] T4 (P1) `ui-prefs` store on `readSetting` for the settings P2 will
-      promote. Route: parent.
+      Route: parent. Evidence: 9014327, 21397c7 (later docs), branch at
+      881079e.
+- [x] T3 (P1) Token diff lab vs app; add the lab-only tokens to
+      `src/routes/layout.css`, keep `.dark`. Route: parent. Finding: the
+      colour tokens are identical (42 light, 41 dark); radius, spacing and
+      text match. Lab-only: `--font-mono`, `--transition-duration-*`,
+      `--ease-*`, `--default-transition-*`, used 230+ times by the lab's
+      desktop components. No lab component reads `data-theme`, so `.dark`
+      stays. Side effect: the app's default transition easing becomes
+      `ease-standard` (was Tailwind's `cubic-bezier(0.4, 0, 0.2, 1)`).
+      Evidence: check 0 errors (4 old warnings), vite build ok, the five
+      variables present in the built CSS.
 - [ ] T5 (L3) Before P2: walk the P2 switches and settings with the user.
       Route: parent.
+- [ ] T4 (P1, after T5) `ui-prefs` store on `readSetting` holding exactly
+      the settings T5 promotes. Moved after T5: its keys are T5's
+      outcome. Route: parent.
 
 ## Log
 

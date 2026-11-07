@@ -162,6 +162,26 @@
 	color-scheme: dark;
 }
 
+/*
+ * Motion and mono tokens from the design lab (`design/tokens.json`). The
+ * lab's components use these utilities (`duration-quick`, `ease-standard`,
+ * `var(--ease-standard)`), so they have to exist before any component is
+ * ported. Static so the variables are emitted even when no utility uses them.
+ */
+@theme static {
+	--font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+	--transition-duration-control: 110ms;
+	--transition-duration-quick: 150ms;
+	--transition-duration-base: 200ms;
+	--transition-duration-slow: 320ms;
+	--ease-standard: cubic-bezier(0.2, 0, 0, 1);
+	--ease-decelerate: cubic-bezier(0, 0, 0, 1);
+	--ease-accelerate: cubic-bezier(0.3, 0, 1, 1);
+	--ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+	--default-transition-duration: var(--transition-duration-quick);
+	--default-transition-timing-function: var(--ease-standard);
+}
+
 @theme inline {
 	--font-sans: 'Inter Variable', sans-serif;
 
