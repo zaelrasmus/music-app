@@ -501,7 +501,7 @@ Level / Intensity if D1 says so.
       four tabs no longer fit in the bar row, and the page head's raised
       alignment does not follow the dropped row. Evidence: check 0
       errors; not run (T17).
-- [ ] T17 Tryout: Queue and Lyrics.
+- [x] T17 Tryout: Queue and Lyrics. "feels good" (L16).
 - [ ] T18 Details tab, replacing the Details page (S10).
 - [ ] T19 Sound tab, the EQ moving out of Settings (S10).
 - [ ] T20 Tryout: Details and Sound.
@@ -633,3 +633,5 @@ Level / Intensity if D1 says so.
   Done: the theme button and the hairline leave the bar (the hairline
   only separated the app's buttons from the window's); the bar's corner
   is 176 px, the lab's budget; four icon tabs fit from 314 px.
+- L16 User (2026-11-07) on the Queue and Lyrics tryout (T17), verbatim:
+  "im trying and feels good, you can continue". T18 launched.
