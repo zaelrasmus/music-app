@@ -748,6 +748,29 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
     Right panel Card below: the toolbar's centre line equals the card's
     tab row centre line. It follows the setting, never whether the panel
     is open (no layout shift).
+- S43 Toolbar tone and backdrop (L89-L91), verbatim per item:
+  - (a) "the tone bar you misunderstood me, i mean the toolbar when it is
+    under the bar only." The tone slider (renamed "Toolbar tone") tints
+    only the toolbar's band while it is pinned Under the bar. The title
+    bar backdrop and the band docked In the bar keep the plain window
+    surface (plus the bar's hairline).
+  - (b) "When the toolbar its docked in the bar, the blurred cover dont
+    work in the docked toolbar, colour either, and the tint, as you can
+    say this filter it is for the playlist itself, but i feel something
+    off with the toolbar, maybe dont add colour, and if added color should
+    be subtle, like a detail". Lab switch "Toolbar backdrop": Neutral
+    (default; the pinned or docked band shows no playlist colour) / Hint /
+    Backdrop (T39-T40's look, kept to compare), on playlist pages, Under
+    and In the bar alike.
+  - (c) Hint. "i want the hint as the faint wash, but i was thinking not
+    in the entire toolbar, more like in certain areas like ilumination,
+    like in a drawing and you paint the colour in a way that feels like a
+    light" and "you idea is right, you can build the refinements": light
+    coming from the docked cover, a soft oval glow of the playlist's
+    dominant colour centred behind the cover, strongest there, fading to
+    nothing; the rest of the band stays neutral. It fades in (150 ms) with
+    the docked cover, never before it. Lab sliders Glow strength (6-16%,
+    default 10) and Glow reach (150-400px, default 260).
 
 ## Tasks
 
@@ -1295,7 +1318,26 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
       JSON and Edge profile deleted by name. No verifier (L88). Not seen:
       light, Mica/Acrylic, narrow, floating panel, the fade. Bar tone
       applied to the title bar backdrop: corrected by T47 (L89).
-      Commit: see L92.
+      Commit: c675e71.
+- [x] T47 (S43 a-c) Toolbar tone on the pinned Under band only; Toolbar
+      backdrop Neutral / Hint / Backdrop with the cover glow and its two
+      sliders. Route: gentle-ai-worker mw5np08e-1-nn20 (killed by a
+      terminal crash after its edits, check 0/0), continued by
+      mw5p01qb-1-do2k: the glow used the Colour backdrop's
+      readability-capped colour (at most +7/255, invisible), now
+      `tones.light` (dominant colour lifted to OKLCH L >= 0.72,
+      `covers.svelte.ts` LIGHT_FLOOR). Measured (CDP, 1440x900, sRGB):
+      In the bar band 5,5,5 at tone 0 and 8; Under band 5 / 12 / 25 at
+      tone 0 / 3 / 8; bar row 5,5,5 always; Neutral shows no playlist
+      colour; Backdrop = c675e71; glow centre = cover centre in every
+      Hint state; brightest glow pixel 11,10,5 / 16,13,5 / 22,18,5 at
+      strength 6 / 10 / 16; no glow before the cover (name fades in at
+      18ms, glow ~59ms, both 1 at ~209ms); no layout change across 31
+      states. Under the bar Hint = Neutral (no docked cover there).
+      Check: lab check 0/0 (parent re-ran); parent viewed Hint at 10 and
+      16 (barely visible even at 16); t47 and t47b files deleted by
+      name. No verifier (L88). Not seen: light, Mica, Tint backdrop,
+      Gradient covers, narrow, live switching. Commit: see L93.
 - [ ] T5 (S6) Rail keeps Show/Sort from expanded mode. Deferred (`odd/later.md`).
 - [ ] T6 (S5) Bring the sidebar to the app. Not decided. Needs a pinned field in
       the core's `Playlist` (`src-tauri/core/src/playlists.rs`): stored data,
@@ -1910,4 +1952,7 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
   it, fading out within ~200-300px, fading in with the cover.
 - L91 User (2026-11-06), verbatim: "you idea is right, you can build the
   refinements". Recorded as S43, built as T47.
-- L92 T46 committed by the parent before T47 (see `git log`).
+- L92 T46 committed by the parent before T47 as c675e71.
+- L93 T47 committed by the parent after a second terminal crash (worker
+  relaunched as a continuation). Open for the user's tryout: the glow is
+  very faint even at strength 16.

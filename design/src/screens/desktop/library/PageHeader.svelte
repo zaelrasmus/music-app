@@ -10,6 +10,15 @@
 	export type Dock = { bar: number; end: number; toolbar: ToolbarOnScroll };
 
 	/**
+	 * The Hint glow behind the docked cover (S43c): the playlist's colour, its
+	 * share at the cover, %, and how far sideways it fades to nothing, px.
+	 */
+	export type BandGlow = { colour: string; strength: number; reach: number };
+
+	/** The glow's height over its row: the oval's vertical radius per px of the bar, so it is all but gone by the band's edges. */
+	const GLOW_RISE = 0.625;
+
+	/**
 	 * Docking (S32, S41c): the docked band's row is the title bar's row with
 	 * the controls centred, so (bar - size) / 2 over and under them; the
 	 * layout grows the bar to the size plus 10px over and under while a page
@@ -133,14 +142,18 @@
 	 * S42a: docked in the bar, pinned under it, or folded up to it; never in
 	 * Fixed, whose toolbar never moves). The head tells the frame (`stuck`
 	 * on `pageFrame()`), which shows the gutter's cap from it. Its surface
-	 * is the Bar tone's (`--bar-surface`, S42b). In Scroll and docking it is
+	 * is the window's plain one (S43a). In Scroll and docking it is
 	 * sticky in the scroller; in Fold and Fixed (the head above the
 	 * scroller) it covers the head's top. Shown, it takes the pointer, so
 	 * the bar drags the window over the rows as well.
 	 *
 	 * Toolbar on scroll, Under the bar (`dock.toolbar` "below"): the Title
 	 * switch applies; Scroll's pinned toolbar sticks at the bar's foot, not
-	 * at the scroller's top.
+	 * at the scroller's top. While it is stuck there its band wears the
+	 * Toolbar tone (S43a, `toned`: the frame's `--toolbar-tone` laid over
+	 * its surface, fading in over 150ms, continued over the scrollbar's
+	 * gutter by the frame); at rest, docked in the bar, and in Fold and
+	 * Fixed it keeps the plain surface.
 	 *
 	 * Toolbar on scroll, In the bar (S32, `dock.toolbar` "bar"): laid out as
 	 * Scroll. The pinned block is the docked band: the toolbar in a row the
@@ -193,7 +206,20 @@
 	 * passes under it (rows under a translucent band must stay unreadable),
 	 * and `bandLayer` is drawn behind the controls, clipped to the band (the
 	 * backdrop's colour at the band's height once it is stuck). None of them
-	 * set: the band is exactly the library's.
+	 * set: the band is exactly the library's. A page that keeps its band as
+	 * the backdrop draws it (`toned` false) leaves the Toolbar tone off it.
+	 *
+	 * Glow (S43c, the playlist's Toolbar backdrop Hint, docking only): light
+	 * from the docked cover, a soft oval of the playlist's colour centred on
+	 * the cover (measured, `data-docked-cover`), `glow.strength` % of the
+	 * colour there easing to nothing `glow.reach` px to either side and by
+	 * the band's top and bottom (`GLOW_RISE`); the rest of the band stays
+	 * neutral. A background on a layer over the band's layer and under its
+	 * controls, so it takes no room. It shows exactly when the docked cover
+	 * does (`nameShown`: never before the name and cover, nor while the
+	 * opened filter or a lack of room hides them), fading in over 150ms that
+	 * end with the name's 200ms (a 50ms delay, so it never runs ahead of the
+	 * cover) and out over 150ms (so it is gone first).
 	 */
 	interface Props {
 		mode: TitleMode;
@@ -224,6 +250,10 @@
 		bandFrost?: boolean;
 		/** Scroll, docking: drawn behind the pinned block's controls, clipped to it. */
 		bandLayer?: Snippet;
+		/** Scroll, Under the bar: the stuck band wears the Toolbar tone (default true). */
+		toned?: boolean;
+		/** Docking: the glow behind the docked cover (null: none). */
+		glow?: BandGlow | null;
 		/** Scroll: the list, after the pinned toolbar (a sticky toolbar needs the rows as siblings). */
 		children?: Snippet;
 		/** Scroll: the pinned block's height, px. */
@@ -251,6 +281,8 @@
 		bandFill = null,
 		bandFrost = false,
 		bandLayer,
+		toned = true,
+		glow = null,
 		children,
 		pinHeight = $bindable(0),
 		titleHeight = $bindable(0),
@@ -265,6 +297,10 @@
 	let searching = $state(false);
 	/** Docking: the page's title has scrolled under the band. */
 	let titleOut = $state(false);
+	/** Docking: the band, the free space holding the docked name, and the docked cover's centre in the band, px. */
+	let band = $state<HTMLElement | null>(null);
+	let freeBox = $state<HTMLElement | null>(null);
+	let coverAt = $state<{ x: number; y: number } | null>(null);
 
 	const expandable = $derived(pageLook.filter === "button");
 	const expanded = $derived(expandable && (searching || query !== ""));
@@ -303,6 +339,8 @@
 	let pinned = $state(false);
 	const stuck = $derived(mode === "fold" ? collapsed : mode === "fixed" ? false : pinned);
 	const shadeShown = $derived(shadeAlways || stuck);
+	/** Scroll, Under the bar, stuck: the band wears the Toolbar tone (S43a). */
+	const tonedNow = $derived(toned && stuck && mode === "scroll" && !docking && bar > 0);
 	const frame = pageFrame();
 
 	$effect(() => {
@@ -327,9 +365,11 @@
 		if (!frame) return;
 		frame.stuck = stuck;
 		frame.docked = stuck && docking;
+		frame.toned = tonedNow;
 		return () => {
 			frame.stuck = false;
 			frame.docked = false;
+			frame.toned = false;
 		};
 	});
 
@@ -351,6 +391,37 @@
 		});
 		observer.observe(watch);
 		return () => observer.disconnect();
+	});
+
+	/** The glow is drawn: docking, with a cover to come from. */
+	const glowing = $derived(!!glow && docking && !!docked?.cover);
+
+	/** Where the docked cover sits in the band: it moves only with the band's or the free space's size. */
+	$effect(() => {
+		const outer = band;
+		const inner = freeBox;
+		if (!glowing || !outer || !inner) {
+			coverAt = null;
+			return;
+		}
+		const measure = () => {
+			const cover = inner.querySelector("[data-docked-cover]");
+			if (!cover) return;
+			const b = outer.getBoundingClientRect();
+			const c = cover.getBoundingClientRect();
+			coverAt = { x: c.left + c.width / 2 - b.left, y: c.top + c.height / 2 - b.top };
+		};
+		const observer = new ResizeObserver(measure);
+		observer.observe(outer);
+		observer.observe(inner);
+		return () => observer.disconnect();
+	});
+
+	/** The oval: the colour's share at the cover, easing to nothing at its edge. */
+	const glowImage = $derived.by(() => {
+		if (!glow || !coverAt) return null;
+		const at = (k: number) => `color-mix(in srgb, ${glow.colour} ${+(glow.strength * k).toFixed(2)}%, transparent)`;
+		return `radial-gradient(${glow.reach}px ${bar * GLOW_RISE}px at ${coverAt.x}px ${coverAt.y}px, ${at(1)} 0%, ${at(0.55)} 35%, ${at(0.2)} 70%, transparent 100%)`;
 	});
 
 	async function focusField() {
@@ -496,7 +567,7 @@
 		{@render actions()}
 
 		<!-- The free space: the opened filter's room, and the docked name's. -->
-		<div class="free" bind:clientWidth={freeWidth}>
+		<div class="free" bind:this={freeBox} bind:clientWidth={freeWidth}>
 			{#if docking && docked}
 				<DockedName name={docked.name} meta={docked.meta} cover={docked.cover} shown={nameShown} />
 			{/if}
@@ -548,9 +619,13 @@
 		style:--dock-pad="{dockPad}px"
 		style:--dock-end="{dock.end}px"
 		style:background={bandFill}
+		bind:this={band}
 		bind:clientHeight={pinHeight}
 	>
 		{@render bandBehind()}
+		{#if glowing}
+			<div class="band-glow" class:shown={nameShown && !!glowImage} style:background={glowImage} aria-hidden="true"></div>
+		{/if}
 		{@render toolbar()}
 	</div>
 	<div style:height="{dockGap(dock.bar)}px" aria-hidden="true"></div>
@@ -577,6 +652,9 @@
 		bind:clientHeight={pinHeight}
 	>
 		{@render bandBehind()}
+		{#if bar > 0}
+			<div class="band-tone" class:shown={tonedNow} aria-hidden="true"></div>
+		{/if}
 		{@render toolbar()}
 	</div>
 	{@render children?.()}
@@ -636,7 +714,8 @@
 	 * scroller's top, over the rows and their sticky headings, under the
 	 * pinned toolbar (3); it takes no room (the negative margin). Fold,
 	 * Fixed: over the head's top padding. Dynamic: hidden until the toolbar
-	 * sticks, then it fades in (S42a). The Bar tone's surface (S42b).
+	 * sticks, then it fades in (S42a). The plain surface, never the Toolbar
+	 * tone (S43a).
 	 */
 	.bar-shade {
 		position: sticky;
@@ -644,7 +723,7 @@
 		z-index: 2;
 		height: var(--shade-height);
 		margin-bottom: calc(-1 * var(--shade-height));
-		background: var(--bar-surface, var(--window-surface, var(--background)));
+		background: var(--window-surface, var(--background));
 		box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--border) 60%, transparent);
 		opacity: 0;
 		pointer-events: none;
@@ -693,18 +772,43 @@
 	/*
 	 * Docking: the band. Its row is the bar's height (the controls centred),
 	 * the strip under it; at the window top it is the title bar row, on the
-	 * window's own surface, and docked on the bar's tone (S42b) so it reads
-	 * as the bar and the bar keeps its colour. Its right end keeps the title
-	 * bar's buttons (or a raised panel's place) clear.
+	 * window's own plain surface, as the bar's (S43a), so it reads as the bar
+	 * and the bar keeps its colour. Its right end keeps the title bar's
+	 * buttons (or a raised panel's place) clear.
 	 */
 	.pinned.docked {
 		padding: var(--dock-pad) var(--dock-end) var(--dock-pad) 32px;
 		background: var(--window-surface, var(--background));
-		transition: background-color 150ms var(--ease-standard);
 	}
 
-	.pinned.docked.stuck {
-		background: var(--bar-surface, var(--window-surface, var(--background)));
+	/* Under the bar, stuck: the Toolbar tone over the band's surface and over any layer the page draws in it (S43a). */
+	.band-tone {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		background: var(--toolbar-tone);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 150ms var(--ease-standard);
+	}
+
+	.band-tone.shown {
+		opacity: 1;
+	}
+
+	/* Docking, Hint: the cover's light over the band's layer, under its controls (S43c); out at once with the name, in only behind it. */
+	.band-glow {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 150ms var(--ease-standard);
+	}
+
+	.band-glow.shown {
+		opacity: 1;
+		transition-delay: 50ms;
 	}
 
 	/* Over a backdrop: what passes under a translucent band blurs past reading. */
@@ -717,7 +821,7 @@
 	.band-layer {
 		position: absolute;
 		inset: 0;
-		z-index: -1;
+		z-index: -2;
 		overflow: hidden;
 		pointer-events: none;
 	}
@@ -929,6 +1033,12 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
+		.band-glow,
+		.band-glow.shown {
+			transition-duration: 1ms;
+			transition-delay: 0s;
+		}
+
 		.title,
 		.title-inner,
 		.compact,

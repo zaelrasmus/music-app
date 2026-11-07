@@ -31,6 +31,13 @@
  * - `?plCover=176|232` Cover size, px (default 176, S36e)
  * - `?plCovers=artwork|gradient` Covers (default artwork, S36g; the sidebar
  *   follows it)
+ * - `?toolbarBackdrop=neutral|hint|backdrop` Toolbar backdrop (default
+ *   neutral, S43b): what the toolbar's band shows of the backdrop once it is
+ *   stuck (docked in the bar or pinned under it); backdrop is T39-T40's
+ * - `?glowStrength=6..16` Glow strength, % of the playlist's colour at the
+ *   docked cover (default 10, S43c, Hint)
+ * - `?glowReach=150..400` Glow reach, px from the docked cover to where the
+ *   glow is gone, sideways (default 260, S43c, Hint)
  * - `?plEmpty=1` (screenshots): the playlist opened from the URL starts
  *   empty, for the empty state (S35g)
  * The toolbar's look is the library's (`pageLook`, the "Library" lab
@@ -362,12 +369,31 @@ const FADES: readonly Fade[] = ["header", "partway", "ref1", "list"];
 export const REACH_MIN = 120;
 export const REACH_MAX = 720;
 const COVER_SIZES: readonly CoverSize[] = ["176", "232"];
+/**
+ * What the toolbar's band shows of the backdrop once it is stuck (S43b).
+ * Neutral: none of it, the plain surface (and the Toolbar tone under the
+ * bar). Hint: the same, with a soft glow of the playlist's colour behind
+ * the docked cover (S43c). Backdrop: the band's copy of the backdrop
+ * (T39-T40), kept to compare.
+ */
+export type ToolbarBackdrop = "neutral" | "hint" | "backdrop";
+const TOOLBAR_BACKDROPS: readonly ToolbarBackdrop[] = ["neutral", "hint", "backdrop"];
+/** Hint's glow (S43c): strength, % of the colour at the cover, and reach, px; ranges and defaults. */
+export const GLOW_STRENGTH = { min: 6, max: 16, initial: 10 } as const;
+export const GLOW_REACH = { min: 150, max: 400, initial: 260 } as const;
 
 class PlaylistLook {
 	#backdrop = $state<Backdrop>(initialPref("plBackdrop", "backdrop", BACKDROPS, "blur"));
 	#fade = $state<Fade>(initialPref("plFade", "fade", FADES, "ref1"));
 	#reach = $state(initialNumber("plReach", "reach", REACH_MIN, REACH_MAX, 320));
 	#coverSize = $state<CoverSize>(initialPref("plCover", "coverSize", COVER_SIZES, "176"));
+	#toolbarBackdrop = $state<ToolbarBackdrop>(
+		initialPref("toolbarBackdrop", "toolbarBackdrop", TOOLBAR_BACKDROPS, "neutral"),
+	);
+	#glowStrength = $state(
+		initialNumber("glowStrength", "glowStrength", GLOW_STRENGTH.min, GLOW_STRENGTH.max, GLOW_STRENGTH.initial),
+	);
+	#glowReach = $state(initialNumber("glowReach", "glowReach", GLOW_REACH.min, GLOW_REACH.max, GLOW_REACH.initial));
 
 	get backdrop() {
 		return this.#backdrop;
@@ -399,6 +425,30 @@ class PlaylistLook {
 	set coverSize(value: CoverSize) {
 		this.#coverSize = value;
 		savePref("coverSize", value);
+	}
+
+	get toolbarBackdrop() {
+		return this.#toolbarBackdrop;
+	}
+	set toolbarBackdrop(value: ToolbarBackdrop) {
+		this.#toolbarBackdrop = value;
+		savePref("toolbarBackdrop", value);
+	}
+
+	get glowStrength() {
+		return this.#glowStrength;
+	}
+	set glowStrength(value: number) {
+		this.#glowStrength = value;
+		savePref("glowStrength", String(value));
+	}
+
+	get glowReach() {
+		return this.#glowReach;
+	}
+	set glowReach(value: number) {
+		this.#glowReach = value;
+		savePref("glowReach", String(value));
 	}
 }
 

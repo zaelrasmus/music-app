@@ -15,7 +15,8 @@
 	 *
 	 * A page with a cover (the playlist page, S35b) puts a 20px copy of it
 	 * before the name, so the docked band still says which playlist this is
-	 * at a glance; it rides in the same line and fades with it.
+	 * at a glance; it rides in the same line and fades with it. The band
+	 * finds it by `data-docked-cover` (the Hint glow is centred on it, S43c).
 	 */
 	interface Props {
 		name: string;
@@ -30,7 +31,7 @@
 </script>
 
 <div class="docked-name" class:shown aria-hidden="true">
-	{#if cover}<span class="thumb" style:background={cover}></span>{/if}<span class="name">{name}</span>{#if meta}<span class="meta">{` · ${meta}`}</span>{/if}
+	{#if cover}<span class="thumb" data-docked-cover style:background={cover}></span>{/if}<span class="name">{name}</span>{#if meta}<span class="meta">{` · ${meta}`}</span>{/if}
 </div>
 
 <style>

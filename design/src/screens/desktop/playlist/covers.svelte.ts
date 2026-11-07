@@ -21,6 +21,10 @@
  *   the eye picks it) averaged in OKLab. Near-grey covers fall back to the
  *   average colour. A gradient needs no sampling: its first colour is known
  *   (`coverGradient`'s `oklch(0.66 0.16 hue)`).
+ * - `light`, the Toolbar backdrop Hint's glow (S43c): the same dominant
+ *   colour, not darkened but lifted to at least `LIGHT_FLOOR` OKLCH
+ *   lightness, as a light is; at the glow's 6-16% over the dark surface the
+ *   capped `colour` lifts it by a few sRGB levels only, which cannot be seen.
  * - `blur`, the Blurred cover backdrop: a CSS background for a layer the
  *   size of the page's column. Artwork is pre-blurred once into a 64px
  *   canvas (blur 7px at that size, the picture overscanned so the blur
@@ -127,6 +131,8 @@ export function playlistCover(seed: string): string {
 export type CoverTones = {
 	/** The Colour backdrop's colour, hex. */
 	colour: string;
+	/** The Hint glow's colour (S43c), hex: the dominant colour, lifted to `LIGHT_FLOOR`. */
+	light: string;
 	/** The Blurred cover backdrop's layer, a CSS background. */
 	blur: string;
 	/** The surface's alpha over the blurred cover behind the header, 0-1. */
@@ -170,7 +176,7 @@ export function coverTones(seed: string): CoverTones | undefined {
 	if (covers.style === "gradient") {
 		// Known without sampling; computed on the spot (no state written while deriving).
 		const from: Oklch = { l: 0.66, c: 0.16, h: hash(seed || "untitled") % 360 };
-		return { colour: capped(from), blur: coverGradient(seed), ...levels(greyOf(0.66 ** 3)) };
+		return { colour: capped(from), light: lit(from), blur: coverGradient(seed), ...levels(greyOf(0.66 ** 3)) };
 	}
 	const known = tones.get(seed);
 	if (!known && !started.has(seed)) {
@@ -182,6 +188,13 @@ export function coverTones(seed: string): CoverTones | undefined {
 
 function capped(colour: Oklch): string {
 	return oklchHex({ ...colour, l: Math.min(colour.l, COLOUR_CAP) });
+}
+
+/** The Hint glow's least OKLCH lightness: a dark cover's colour still reads as light, not shade (S43c). */
+const LIGHT_FLOOR = 0.72;
+
+function lit(colour: Oklch): string {
+	return oklchHex({ ...colour, l: Math.max(colour.l, LIGHT_FLOOR) });
 }
 
 const SAMPLE = 48;
@@ -245,6 +258,7 @@ async function sample(seed: string): Promise<CoverTones> {
 
 	return {
 		colour: capped(dominant),
+		light: lit(dominant),
 		blur: `url("${blurCanvas.toDataURL()}") center / cover no-repeat`,
 		...levels(greyOf(bright)),
 	};

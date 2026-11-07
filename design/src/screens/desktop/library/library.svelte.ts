@@ -32,7 +32,7 @@
  * album`, `&libTags=1,-5,u` (include 1, exclude 5, Untagged), `&libMatch=any|
  * all|exact`, `&libTagsOpen=1` (`&libManage=1`: on the manager),
  * `&libRowTags=1|0`, `&libRowDetail=1|0`, `&libTitle=scroll|fold|fixed`,
- * `&barPresence=always|dynamic`, `&barTone=0..8`, `&toolbarOnScroll=bar|below`, `&libSize=36|32|28`,
+ * `&barPresence=always|dynamic`, `&barTone=0..8` (the Toolbar tone), `&toolbarOnScroll=bar|below`, `&libSize=36|32|28`,
  * `&libCorners=pill|soft|rounded`, `&libStyle=outline|filled`,
  * `&libLabels=full|compact`, `&libFilter=field|button`,
  * `&libDockedName=1|0`, `&libTagStyle=dot|tinted`, `&libRail=1|0`, `&libScroll=<px>` (scroll the
@@ -122,7 +122,12 @@ const CORNERS: readonly Corners[] = ["pill", "soft", "rounded"];
 const TOOLBAR_STYLES: readonly ToolbarStyle[] = ["outline", "filled"];
 const TOOLBAR_LABELS: readonly ToolbarLabels[] = ["full", "compact"];
 const FILTER_KINDS: readonly FilterKind[] = ["field", "button"];
-/** The bar's tone (S42b): % of the foreground mixed into the window's surface. */
+/**
+ * The Toolbar tone (S42b, S43a): % of the foreground mixed into the surface
+ * of the toolbar's band while it is pinned Under the bar, and nowhere else
+ * (the bar's backdrop and the band docked In the bar keep the plain
+ * surface). Saved and read from the URL as `barTone`, its T46 name.
+ */
 export const BAR_TONE_RANGE = { min: 0, max: 8 } as const;
 
 /** Each corner style's radius, px (999: a pill at any height). Rounded was 6px until S34b. */

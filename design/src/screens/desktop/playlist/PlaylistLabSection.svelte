@@ -3,11 +3,22 @@
 	import { useLabControls } from "../../../lab/controls.svelte";
 	import { Section, Segmented, Slider, type Option } from "../../../lab/ui";
 	import { covers, type CoverStyle } from "./covers.svelte";
-	import { playlistLook, REACH_MAX, REACH_MIN, type Backdrop, type CoverSize, type Fade } from "./playlist-page.svelte";
+	import {
+		GLOW_REACH,
+		GLOW_STRENGTH,
+		playlistLook,
+		REACH_MAX,
+		REACH_MIN,
+		type Backdrop,
+		type CoverSize,
+		type Fade,
+		type ToolbarBackdrop,
+	} from "./playlist-page.svelte";
 
 	/*
 	 * The lab panel's "Playlist page" section (S36, S37): what sits behind
-	 * the header (Backdrop), how far it reaches into the list (Fade into
+	 * the header (Backdrop), what of it the toolbar's band shows once stuck
+	 * (Toolbar backdrop, S43b, and Hint's glow, S43c), how far it reaches into the list (Fade into
 	 * list: the user's reference 2, Spotify, the user's reference 1 and
 	 * T39a's whole-list version, every one kept to compare, S37a; Reach into
 	 * list for Reference 1), the cover's size, and which covers the lab draws (the
@@ -21,6 +32,12 @@
 		{ value: "tint", label: "Tint" },
 		{ value: "colour", label: "Colour" },
 		{ value: "blur", label: "Blurred cover" },
+	];
+
+	const toolbarBackdrops: Option<ToolbarBackdrop>[] = [
+		{ value: "neutral", label: "Neutral" },
+		{ value: "hint", label: "Hint" },
+		{ value: "backdrop", label: "Backdrop" },
 	];
 
 	const fades: Option<Fade>[] = [
@@ -50,8 +67,34 @@
 		<p class="hint">
 			Tint: a faint wash of the cover's colours behind the header only, whatever the fade (the first version). Colour: the cover's dominant
 			colour, darkened to keep white text readable, from the top (Spotify). Blurred cover: the cover itself, heavily blurred, its light evened
-			out (your references); the text carries its own soft scrim. Docked, the title bar over the page shows the backdrop through a darker veil.
+			out (your references); the text carries its own soft scrim.
 		</p>
+		<Segmented
+			label="Toolbar backdrop"
+			options={toolbarBackdrops}
+			bind:value={() => playlistLook.toolbarBackdrop, (v) => (playlistLook.toolbarBackdrop = v)}
+		/>
+		<p class="hint">
+			What the toolbar shows of the backdrop once it is docked in the bar or pinned under it. Neutral: none, the plain surface (and the Toolbar
+			tone under the bar). Hint: the same, with a soft glow of the playlist's colour behind the docked cover, fading in with it (In the bar
+			only: under the bar there is no docked cover). Backdrop: the backdrop through a darker veil (the previous version).
+		</p>
+		<Slider
+			label="Glow strength"
+			min={GLOW_STRENGTH.min}
+			max={GLOW_STRENGTH.max}
+			unit="%"
+			bind:value={() => playlistLook.glowStrength, (v) => (playlistLook.glowStrength = v)}
+		/>
+		<Slider
+			label="Glow reach"
+			min={GLOW_REACH.min}
+			max={GLOW_REACH.max}
+			step={10}
+			unit="px"
+			bind:value={() => playlistLook.glowReach, (v) => (playlistLook.glowReach = v)}
+		/>
+		<p class="hint">Hint only: how much of the colour the glow has at the cover, and how far sideways it fades to nothing.</p>
 		<Segmented label="Fade into list" options={fades} bind:value={() => playlistLook.fade, (v) => (playlistLook.fade = v)} />
 		<p class="hint">
 			Header: gone by the toolbar (reference 2). Partway: fades out ~240px into the songs (Spotify). Reference 1: bright behind the header, a

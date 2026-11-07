@@ -39,7 +39,7 @@
 	 * Title bar (S41): every page (the library, a playlist, the Playlists
 	 * index, Search) reaches up under the strip, as a raised right panel
 	 * does, and draws the bar's backdrop itself (always, or once its toolbar
-	 * sticks, in the Bar tone: the "Title bar" lab section). The strip then
+	 * sticks, on the plain window surface: the "Title bar" lab section). The strip then
 	 * goes on top for its two buttons and lets every other pointer through,
 	 * and the boxes clip only sideways. The strip draws nothing for the page: no copy of its
 	 * toolbar, no label. With Toolbar on scroll In the bar, the page's own

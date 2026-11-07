@@ -3,10 +3,11 @@
 
 	/**
 	 * What the page's head tells its frame (S42a): the toolbar is stuck
-	 * (docked in the bar, pinned under it, or folded up to it), and whether
-	 * that is docked in the bar. The frame shows the gutter's cap from it.
+	 * (docked in the bar, pinned under it, or folded up to it), whether that
+	 * is docked in the bar, and whether its pinned band wears the Toolbar
+	 * tone (S43a). The frame shows the gutter's cap and band from it.
 	 */
-	export type FrameState = { stuck: boolean; docked: boolean };
+	export type FrameState = { stuck: boolean; docked: boolean; toned: boolean };
 
 	const FRAME = Symbol("page-frame");
 
@@ -64,12 +65,17 @@
 	 * column's edge. Over a backdrop, once the band has docked, the cap goes:
 	 * the page draws the band's own continuation there (the playlist's
 	 * `page-gutter`, behind the scroller), and the cap would paint the plain
-	 * bar over it (L86).
+	 * bar over it (L86). The bar's backdrop and its cap are the window's
+	 * plain surface, and so is the band docked in the bar (S43a).
 	 *
-	 * The bar's tone (S42b, `--bar-surface`): the window's surface with the
-	 * Bar tone's share of the foreground mixed in, read by the bar's
-	 * backdrop, its cap and the band docked in the bar, so the bar keeps one
-	 * colour as the toolbar docks.
+	 * The Toolbar tone (S42b, S43a, `--toolbar-tone`): the foreground at the
+	 * tone's share, laid over the surface of the toolbar's band only while it
+	 * is pinned Under the bar (`toned`). The scroller cannot paint the band in
+	 * its gutter either, so the same layer goes on there (`gutter-band`, from
+	 * the bar's foot down the pinned block, `pin`), or the band would end 10px
+	 * short in a plain strip; translucent, it leaves the scrollbar's thumb
+	 * visible under it, and over the same surface it composites to the
+	 * band's exact colour.
 	 *
 	 * Backdrop (S36, the playlist page's, `backdrop`): a layer behind the
 	 * whole column, the head, the scroller and its scrollbar's gutter,
@@ -121,10 +127,12 @@
 	const reaching = $derived(reach > 0);
 	const scrollerReaches = $derived(reaching && !head);
 	/** Set by the head: Dynamic shows the bar's backdrop only while the toolbar is stuck. */
-	const frame = $state<FrameState>({ stuck: false, docked: false });
+	const frame = $state<FrameState>({ stuck: false, docked: false, toned: false });
 	setContext(FRAME, frame);
 	/** The gutter's cap goes with the bar's backdrop, but not over a backdrop page's docked band. */
 	const capShown = $derived((pageLook.barPresence === "always" || frame.stuck) && !(backdrop && frame.docked));
+	/** Under the bar, Scroll: the pinned band's tone beside it, while the band wears it. */
+	const bandShown = $derived(frame.toned && pin > reach);
 
 	const padding = $derived(TOOLBAR_PADDING[pageLook.toolbarSize]);
 </script>
@@ -138,7 +146,7 @@
 	style:--lib-pad="{padding.pad}px"
 	style:--lib-pad-start="{padding.start}px"
 	style:--lib-pad-end="{padding.end}px"
-	style:--bar-surface="color-mix(in oklch, var(--foreground) {pageLook.barTone}%, var(--window-surface, var(--background)))"
+	style:--toolbar-tone="color-mix(in srgb, var(--foreground) {pageLook.barTone}%, transparent)"
 	style:margin-top={reaching ? `${-reach}px` : undefined}
 	style:height={reaching ? `calc(100% + ${reach}px)` : undefined}
 	style:position={backdrop ? "relative" : undefined}
@@ -178,6 +186,13 @@
 				class="gutter-cap"
 				class:shown={capShown}
 				style:height="{reach}px"
+				aria-hidden="true"
+			></div>
+			<div
+				class="gutter-band"
+				class:shown={bandShown}
+				style:top="{reach}px"
+				style:height="{Math.max(0, pin - reach)}px"
 				aria-hidden="true"
 			></div>
 		{/if}
@@ -277,7 +292,7 @@
 		right: 0;
 		z-index: 3;
 		width: 10px;
-		background: var(--bar-surface);
+		background: var(--window-surface, var(--background));
 		box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--border) 60%, transparent);
 		opacity: 0;
 		pointer-events: none;
@@ -287,6 +302,22 @@
 	.gutter-cap.shown {
 		opacity: 1;
 		pointer-events: auto;
+	}
+
+	/* The pinned band's Toolbar tone over the scrollbar's gutter, shown as the band takes it (S43a); never a target (the thumb is under it). */
+	.gutter-band {
+		position: absolute;
+		right: 0;
+		z-index: 3;
+		width: 10px;
+		background: var(--toolbar-tone);
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity 150ms var(--ease-standard);
+	}
+
+	.gutter-band.shown {
+		opacity: 1;
 	}
 
 	.scroller::-webkit-scrollbar-thumb {

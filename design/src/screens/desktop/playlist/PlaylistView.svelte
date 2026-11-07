@@ -92,6 +92,14 @@
 	 * through a darker veil, never a flat colour; the copy is opaque (on the
 	 * surface), so rows passing under it never show.
 	 * Whole list is kept exactly as T39a left it (`fixed`).
+	 * That stuck band (S43b, the Toolbar backdrop switch) is the above only
+	 * with Backdrop. Neutral (the default) and Hint keep the band as above at
+	 * rest, but over the same last `CAP_RAMP` px take the plain surface
+	 * instead of the copy (`bandNeutral`, Whole list too), so stuck it shows
+	 * none of the playlist's colour: the window's surface docked in the bar,
+	 * the page's under it with the Toolbar tone over it (S43a). Hint adds the
+	 * glow of the cover's dominant colour, lifted to read as light (`tones.light`) behind
+	 * the docked cover (`PageHeader`'s `glow`, S43c).
 	 * Over a backdrop the page's muted text is the foreground at 78% rather
 	 * than the theme's grey: the grey needs a near-black background for
 	 * 4.5:1, which would erase the backdrop; at 78% it holds 4.5:1 over a
@@ -176,6 +184,16 @@
 	const backdropScrolls = $derived(mode === "scroll" && !fixed);
 	/** Blurred: the header's picture is bright, so its text gets a scrim of its own. */
 	const scrim = $derived(!!tones && backdropKind === "blur");
+	/** Toolbar backdrop (S43b): the stuck band keeps the backdrop's copy (Backdrop), or takes the plain surface (Neutral, Hint). */
+	const bandKeeps = $derived(playlistLook.toolbarBackdrop === "backdrop");
+	/** Hint: the glow's colour behind the docked cover, the cover's dominant colour as a light (S43c). */
+	const glow = $derived(
+		tones && playlistLook.toolbarBackdrop === "hint"
+			? { colour: tones.light, strength: playlistLook.glowStrength, reach: playlistLook.glowReach }
+			: null,
+	);
+	/** The plain surface the band takes as it sticks: the window's docked in the bar, the page's under it (the band's own). */
+	const neutralSurface = $derived(docking ? "var(--window-surface, var(--background))" : "var(--background)");
 	/** Whole list, Reference 1: the darker translucent band at the toolbar (reference 1); Header, Partway: clear. */
 	const bandDark = $derived(fixed || (fade === "ref1" && backdropKind !== "tint"));
 	const bandFill = $derived(
@@ -504,7 +522,9 @@
 				style:height="{pinHeight}px"
 				style:background={bandFill}
 			>
-				{#if !fixed}
+				{#if !bandKeeps}
+					<div class="band-neutral" style:opacity={capped} style:background={neutralSurface}></div>
+				{:else if !fixed}
 					<div class="gutter-copy" style:opacity={capped} style:width="{columnWidth}px" style:height="{columnHeight}px">
 						{@render bandCopy(tones)}
 					</div>
@@ -522,7 +542,11 @@
 	<div class="band-dark" style:background="color-mix(in srgb, var(--background) {BAND_DARK[backdropKind]}%, transparent)"></div>
 {/snippet}
 
-<!-- Every fade but Whole list: the band's copy of the backdrop, faded in as the band sticks. -->
+<!-- Every fade but Whole list: the band's copy of the backdrop, faded in as the band sticks; Neutral, Hint: the plain surface instead, every fade (S43b). -->
+{#snippet bandNeutral()}
+	<div class="band-neutral" style:opacity={capped} style:background={neutralSurface}></div>
+{/snippet}
+
 {#snippet bandCap()}
 	{#if tones}
 		<div class="band-cap" style:opacity={capped} style:height="{columnHeight}px" style:right="{-GUTTER}px">
@@ -574,7 +598,9 @@
 							{dock}
 							{bandFill}
 							bandFrost={!!tones && bandDark}
-							bandLayer={tones && !fixed ? bandCap : undefined}
+							bandLayer={!tones ? undefined : !bandKeeps ? bandNeutral : fixed ? undefined : bandCap}
+							toned={!tones || !bandKeeps}
+							{glow}
 							bind:pinHeight
 							bind:titleHeight
 						>
@@ -615,7 +641,8 @@
 	}
 
 	.band-base,
-	.band-dark {
+	.band-dark,
+	.band-neutral {
 		position: absolute;
 		inset: 0;
 	}

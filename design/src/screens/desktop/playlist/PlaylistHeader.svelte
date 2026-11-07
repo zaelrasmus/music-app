@@ -12,7 +12,7 @@
 	import ActiveFilters from "../library/ActiveFilters.svelte";
 	import ChoiceMenu from "../library/ChoiceMenu.svelte";
 	import { defaultDirection, pageLook, type Direction, type TitleMode } from "../library/library.svelte";
-	import PageHeader, { type Dock } from "../library/PageHeader.svelte";
+	import PageHeader, { type BandGlow, type Dock } from "../library/PageHeader.svelte";
 	import TagsPopover from "../library/TagsPopover.svelte";
 	import { formatLibraryTotal } from "../library/total";
 	import { sidebar } from "../sidebar/sidebar.svelte";
@@ -106,6 +106,10 @@
 		bandFill?: string | null;
 		bandFrost?: boolean;
 		bandLayer?: Snippet;
+		/** Under the bar: the stuck band wears the Toolbar tone (S43a). */
+		toned?: boolean;
+		/** Toolbar backdrop Hint (S43c): the glow behind the docked cover. */
+		glow?: BandGlow | null;
 	}
 
 	let {
@@ -122,6 +126,8 @@
 		bandFill = null,
 		bandFrost = false,
 		bandLayer,
+		toned = true,
+		glow = null,
 	}: Props = $props();
 
 	/** The title block's last line: the docked name waits until it has scrolled out. */
@@ -496,6 +502,8 @@
 	{bandFill}
 	{bandFrost}
 	{bandLayer}
+	{toned}
+	{glow}
 	bind:pinHeight
 	bind:titleHeight
 >
