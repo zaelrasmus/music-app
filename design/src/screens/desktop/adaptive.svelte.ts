@@ -14,10 +14,11 @@ import { lit } from "./playlist/covers.svelte";
  * - `off`: the window as before, black and white.
  * - `accents`, Layer 1: the seek bar's played part (line, Edge line and
  *   waveform), the volume fill, the playing bars on the current row (track
- *   lists, queue, search, a playing playlist card) and the playing source's
- *   rhythm bars (the playing row's backdrop and the sidebar row), the
+ *   lists, queue, search, a playing playlist card) and the rhythm bars (the
+ *   player bar's, the playing row's backdrop and the sidebar row; all under
+ *   the Playing bars toggle, at `backdropGain` times their alpha), the
  *   lyrics Spotlight on the sung line, and the Sound tab's lit parts (EQ
- *   curve, tempo lights, meters, scope).
+ *   curve and the spectrum behind it, tempo lights, meters, scope).
  * - `ambient`, Layer 1 and Layer 2: also a soft wash behind the player bar
  *   coming from its cover (`BAR_WASH`% at full intensity) and a tint over
  *   the right panel (`PANEL_TINT`%).
@@ -159,6 +160,14 @@ class Adaptive {
 	readonly dominant = $derived(player.track ? coverColour(player.track, this.greyCovers) : null);
 	/** The adaptive colour, hex; null when there is none (places stay the foreground). */
 	readonly colour = $derived(adaptiveColourOf(this.dominant));
+	/**
+	 * The alpha factor for a backdrop drawn in `--adaptive` (rhythm bars, the
+	 * EQ spectrum, S45b): the colour is far darker than the white foreground
+	 * (about 40% of its luminance), so at the foreground's alpha its hue reads
+	 * as grey. 2 at full intensity, back to 1 at intensity 0 (white) or with
+	 * no colour, so the backdrop stays about as light as the white one.
+	 */
+	readonly backdropGain = $derived(this.colour ? 1 + this.#intensity / 100 : 1);
 
 	get level(): AdaptiveLevel {
 		return this.#level;

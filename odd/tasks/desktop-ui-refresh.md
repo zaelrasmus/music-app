@@ -1423,7 +1423,23 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
       a solid white seek, unlike Off (55% foreground); seek / volume
       trail the crossfade by ~150ms; canvases switch instantly. Not
       seen: light theme, reduced motion, Edge / Waveform seek, live lab
-      switching. Commit: see L99.
+      switching. Commit: da6be4b.
+- [x] T49b (S45b, L100) Wire the EQ spectrum (SoundSpectrum) and the
+      player bar rhythm (RhythmBackdrop) to adaptive colour; make the
+      colour visible in the rhythm bars when adaptive is on; measure the
+      row PlayingBars icon colour. Route: gentle-ai-worker mw5riqf6-2-k966
+      (stopped by the provider quota after its edits and measurements;
+      the parent read its JSON results and shot, no relaunch). Built:
+      `adaptive.backdropGain` (1 + intensity/100 with a colour, else 1),
+      SoundSpectrum, RhythmBackdrop and RhythmBars paint `--adaptive` at
+      gain x alpha under the Playing bars / Sound toggles. Measured:
+      Off identical to before (spectrum white a76, player rhythm a23,
+      row rhythm a15); Accents spectrum (147,153,255) a153, player
+      rhythm (144,155,255) a46, row rhythm (148,148,255) a31 (screen
+      34,34,47 vs 26,26,32 before); row icon bars = --adaptive (screen
+      146,153,255), white with Off. Check: lab check 0/0 (parent ran);
+      parent viewed Accents + Sound; t49c files deleted by name; no
+      orphan Edge. No verifier (L88). Commit: see L101.
 - [ ] T5 (S6) Rail keeps Show/Sort from expanded mode. Deferred (`odd/later.md`).
 - [ ] T6 (S5) Bring the sidebar to the app. Not decided. Needs a pinned field in
       the core's `Playlist` (`src-tauri/core/src/playlists.rs`): stored data,
@@ -2066,4 +2082,12 @@ design lab only; the app (`src/`, `src-tauri/`) is untouched except T1-T2.
 - L98 User (2026-11-06), verbatim: "yeah, build this, all the needs, but
   you can skip layer 3". Recorded as S45, built as T49.
 - L99 T49 committed by the parent after a fourth terminal crash (worker
-  relaunched as a continuation).
+  relaunched as a continuation); commit da6be4b.
+- L100 User (2026-11-06), verbatim: "the playing bars and the bars and the
+  spectrum of the equalizer are left out, its still white. Why?" Parent
+  found: SoundSpectrum.svelte always paints the foreground (not wired);
+  player-bar/RhythmBackdrop.svelte not wired; RhythmBars wired but so
+  faint the colour reads grey (28,25,32 on 20,20,21); the row's
+  PlayingBars icon wired in code. Fixed as T49b (S45b scope).
+- L101 T49b committed by the parent after the worker hit the provider
+  quota (its edits and measurements were complete).

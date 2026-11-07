@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { analyser, BINS } from "../../../data/analyser";
 	import { fitCanvas, onFrame, reducedMotion } from "../../fullscreen/shared/motion.svelte";
+	import { adaptive } from "../adaptive.svelte";
 
 	/**
 	 * The player bar's rhythm backdrop (S22): soft spectrum bars rising from
@@ -14,7 +15,10 @@
 	 *   treble is much quieter than its bass, and flat-lined right-hand bars
 	 *   read as a broken meter, not as a quiet song.
 	 * - The foreground colour, read from the theme on each frame so the light
-	 *   theme gets dark bars, at `strength` (9% Subtle, 16% Strong).
+	 *   theme gets dark bars, at `strength` (9% Subtle, 16% Strong). With
+	 *   adaptive colour on the playing bars (S45b, the same toggle as the
+	 *   rows' `RhythmBars`) it is `--adaptive`, at `adaptive.backdropGain`
+	 *   times the strength so the hue shows.
 	 * - Our own ballistics on top of the feed's: fast up, slower down, so it
 	 *   breathes with the beat instead of flickering with every band.
 	 * - At most 55% of the bar's height, and a vertical mask fades their tops
@@ -86,8 +90,10 @@
 		flat = loudest < 0.002;
 		if (flat) return;
 
-		ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--foreground").trim() || "white";
-		ctx.globalAlpha = strength;
+		const style = getComputedStyle(canvas);
+		const accent = adaptive.on("playingBars") && style.getPropertyValue("--adaptive").trim();
+		ctx.fillStyle = accent || style.getPropertyValue("--foreground").trim() || "white";
+		ctx.globalAlpha = accent ? strength * adaptive.backdropGain : strength;
 		const slot = width / BARS;
 		const bar = Math.max(1, slot - GAP);
 		const top = height * MAX;

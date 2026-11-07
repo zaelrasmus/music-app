@@ -14,8 +14,9 @@
 	 * - Monochrome (S2): the foreground read from the theme on each frame, at
 	 *   `subtle` / `strong` alpha as the player bar's "Rhythm" switch says
 	 *   (`playerBar.rhythm`, S25d). Off mounts nothing. With adaptive colour
-	 *   on the playing bars (S45b) the colour is `--adaptive` instead: both
-	 *   places this draws in are the playing source's.
+	 *   on the playing bars (S45b) the colour is `--adaptive` instead, at
+	 *   `adaptive.backdropGain` times the alpha so the hue shows: both places
+	 *   this draws in are the playing source's.
 	 * - One bar per `pitch` px of the measured width, `minBars` to `maxBars`,
 	 *   so a narrow place gets fewer bars rather than thinner ones. Each bar
 	 *   averages the analyser bands under it, highs lifted (the feed's treble
@@ -117,11 +118,9 @@
 		if (flat) return;
 
 		const style = getComputedStyle(canvas);
-		ctx.fillStyle =
-			(adaptive.on("playingBars") && style.getPropertyValue("--adaptive").trim()) ||
-			style.getPropertyValue("--foreground").trim() ||
-			"white";
-		ctx.globalAlpha = strength;
+		const accent = adaptive.on("playingBars") && style.getPropertyValue("--adaptive").trim();
+		ctx.fillStyle = accent || style.getPropertyValue("--foreground").trim() || "white";
+		ctx.globalAlpha = accent ? strength * adaptive.backdropGain : strength;
 		const step = width / bars;
 		const bar = Math.max(1, step - GAP);
 		const top = height * max;
