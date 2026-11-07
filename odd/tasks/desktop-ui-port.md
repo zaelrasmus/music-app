@@ -3,7 +3,8 @@
 Bring the desktop design approved in the lab (`design/`, feature
 `desktop-ui-refresh`) into the production app (`src/`, `src-tauri/`).
 
-**Status:** P0-P2 committed through 441cb84 (2026-11-07); next is the T9 tryout.
+**Status:** P0-P2 committed (2026-11-07), first tryout "overall good"
+(L8); P3 Library in progress (T12).
 Stop before P2 for its settings and decisions (L3). Start with
 `## Resume here`, then `## Port rules`.
 
@@ -143,6 +144,28 @@ D2 decides what happens to these.
   colour yet (P9).
 - **S8 Sidebar (P2).** Refresh S5, S26, S39 with S5's settings, on the
   real playlists; no pins, no fake data (port rules 4-5).
+- **S9 Library page (P3, L9).** User: "aprove the plan, dot chips as a
+  constant and the letter rail. But i would go with core B, i wanna iterate
+  fast". Refresh S29-S30 and S32 on the existing core query, frontend only:
+  - Constants: the S34 toolbar look, the title scrolls away and the
+    toolbar docks (P2), no small title when docked (refresh S32c), tag
+    chips in rows **Dot** (neutral chip with a colour dot, two then +N,
+    refresh S29f).
+  - Remembered, controlled from the toolbar, no Settings entry: Sort +
+    order (only the orders the core query supports), View (Flat list / By
+    artist / By album, grouping the filtered sorted list, refresh S29c),
+    View → Show: Tags, Sort detail (refresh S30c, both on) and Letter rail
+    (refresh S29h, on).
+  - Tags popover (refresh S29d) with what the core supports: Any / All
+    with its one-line meaning, tag search, include rows with dot, name and
+    count, Enter on a search with no match creates the tag, Manage (rename
+    inline, colour swatches, new tag, delete with undo: the delete runs
+    when the undo notice closes). **Core B:** Exclude, Untagged and Exact
+    are hidden until P10. Active filters strip while tags filter (refresh
+    S29e), without excluded chips.
+  - Rows show the sorted value when not already visible; totals in days
+    past 48 hours (refresh S29g).
+  - Out of P3: aligning with the right panel (refresh S30b, P6).
 
 ## Port rules (settled, L2)
 
@@ -392,6 +415,10 @@ Level / Intensity if D1 says so.
       one listener at a time; needs a shared fan-out), pins (P10).
       Parent kept "Recently played" in the nav until P6 (L6). Evidence:
       check 0 errors in the sidebar files.
+- [ ] T12 (S9) Library page: toolbar (filter field, Tags, Sort, View),
+      tags popover with Manage, active filters strip, Dot chips, sort
+      detail, letter rail, By artist / By album. Route: one worker (the
+      popover and the page share `library-view.svelte.ts`).
 - [ ] T9 First tryout with the user, on `bun tauri dev` (P2 committed
       through 441cb84). To judge: tone 3 %; Large 48 / Extra large 60 px
       (with "Toolbar in the bar" the bar is at least 48 px, so Standard
@@ -475,3 +502,9 @@ Level / Intensity if D1 says so.
   label stays mounted and fades out over 110 ms, but its position fell
   back to `top: 0` the moment the pointer left, so it faded at the top.
   Fix: keep the last position as the text already was.
+- L9 Parent proposed P3: constants (S34 look, docking, no docked title,
+  Dot chips), remembered toolbar choices (sort, view, Show: tags, sort
+  detail, letter rail), core A (extend `query_library` with exclude,
+  untagged, exact) or B (hide them until P10). User, verbatim: "aprove the
+  plan, dot chips as a constant and the letter rail. But i would go with
+  core B, i wanna iterate fast". Recorded as S9; T12.
