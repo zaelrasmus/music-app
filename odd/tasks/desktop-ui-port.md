@@ -188,15 +188,18 @@ D2 decides what happens to these.
     tab and whether it is open.
   - Constants: behaviour Hybrid with a 600 px minimum content width
     (refresh S7), tint 0 % (refresh S15), Sound colour Mono (refresh
-    S23a), meters Segments (L12), EQ one layer, Detailed (L12, confirm
-    before T19).
+    S23a), meters Segments (L12), EQ one layer, Detailed (L12, confirmed
+    L13).
   - Ctrl+Q opens Queue, Ctrl+L opens Lyrics; the same key on the open tab
     closes the panel. The player bar's queue and lyrics buttons do the
     same.
   - Hidden until P10 (core B): BPM in the Sound tab, custom EQ presets
     (the 7 existing presets work), per-play history, likes.
-  - The sleep timer stays an optional player bar button (Extras) and also
-    shows in the Sound tab (refresh S28).
+  - **Sleep timer (L13), as the lab (refresh S28, T30):** a fixed footer
+    of the Queue tab (choices open upward), plus a moon with the time left
+    in the player bar while a timer is set. The player bar's sleep button
+    and Extras' "Show sleep timer" go. Only the choices the core supports
+    (minutes, end of track); end of queue and the fade wait for P10.
   - Order: Queue, Lyrics, tryout, Details, Sound, tryout; one commit per
     tab.
 
@@ -468,6 +471,9 @@ Level / Intensity if D1 says so.
       a shared rhythm canvas. Not built yet (L12). Evidence: check 0
       errors.
 - [ ] T15 Right panel shell + Queue tab (S10). Route: worker.
+- [ ] T15b Sleep timer into the Queue tab's footer, moon status in the
+      player bar, the bar button and Extras toggle removed (S10, L13).
+      Route: worker, after T15.
 - [ ] T16 Lyrics tab, replacing the overlay (S10). Route: worker, after
       T15.
 - [ ] T17 Tryout: Queue and Lyrics.
@@ -584,3 +590,8 @@ Level / Intensity if D1 says so.
   EQ Simple, constant too just detailed." Read as: meters constant
   Segments; EQ one constant layer, Detailed only (asked to confirm, it
   matters only for T19). Recorded as S10.
+- L13 User (2026-11-07), verbatim: "eq always detailed, the sleep timer
+  living in the panel as the lab". EQ Detailed confirmed. The sleep timer
+  moves to the panel as in the lab (Queue tab footer, moon status in the
+  bar), replacing L5's "Sleep timer / A-B loop kept as today" for the
+  sleep timer only; A-B loop stays in Extras. T15b.
