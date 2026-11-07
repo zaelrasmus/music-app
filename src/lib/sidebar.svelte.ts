@@ -1,4 +1,7 @@
 import { readSetting, writeSetting } from "$lib/settings.svelte";
+import { listPlaylists } from "$lib/api/playlists";
+import type { Playlist } from "$lib/bindings/Playlist";
+import type { PlaylistSort } from "$lib/bindings/PlaylistSort";
 
 /**
  * `expanded` — icons and labels, and the width is the user's to set.
@@ -8,6 +11,56 @@ import { readSetting, writeSetting } from "$lib/settings.svelte";
 export type SidebarMode = "expanded" | "icons" | "hidden";
 
 const ORDER: SidebarMode[] = ["expanded", "icons", "hidden"];
+
+/**
+ * How the sidebar is drawn (Settings → Appearance → Sidebar icons).
+ *
+ * `continuity` ("Top") — the nav sits at the top in every mode, at the same x
+ * and y; collapsing only clips the labels away, so the rail keeps the
+ * playlists as covers.
+ * `calm` ("Centered") — the rail is the nav alone, centred vertically, and a
+ * mode change glides it there.
+ */
+export type SidebarDirection = "continuity" | "calm";
+
+const DIRECTIONS: SidebarDirection[] = ["continuity", "calm"];
+
+/**
+ * How the expanded sidebar orders its playlists: the core's playlist orders,
+ * each in the direction it reads first. Pin order waits for pins in the core.
+ */
+export type PlaylistOrder = "recent" | "plays" | "name" | "created";
+
+export const PLAYLIST_ORDERS: PlaylistOrder[] = ["recent", "plays", "name", "created"];
+
+const CORE_ORDERS: Record<PlaylistOrder, { sort: PlaylistSort; direction: "asc" | "desc" }> = {
+  recent: { sort: "lastPlayed", direction: "desc" },
+  plays: { sort: "mostPlayed", direction: "desc" },
+  name: { sort: "name", direction: "asc" },
+  created: { sort: "dateCreated", direction: "desc" },
+};
+
+/**
+ * The three kinds of playlist: made by hand, imported from a provider (it has
+ * a source), automatic (it fills itself from artist rules, which wins over
+ * imported when a playlist has both). Read from the playlist itself, so a new
+ * playlist classifies itself.
+ */
+export type PlaylistKind = "mine" | "imported" | "automatic";
+
+export const PLAYLIST_KINDS: PlaylistKind[] = ["mine", "imported", "automatic"];
+
+export const KIND_LABELS: Record<PlaylistKind, string> = {
+  mine: "Made by you",
+  imported: "Imported",
+  automatic: "Automatic",
+};
+
+export function playlistKind(playlist: Playlist): PlaylistKind {
+  if ((playlist.artistRules?.length ?? 0) > 0) return "automatic";
+  if (playlist.source !== null) return "imported";
+  return "mine";
+}
 
 /** The rail is sized by its icons, so this is a constant, not a preference. */
 export const ICON_WIDTH = 60;
@@ -19,6 +72,9 @@ export const ICON_WIDTH = 60;
 export const MIN_WIDTH = 176;
 export const MAX_WIDTH = 380;
 export const DEFAULT_WIDTH = 236;
+
+/** How long a mode change takes, in ms. Tuning, not a preference. */
+export const DURATION = 240;
 
 /**
  * How far below the minimum a drag has to go before it means "rail".
@@ -35,6 +91,25 @@ class SidebarStore {
   width = $state(DEFAULT_WIDTH);
   /** True while the edge is being dragged, so transitions can be suppressed. */
   resizing = $state(false);
+  /** True for one transition after a drag crossed the threshold, so that mode change still animates. */
+  snapping = $state(false);
+  /** The last mode that showed the sidebar: what `hidden` came from. */
+  lastVisible = $state<"expanded" | "icons">("expanded");
+
+  direction = $state<SidebarDirection>("continuity");
+  playlistOrder = $state<PlaylistOrder>("recent");
+  /** Sections by kind in the expanded list. */
+  grouped = $state(false);
+
+  /**
+   * Playlist ids in `playlistOrder`, as the core sorted them.
+   *
+   * Only the order: the playlists themselves come from the playlist store, so
+   * a rename or a new count shows without waiting for this.
+   */
+  orderedIds = $state<number[]>([]);
+  #orderRequest = 0;
+  #snapTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** The width the layout should actually use, whatever the mode. */
   get effectiveWidth() {
@@ -44,20 +119,76 @@ class SidebarStore {
   }
 
   async restore() {
-    const [mode, width] = await Promise.all([
+    const [mode, width, direction, order, grouped] = await Promise.all([
       readSetting<SidebarMode>("sidebarMode", "expanded"),
       readSetting<number>("sidebarWidth", DEFAULT_WIDTH),
+      readSetting<SidebarDirection>("sidebarDirection", "continuity"),
+      readSetting<PlaylistOrder>("sidebarPlaylistOrder", "recent"),
+      readSetting<boolean>("sidebarPlaylistGroup", false),
     ]);
 
     // Validated rather than trusted: this file is on disk and editable, and a
     // bad value here is a sidebar the user cannot see or cannot shrink.
     this.mode = ORDER.includes(mode) ? mode : "expanded";
+    if (this.mode !== "hidden") this.lastVisible = this.mode;
     this.width = clamp(Number.isFinite(width) ? width : DEFAULT_WIDTH);
+    this.direction = DIRECTIONS.includes(direction) ? direction : "continuity";
+    this.playlistOrder = PLAYLIST_ORDERS.includes(order) ? order : "recent";
+    this.grouped = grouped === true;
   }
 
   setMode(mode: SidebarMode) {
     this.mode = mode;
+    if (mode !== "hidden") this.lastVisible = mode;
     void writeSetting("sidebarMode", mode);
+  }
+
+  setDirection(direction: SidebarDirection) {
+    this.direction = direction;
+    void writeSetting("sidebarDirection", direction);
+  }
+
+  setPlaylistOrder(order: PlaylistOrder) {
+    this.playlistOrder = order;
+    void writeSetting("sidebarPlaylistOrder", order);
+  }
+
+  setGrouped(grouped: boolean) {
+    this.grouped = grouped;
+    void writeSetting("sidebarPlaylistGroup", grouped);
+  }
+
+  /**
+   * Asks the core for the order. Recently and most played are the core's to
+   * know, so every order goes the same way rather than half of them locally.
+   * A failure keeps the order it had: it is a hint, not content.
+   */
+  async loadOrder() {
+    const request = ++this.#orderRequest;
+    const { sort, direction } = CORE_ORDERS[this.playlistOrder];
+    try {
+      const listed = await listPlaylists(sort, direction);
+      if (request === this.#orderRequest) this.orderedIds = listed.map((p) => p.id);
+    } catch {
+      // The list keeps the order it had.
+    }
+  }
+
+  /**
+   * `playlists` in `playlistOrder`, grouped by kind when asked: kinds in
+   * `PLAYLIST_KINDS` order, empty ones left out. Ungrouped is one section
+   * with no kind. A playlist the order does not know yet goes last.
+   */
+  sections(playlists: Playlist[], grouped: boolean): { kind: PlaylistKind | null; items: Playlist[] }[] {
+    const rank = new Map(this.orderedIds.map((id, index) => [id, index]));
+    const sorted = [...playlists].sort(
+      (a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || a.id - b.id,
+    );
+    if (!grouped) return [{ kind: null, items: sorted }];
+    return PLAYLIST_KINDS.map((kind) => ({
+      kind,
+      items: sorted.filter((playlist) => playlistKind(playlist) === kind),
+    })).filter((section) => section.items.length > 0);
   }
 
   /** Cycles expanded → icons → hidden → expanded. */
@@ -86,12 +217,12 @@ class SidebarStore {
    */
   drag(width: number) {
     if (width < COLLAPSE_AT) {
-      if (this.mode !== "icons") this.setMode("icons");
+      if (this.mode !== "icons") this.#snap("icons");
       return;
     }
     // Dragging back out of the rail restores the sidebar rather than requiring
     // the user to let go and reach for the toggle.
-    if (this.mode !== "expanded") this.setMode("expanded");
+    if (this.mode !== "expanded") this.#snap("expanded");
     this.width = clamp(width);
   }
 
@@ -105,8 +236,17 @@ class SidebarStore {
   reset() {
     this.width = DEFAULT_WIDTH;
     this.mode = "expanded";
+    this.lastVisible = "expanded";
     void writeSetting("sidebarMode", this.mode);
     void writeSetting("sidebarWidth", this.width);
+  }
+
+  /** A mode change in the middle of a drag, which still animates. */
+  #snap(mode: SidebarMode) {
+    this.setMode(mode);
+    this.snapping = true;
+    clearTimeout(this.#snapTimer);
+    this.#snapTimer = setTimeout(() => (this.snapping = false), DURATION);
   }
 }
 

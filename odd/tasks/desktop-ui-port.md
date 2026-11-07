@@ -355,8 +355,14 @@ Level / Intensity if D1 says so.
       docks. Route: worker A, background.
 - [ ] T7 (S5, S7) Player bar: Layout, Size, Seek, Rhythm, Refined
       controls. Route: worker B, background, parallel with T6.
-- [ ] T8 (S5, S8) Sidebar: Icons, Sort, Group by type. Route: worker C,
-      background, parallel with T6.
+- [x] T8 (S5, S8) Sidebar: Icons, Sort, Group by type. Route: worker C,
+      background, parallel with T6. Sorts: Recently played, Most played,
+      Name, Date created (core `PlaylistSort`); Group by type from the
+      binding (automatic = artist rules, imported = source, else made by
+      you). Not ported: the S26 row spectrum (the core visualizer feed has
+      one listener at a time; needs a shared fan-out), pins (P10).
+      Parent kept "Recently played" in the nav until P6 (L6). Evidence:
+      check 0 errors in the sidebar files.
 - [ ] T9 First tryout with the user (tone, 48 / 60 px, the four title bar
       states).
 
@@ -411,3 +417,11 @@ Level / Intensity if D1 says so.
   Settings at the foot, page toolbar (S34). User, verbatim: "i aprovve,
   but i need more detailed how you will do the settings for the things you
   got wrong".
+- L6 (2026-11-07) Workers T6 and T7 were cut by a usage limit with no
+  checkpoint; both resumed in their own sessions (mw6ewmlk-1-7sgn,
+  mw6ewmlu-2-w7r9). T8 removed "Recently played" per refresh S39c, whose
+  reason is the right panel's history; that panel arrives in P6, so the
+  parent kept the row until then (otherwise the history view has no way
+  in). Known gaps: the S26 spectrum needs a shared visualizer feed; the
+  filter's scroll reset un-docks the toolbar (virtual-list `resetKey`
+  scrolls to 0; parent fixes it after T6).
