@@ -13,7 +13,6 @@
     import { rightPanel } from "$lib/right-panel.svelte";
     import { trackStore, type Track } from "$lib/tracks.svelte";
         import { cacheStore } from "$lib/cache.svelte";
-    import { lyricsStore } from "$lib/lyrics.svelte";
     import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
     import { reducedMotion } from "$lib/fullscreen/motion.svelte";
     import { abLoop } from "$lib/ab-loop.svelte";
@@ -546,12 +545,14 @@
 {#snippet panelButtons()}
     <button
         type="button"
-        class="{ghost} {lyricsStore.open ? on : off}"
+        id="right-panel-lyrics-button"
+        class="{ghost} {rightPanel.showing('lyrics') ? on : off}"
         aria-label="Lyrics"
         title="Lyrics  (Ctrl+L)"
-        aria-pressed={lyricsStore.open}
-        disabled={player.trackId === null}
-        onclick={() => lyricsStore.toggle()}
+        aria-pressed={rightPanel.showing("lyrics")}
+        aria-controls="right-panel"
+        disabled={player.trackId === null && !rightPanel.showing("lyrics")}
+        onclick={() => rightPanel.toggle("lyrics")}
     >
         <Mic2Icon class={icon} />
     </button>

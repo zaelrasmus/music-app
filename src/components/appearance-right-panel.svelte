@@ -1,12 +1,12 @@
 <script lang="ts">
     import SettingsChoice from "$components/settings-choice.svelte";
-    import { rightPanel, type TabsPlace } from "$lib/right-panel.svelte";
+    import { rightPanel, type LyricsBackdrop, type TabsPlace } from "$lib/right-panel.svelte";
 
     /**
      * Settings → Appearance → Right panel.
      *
-     * Tabs only for now (refresh S41d); Lyrics background and Sound arrive
-     * with their tabs (port T16, T19).
+     * Tabs (refresh S41d) and Lyrics background (refresh S11, S17); Sound
+     * arrives with its tab (port T19).
      */
     const PLACES: { id: TabsPlace; label: string; description: string }[] = [
         {
@@ -20,12 +20,43 @@
             description: "The panel is a card under the title bar, its tabs at its top.",
         },
     ];
+
+    /** The lyrics are one of the places colour means something; Cover is the only coloured choice. */
+    const BACKDROPS: { id: LyricsBackdrop; label: string; description: string }[] = [
+        {
+            id: "spotlight",
+            label: "Spotlight",
+            description: "A soft light follows the line being sung.",
+        },
+        {
+            id: "mono",
+            label: "Mono",
+            description: "The cover, blurred and in greys, behind the words.",
+        },
+        {
+            id: "cover",
+            label: "Cover",
+            description: "The cover, blurred, in its own colours behind the words.",
+        },
+        {
+            id: "plain",
+            label: "Plain",
+            description: "Nothing behind the words.",
+        },
+    ];
 </script>
 
 <SettingsChoice
     label="Right panel tabs"
-    hint="Ctrl+Q opens the queue"
+    hint="Ctrl+Q opens the queue, Ctrl+L the lyrics"
     choices={PLACES}
     value={rightPanel.tabsPlace}
     onchoose={(id) => rightPanel.setTabsPlace(id)}
+/>
+
+<SettingsChoice
+    label="Lyrics background"
+    choices={BACKDROPS}
+    value={rightPanel.lyricsBackdrop}
+    onchoose={(id) => rightPanel.setLyricsBackdrop(id)}
 />

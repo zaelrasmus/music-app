@@ -1,9 +1,15 @@
 <script lang="ts">
     import { untrack, type Component } from "svelte";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
+    import MicVocalIcon from "@lucide/svelte/icons/mic-vocal";
     import XIcon from "@lucide/svelte/icons/x";
+    import LyricsTab from "$components/right-panel/lyrics-tab.svelte";
     import QueueTab from "$components/right-panel/queue-tab.svelte";
+    import { coverGradient, coverSeed } from "$lib/cover";
+    import { covers } from "$lib/covers.svelte";
     import { reducedMotion } from "$lib/fullscreen/motion.svelte";
+    import { player } from "$lib/player.svelte";
+    import { queueStore } from "$lib/queue.svelte";
     import {
         CARD_GAP,
         DURATION,
@@ -19,8 +25,8 @@
     /**
      * The right panel, ported from the lab's `RightPanel` (refresh S7,
      * S10-S16, S41d): one surface with icon tabs, resizable from its left
-     * edge. Queue is its only tab for now; Lyrics, Details and Sound join
-     * with their own tasks (port T16, T18, T19).
+     * edge. Queue and Lyrics for now; Details and Sound join with their own
+     * tasks (port T18, T19).
      *
      * Rendered as the last children of the box the open view sits in: a
      * spacer that takes the docked panel's width from the view, and the
@@ -42,13 +48,24 @@
      *   and its header is the bar's height, the tabs in the bar's row. The
      *   header stops short of the bar's own buttons, which stay on top
      *   (`titlebar.buttonsEnd`); its empty space drags the window, since no
-     *   part of the bar does there (`titlebar.svelte`).
+     *   part of the bar does there (`titlebar.svelte`). When the bar's row
+     *   cannot hold every tab as an icon, the tabs drop to a row of their
+     *   own under it (the bar's buttons take about 225px, so with two tabs
+     *   below 315px, with four below 363px; see `barRowRoom` below). Only the
+     *   width decides, never the tab, so switching tabs moves nothing.
      * - Below it: under the bar, inset `CARD_GAP`, 12px radius, a 4% lift.
      * Floating is always a card with a shadow and a faint edge: it really
      * lies over the content, and the different shape says so.
      *
      * No cover tint behind Queue (S15, 0%, a constant): it matches the rest
-     * of the app. The close button stays in a raised header too: the lab
+     * of the app. Behind Lyrics, Settings → Appearance → Right panel → Lyrics
+     * background (S11, S17): Cover and Mono draw the playing cover blurred
+     * past recognition behind the whole panel, tabs included, as the old
+     * lyrics screen did (90px blur, bleeding 6rem past the edges; the cover's
+     * generated gradient when it has no artwork); Mono in greyscale and
+     * weaker, since grey reads heavier than colour. Spotlight and Plain draw
+     * nothing here (Spotlight lights the sung line inside the tab). It fades
+     * with the tab. The close button stays in a raised header too: the lab
      * closed it from a title bar button, which this app does not have.
      *
      * Floating: Escape closes (`+layout.svelte`); a click outside does not,
@@ -71,12 +88,22 @@
     const LABEL_ROOM = 70;
     /** The close button and the gap before it, px. */
     const CLOSE_ROOM = 28 + 8;
+    /** A header row of its own: its side padding and the gap between tabs, px. */
+    const ROW_PADS = 12 + 8;
+    const ROW_TAB_GAP = 4;
+
+    /** The blurred cover behind Lyrics, %: Cover as the old lyrics screen, Mono weaker. */
+    const COVER_TINT = 40;
+    const MONO_TINT = 25;
+    /** A generated gradient is flat colour, so it is drawn at this share of the artwork's strength. */
+    const GRADIENT_SHARE = 25 / 40;
     /** Air between a raised header and the bar's buttons, px. */
     const RESERVE_AIR = 4;
 
     /** The player bar's own icons, so the button that opened a tab and the tab look alike. */
     const TAB_ICONS: Record<PanelTab, Component<{ class?: string }>> = {
         queue: ListMusicIcon,
+        lyrics: MicVocalIcon,
     };
 
     const floating = $derived(rightPanel.floats(available));
@@ -93,14 +120,31 @@
 
     /** What a raised header leaves free on its right: the bar's buttons, and a little air. */
     const reserve = $derived(titlebar.buttonsEnd + RESERVE_AIR);
-    /** A raised header shows the selected tab's label only from this width. */
-    const raisedLabelWidth = $derived(
-        reserve + 8 + CLOSE_ROOM + TABS.length * (TAB_ICON + 2 * TAB_PAD) + (TABS.length - 1) * RAISED_TAB_GAP + LABEL_ROOM,
+
+    /**
+     * The tab strip's budget, px. In the bar's row: the reserve, the 8px
+     * start, the close button and every tab as an icon at its narrowest
+     * padding. With 225px of buttons that is 315 for two tabs and 363 for
+     * four. In a row of its own (a card, or a raised panel too narrow for the
+     * bar's row): every tab at full padding, the close button and the
+     * selected tab's label, 190 for two tabs and 258 for four, so even four
+     * keep the label at 280px.
+     */
+    function barRowRoom(padding: number) {
+        return 8 + CLOSE_ROOM + TABS.length * (TAB_ICON + 2 * padding) + (TABS.length - 1) * RAISED_TAB_GAP;
+    }
+    const OWN_ROW_ROOM =
+        ROW_PADS + CLOSE_ROOM + TABS.length * (TAB_ICON + 2 * TAB_PAD) + (TABS.length - 1) * ROW_TAB_GAP + LABEL_ROOM;
+
+    /** Raised and wide enough: the tabs sit in the bar's row; otherwise in a row under it. */
+    const inBarRow = $derived(raised && width >= reserve + barRowRoom(TAB_PAD_MIN));
+    /** The selected tab shows its label only from these widths; the others are icons with a tooltip. */
+    const labels = $derived(
+        inBarRow ? width >= reserve + barRowRoom(TAB_PAD) + LABEL_ROOM : width >= OWN_ROW_ROOM,
     );
-    const labels = $derived(!raised || width >= raisedLabelWidth);
-    /** A raised header has only what the reserve leaves: the tabs' padding shrinks to share it. */
+    /** The bar's row has only what the reserve leaves: the tabs' padding shrinks to share it. */
     const tabPad = $derived.by(() => {
-        if (!raised) return TAB_PAD;
+        if (!inBarRow) return TAB_PAD;
         const room = width - reserve - 8 - CLOSE_ROOM - TABS.length * TAB_ICON - (TABS.length - 1) * RAISED_TAB_GAP;
         return Math.max(TAB_PAD_MIN, Math.min(TAB_PAD, Math.floor(room / (2 * TABS.length))));
     });
@@ -141,9 +185,25 @@
     );
     const opacity = $derived(open ? 1 : floating || reduced ? 0 : 1);
 
+    // ---- The Lyrics backdrop
+
+    /** Only the cover is read, and only when it is the playing track's. */
+    const playing = $derived(queueStore.current?.trackId === player.trackId ? queueStore.current : null);
+    const artwork = $derived(covers.url(playing?.coverKey) ?? playing?.remoteThumbnailUrl ?? null);
+    const backdropImage = $derived(
+        artwork ? `url("${artwork}")` : playing ? coverGradient(coverSeed(playing)) : null,
+    );
+    const backdrop = $derived(rightPanel.lyricsBackdrop);
+    const coverStrength = $derived(
+        rightPanel.tab !== "lyrics"
+            ? 0
+            : (backdrop === "cover" ? COVER_TINT : backdrop === "mono" ? MONO_TINT : 0) *
+                  (artwork ? 1 : GRADIENT_SHARE),
+    );
+
     // ---- Tabs
 
-    const tabButtons: Record<PanelTab, HTMLButtonElement | null> = $state({ queue: null });
+    const tabButtons: Record<PanelTab, HTMLButtonElement | null> = $state({ queue: null, lyrics: null });
 
     function tabKey(event: KeyboardEvent) {
         const i = TABS.indexOf(rightPanel.tab);
@@ -162,11 +222,15 @@
 
     let aside = $state<HTMLElement | null>(null);
 
-    /** Focus inside a panel that goes inert would be lost: hand it to the player bar's button. */
+    /** Focus inside a panel that goes inert would be lost: hand it to the tab's player bar button. */
     function close() {
         const hadFocus = aside?.contains(document.activeElement) ?? false;
+        const tab = rightPanel.tab;
         rightPanel.setOpen(false);
-        if (hadFocus) document.getElementById("right-panel-queue-button")?.focus();
+        if (!hadFocus) return;
+        const button =
+            document.getElementById(`right-panel-${tab}-button`) ?? document.getElementById("right-panel-queue-button");
+        button?.focus();
     }
 
     // ---- Resizing, from the panel's left edge
@@ -233,15 +297,32 @@
         aria-hidden="true"
     ></div>
 
+    {#if backdropImage}
+        <div
+            class="pointer-events-none absolute -inset-24 bg-cover bg-center blur-[90px] transition-opacity duration-slow ease-standard {backdrop ===
+            'mono'
+                ? 'grayscale'
+                : 'saturate-150'}"
+            style:background-image={backdropImage}
+            style:opacity={coverStrength / 100}
+            aria-hidden="true"
+        ></div>
+    {/if}
+
+    <!-- Raised but too narrow for the bar's row: the bar's height stays empty and drags the window. -->
+    {#if raised && !inBarRow}
+        <div data-tauri-drag-region class="relative shrink-0" style:height="{bar}px"></div>
+    {/if}
+
     <header
         data-tauri-drag-region
-        class="relative flex shrink-0 items-center gap-2 {raised ? 'pl-2' : 'h-11 pr-2 pl-3'}"
-        style:height={raised ? `${bar}px` : undefined}
-        style:padding-right={raised ? `${reserve}px` : undefined}
+        class="relative flex shrink-0 items-center gap-2 {inBarRow ? 'pl-2' : 'h-11 pr-2 pl-3'}"
+        style:height={inBarRow ? `${bar}px` : undefined}
+        style:padding-right={inBarRow ? `${reserve}px` : undefined}
     >
         <div
             data-tauri-drag-region
-            class="flex min-w-0 flex-1 items-center {raised ? 'gap-0.5' : 'gap-1'}"
+            class="flex min-w-0 flex-1 items-center {inBarRow ? 'gap-0.5' : 'gap-1'}"
             role="tablist"
             aria-label="Side panel"
         >
@@ -300,6 +381,8 @@
     >
         {#if rightPanel.tab === "queue"}
             <QueueTab />
+        {:else if rightPanel.tab === "lyrics"}
+            <LyricsTab />
         {/if}
     </div>
 

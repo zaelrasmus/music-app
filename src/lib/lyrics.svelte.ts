@@ -1,5 +1,6 @@
 import * as lyrics from "$lib/api/lyrics";
 import { player } from "$lib/player.svelte";
+import { rightPanel } from "$lib/right-panel.svelte";
 
 export type LyricLine = {
   /** Milliseconds into the recording. `null` on unsynced lyrics, and there is
@@ -110,8 +111,19 @@ const SEEK_MS = 400;
  * progress bar. That trick works for a bar. It does not work for text.
  */
 class LyricsStore {
-  /** Whether the view is showing. */
-  open = $state(false);
+  /**
+   * Whether the lyrics show: the right panel open on its Lyrics tab (port
+   * T16; the overlay is gone). Settable, for the fullscreen player's way out
+   * to the panel; the tab starts and stops the clock.
+   */
+  get open(): boolean {
+    return rightPanel.showing("lyrics");
+  }
+
+  set open(open: boolean) {
+    if (open) rightPanel.show("lyrics");
+    else if (this.open) rightPanel.setOpen(false);
+  }
 
   lyrics = $state<TrackLyrics | null>(null);
   status = $state<Status>("idle");
@@ -178,22 +190,6 @@ class LyricsStore {
     if (!lyrics) return [];
     if (this.romaji && lyrics.romaji?.length) return lyrics.romaji;
     return lyrics.lines;
-  }
-
-  toggle() {
-    this.open = !this.open;
-    if (this.open) {
-      void this.load(player.trackId);
-      this.startClock();
-    } else {
-      this.stopClock();
-    }
-  }
-
-  close() {
-    if (!this.open) return;
-    this.open = false;
-    this.stopClock();
   }
 
   /**

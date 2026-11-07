@@ -488,8 +488,19 @@ Level / Intensity if D1 says so.
       Edge it shows without the time, as in the lab (label and tooltip
       keep it). `showSleepTimer` removed; parent deleted
       `sleep-timer.svelte`. Evidence: check 0 errors; not run (T17).
-- [ ] T16 Lyrics tab, replacing the overlay (S10). Route: worker, after
-      T15.
+- [x] T16 Lyrics tab, replacing the overlay (S10). Route: worker,
+      mw6ugto0-4-s46q. Synced lines, seek by click, `[` / `]`, romanised,
+      offset, the "Which one is this?" picker; Lyrics background row
+      (Cover = blurred artwork, Mono = greyscale, no palette code needed).
+      `lyricsStore.open` kept as "panel open on Lyrics" for the fullscreen
+      player. Tab budget: the bar's buttons take 225 px, so tabs fit in
+      the bar row from 315 px (2 tabs, icons) / 363 px (4 tabs, icons);
+      narrower, they drop to their own 44 px row under the bar. Parent
+      deleted `lyrics-view.svelte` and made the selection's Escape skip an
+      Escape already used. Open (T17 question): at the 320 px default,
+      four tabs no longer fit in the bar row, and the page head's raised
+      alignment does not follow the dropped row. Evidence: check 0
+      errors; not run (T17).
 - [ ] T17 Tryout: Queue and Lyrics.
 - [ ] T18 Details tab, replacing the Details page (S10).
 - [ ] T19 Sound tab, the EQ moving out of Settings (S10).

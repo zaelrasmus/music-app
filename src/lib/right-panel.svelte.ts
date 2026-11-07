@@ -7,15 +7,16 @@ import { readSetting, writeSetting } from "$lib/settings.svelte";
  * T16, T18, T19).
  *
  * Remembered (port S10): whether it is open, its tab and its width.
- * Settings → Appearance → Right panel: where its tabs sit (`tabsPlace`).
+ * Settings → Appearance → Right panel: where its tabs sit (`tabsPlace`) and
+ * what lies behind the Lyrics tab (`lyricsBackdrop`).
  * Constants: Hybrid behaviour with a 600px minimum content width (S7), no
  * cover tint on Queue (S15).
  */
 
-export const TABS = ["queue"] as const;
+export const TABS = ["queue", "lyrics"] as const;
 export type PanelTab = (typeof TABS)[number];
 
-export const TAB_LABELS: Record<PanelTab, string> = { queue: "Queue" };
+export const TAB_LABELS: Record<PanelTab, string> = { queue: "Queue", lyrics: "Lyrics" };
 
 /**
  * Where the docked panel's tabs sit (refresh S41d; floating is always a card):
@@ -28,6 +29,18 @@ export const TAB_LABELS: Record<PanelTab, string> = { queue: "Queue" };
 export type TabsPlace = "bar" | "below";
 
 const TABS_PLACES: TabsPlace[] = ["bar", "below"];
+
+/**
+ * What lies behind the Lyrics tab (refresh S11, S17), the one place in the
+ * panel where colour means something:
+ * `spotlight` — no colour: a soft band of light on the sung line.
+ * `mono`      — the cover blurred, in greyscale: texture, no colour.
+ * `cover`     — the cover blurred, in its colours (the old lyrics screen's).
+ * `plain`     — nothing behind the words.
+ */
+export type LyricsBackdrop = "spotlight" | "mono" | "cover" | "plain";
+
+const LYRICS_BACKDROPS: LyricsBackdrop[] = ["spotlight", "mono", "cover", "plain"];
 
 /** The Queue tab's two ends of one timeline: what comes next, what already played (refresh S9). */
 export type QueueView = "next" | "history";
@@ -52,6 +65,7 @@ class RightPanelStore {
   tab = $state<PanelTab>("queue");
   width = $state(DEFAULT_WIDTH);
   tabsPlace = $state<TabsPlace>("bar");
+  lyricsBackdrop = $state<LyricsBackdrop>("spotlight");
 
   /** True while the edge is dragged: the width follows the pointer without a transition. */
   resizing = $state(false);
@@ -66,11 +80,12 @@ class RightPanelStore {
   queueView = $state<QueueView>("next");
 
   async restore() {
-    const [open, tab, width, tabsPlace] = await Promise.all([
+    const [open, tab, width, tabsPlace, lyricsBackdrop] = await Promise.all([
       readSetting<boolean>("rightPanelOpen", false),
       readSetting<PanelTab>("rightPanelTab", "queue"),
       readSetting<number>("rightPanelWidth", DEFAULT_WIDTH),
       readSetting<TabsPlace>("rightPanelTabs", "bar"),
+      readSetting<LyricsBackdrop>("rightPanelLyricsBg", "spotlight"),
     ]);
 
     // Validated rather than trusted: this file is on disk and editable, and a
@@ -79,6 +94,7 @@ class RightPanelStore {
     this.tab = TABS.includes(tab) ? tab : "queue";
     this.width = clamp(Number.isFinite(width) ? width : DEFAULT_WIDTH);
     this.tabsPlace = TABS_PLACES.includes(tabsPlace) ? tabsPlace : "bar";
+    this.lyricsBackdrop = LYRICS_BACKDROPS.includes(lyricsBackdrop) ? lyricsBackdrop : "spotlight";
   }
 
   setOpen(open: boolean) {
@@ -96,6 +112,17 @@ class RightPanelStore {
     void writeSetting("rightPanelTabs", place);
   }
 
+  setLyricsBackdrop(backdrop: LyricsBackdrop) {
+    this.lyricsBackdrop = backdrop;
+    void writeSetting("rightPanelLyricsBg", backdrop);
+  }
+
+  /** Open on `tab`, whatever shows now. */
+  show(tab: PanelTab) {
+    this.setTab(tab);
+    this.setOpen(true);
+  }
+
   /** True when `tab` is the one on screen; for `aria-pressed` on the buttons that open it. */
   showing(tab: PanelTab): boolean {
     return this.open && this.tab === tab;
@@ -107,8 +134,7 @@ class RightPanelStore {
       this.setOpen(false);
       return;
     }
-    this.setTab(tab);
-    this.setOpen(true);
+    this.show(tab);
   }
 
   /** A one-shot request for the Queue tab's sleep timer footer (`takeSleepRequest`). */

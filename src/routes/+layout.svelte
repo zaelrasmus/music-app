@@ -7,7 +7,6 @@
 	import AppSidebar from "$components/app-sidebar.svelte";
 	import PlayerBar from "$components/player-bar.svelte";
 	import RightPanel from "$components/right-panel/right-panel.svelte";
-	import LyricsView from "$components/lyrics-view.svelte";
 	import PromptDialog from "$components/prompt-dialog.svelte";
 	import MetadataDialog from "$components/metadata-dialog.svelte";
 	import ArtistPicker from "$components/artist-picker.svelte";
@@ -27,9 +26,9 @@
 	/**
 	 * Lyrics belong to a track, so changing tracks invalidates them.
 	 *
-	 * Here rather than inside the panel because the panel is only mounted
-	 * while it is open: without this, opening it after three skips would show
-	 * whatever was found for the track playing when it was last closed.
+	 * Here rather than inside the Lyrics tab because the tab is only mounted
+	 * while it is selected: without this, opening it after three skips would
+	 * show whatever was found for the track playing when it was last closed.
 	 */
 	$effect(() => {
 		lyricsStore.trackChanged(player.trackId);
@@ -89,13 +88,8 @@
 		// Before the typing guard: Escape is how you get out of a selection, and
 		// it has to work whatever has focus.
 		//
-		// Lyrics come first because they cover the list a selection was made
-		// in — closing the thing you can actually see is what Escape means.
-		if (event.key === "Escape" && lyricsStore.open) {
-			lyricsStore.close();
-			return;
-		}
-		// A floating right panel lies over the list too; menus and dialogs in it
+		// A floating right panel comes first because it lies over the list a
+		// selection was made in; menus, dialogs and the lyrics picker in it
 		// close first.
 		if (
 			event.key === "Escape" &&
@@ -107,7 +101,9 @@
 			rightPanel.setOpen(false);
 			return;
 		}
-		if (event.key === "Escape" && selection.active) {
+		// An Escape something already used (the lyrics picker stepping back)
+		// is not also a request to drop the selection.
+		if (event.key === "Escape" && selection.active && !event.defaultPrevented) {
 			selection.clear();
 			return;
 		}
@@ -132,7 +128,7 @@
 
 		if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key === "l") {
 			event.preventDefault();
-			lyricsStore.toggle();
+			rightPanel.toggle("lyrics");
 			return;
 		}
 
@@ -140,9 +136,9 @@
 
 		// Nudging the lyrics against the audio. Unmodified, because it is a
 		// tuning gesture repeated until it looks right, and a modifier makes
-		// that tedious — but only while the panel is open, so the keys are
-		// free everywhere else.
-		if (lyricsStore.open && (event.key === "[" || event.key === "]")) {
+		// that tedious — but only while synced lyrics show in the panel, so the
+		// keys are free everywhere else.
+		if (lyricsStore.open && lyricsStore.synced && (event.key === "[" || event.key === "]")) {
 			event.preventDefault();
 			void lyricsStore.nudge(event.key === "[" ? 1 : -1);
 			return;
@@ -193,13 +189,8 @@
 				bind:clientWidth={contentWidth}
 				{@attach watchLeft}
 			>
-				<!-- `relative` so the lyrics panel can cover the view without covering
-				     the sidebar or the player bar, both of which stay usable. -->
 				<main class="relative min-w-0 flex-1 overflow-x-clip" bind:clientWidth={mainWidth}>
 					{@render children()}
-					{#if lyricsStore.open}
-						<LyricsView />
-					{/if}
 				</main>
 
 				<RightPanel available={contentWidth} />
