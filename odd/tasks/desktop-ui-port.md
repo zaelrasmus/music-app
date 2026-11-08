@@ -557,7 +557,19 @@ Level / Intensity if D1 says so.
       measured), under the 320 px default. Evidence: check 0 errors,
       boundary 4/4, architecture 5/5; not run (T20).
 - [x] T20 Tryout: Details and Sound. User: "ok, the playlist now" (L19).
-- [ ] T21 (S11) Playlist page. Route: worker.
+- [x] T21 (S11) Playlist page. Route: worker, mw7by1yd-2-bnv2. Looks in
+      `src/components/playlist/playlist-look.ts` (pending T24): backdrop
+      Off / Tint / Colour / Blurred, glow source and second spot all
+      switchable by the constant; only the Reference 1 fade is built, and
+      the toolbar's "Backdrop" look is not. ⋯ menu: Rename, cover, Use
+      generated art, Download for offline, Export, Add N to library,
+      Delete (no undo, as today). Imported: no Sync (the core has none).
+      Remove is deferred until the Undo toast closes (a re-add would go to
+      the end and lose the artist rule's origin). The "Back to playlists"
+      chevron is gone (the sidebar's Playlists row returns to the list).
+      Parent deleted `sort-control.svelte`, `tag-filter.svelte` and
+      `playlistStore.removeTrack`. Evidence: check 0 errors, boundary
+      4/4, architecture 5/5; not run (T23).
 - [ ] T22 (S11) Playlists index. Route: worker, after T21.
 - [ ] T23 Tryout: the playlist page and the index.
 - [ ] T24 (S11, L19) **Pending decision:** the playlist look values built

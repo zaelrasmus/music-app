@@ -1,6 +1,7 @@
 import * as library from "$lib/api/library";
 import * as playlists from "$lib/api/playlists";
 import { toast } from "svelte-sonner";
+import { SvelteSet } from "svelte/reactivity";
 import { player } from "$lib/player.svelte";
 import { trackStore } from "$lib/tracks.svelte";
 import { selection } from "$lib/selection.svelte";
@@ -338,6 +339,78 @@ class PlaylistStore {
     this.reloadOpen();
   }
 
+  /** The tag filter only; the text filter stays. */
+  clearTags() {
+    if (this.selectedTagIds.length === 0) return;
+    this.selectedTagIds = [];
+    this.reloadOpen();
+  }
+
+  /** A tag being deleted leaves the filter. */
+  dropTag(tagId: number) {
+    if (!this.selectedTagIds.includes(tagId)) return;
+    this.selectedTagIds = this.selectedTagIds.filter((id) => id !== tagId);
+    this.reloadOpen();
+  }
+
+  /**
+   * Songs taken out of a playlist and waiting for their undo notice to close,
+   * as "playlist:track". Hidden from the page at once; the core removes them
+   * only when the notice closes (`removeLater`).
+   */
+  #removing = new SvelteSet<string>();
+
+  /**
+   * The open playlist's songs as the page shows them: without the ones
+   * waiting to be removed. Playing, numbering and dragging read this.
+   */
+  get shown(): Track[] {
+    const open = this.open;
+    if (!open) return [];
+    if (this.#removing.size === 0) return open.tracks;
+    return open.tracks.filter((t) => !this.#removing.has(`${open.playlist.id}:${t.id}`));
+  }
+
+  /**
+   * Removes songs with Undo, as tags are deleted (`tagStore.deleteLater`):
+   * gone from the page at once, removed for good once the notice closes.
+   *
+   * Not "remove now, add back on Undo": adding puts a song at the end and
+   * makes a song an artist rule brought in a hand-added one, so it would not
+   * come back as it was.
+   */
+  removeLater(playlistId: number, trackIds: number[], label: string) {
+    const keys = trackIds.map((id) => `${playlistId}:${id}`);
+    for (const key of keys) this.#removing.add(key);
+    let settled = false;
+    const commit = async () => {
+      if (settled) return;
+      settled = true;
+      const still = trackIds.filter((id) => this.#removing.has(`${playlistId}:${id}`));
+      if (still.length === 0) return;
+      // Shown again if a remove fails: the song is still in the playlist then.
+      try {
+        for (const trackId of still) await playlists.removeTrackFromPlaylist(playlistId, trackId);
+      } catch (e) {
+        toast.error(String(e));
+      } finally {
+        await this.refreshOpen();
+        for (const key of keys) this.#removing.delete(key);
+      }
+    };
+    toast(label, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          settled = true;
+          for (const key of keys) this.#removing.delete(key);
+        },
+      },
+      onAutoClose: () => void commit(),
+      onDismiss: () => void commit(),
+    });
+  }
+
   close() {
     this.open = null;
     // A filter left over from the last playlist would silently hide tracks in
@@ -424,10 +497,17 @@ class PlaylistStore {
    *
    * Adding is idempotent, so "already there" is a normal outcome rather than a
    * failure — saying nothing would look like the click did not register.
+   * `quiet` is for a picker that says "Added" in place (the playlist page's
+   * Add songs): no notice per click there.
    */
-  async addTracks(playlistId: number, trackIds: number[]) {
+  async addTracks(playlistId: number, trackIds: number[], quiet = false) {
     try {
       const outcome = await playlists.addTracksToPlaylist(playlistId, trackIds);
+
+      if (quiet) {
+        await this.refreshOpen();
+        return;
+      }
 
       const name =
         this.playlists.find((p) => p.id === playlistId)?.name ?? "playlist";
@@ -445,15 +525,6 @@ class PlaylistStore {
     }
   }
 
-  async removeTrack(playlistId: number, trackId: number) {
-    try {
-      await playlists.removeTrackFromPlaylist(playlistId, trackId);
-      await this.refreshOpen();
-    } catch (e) {
-      toast.error(String(e));
-    }
-  }
-
   /** Moves a track to a new index. Positions are dense, so index == position. */
   async reorder(playlistId: number, trackId: number, newPosition: number) {
     try {
@@ -464,14 +535,15 @@ class PlaylistStore {
     }
   }
 
-  /** Plays the opened playlist, starting at `startIndex`. */
+  /** Plays the opened playlist as shown, starting at `startIndex`. */
   async play(startIndex = 0) {
-    if (!this.open || this.open.tracks.length === 0) return;
+    const shown = this.shown;
+    if (!this.open || shown.length === 0) return;
 
     const playlistId = this.open.playlist.id;
     // The id, because the name alone cannot say which playlist this was.
     await player.playQueue(
-      this.open.tracks.map((t) => t.id),
+      shown.map((t) => t.id),
       startIndex,
       this.open.playlist.name,
       playlistId,
