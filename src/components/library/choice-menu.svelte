@@ -7,8 +7,12 @@
      * Sort and View (refresh S29b, c), and checkbox groups (the View menu's
      * "Show in rows", S30c). Ported from the lab's `ChoiceMenu`.
      *
+     * Action groups are commands (the Playlists index's ⋯ and Import, refresh
+     * S38): no check column and no heading; `danger` draws the destructive
+     * one in the theme's red.
+     *
      * Arrows move, Home and End jump, Enter or Space choose. Choosing a radio
-     * closes the menu (one decision per opening); toggling a checkbox keeps it
+     * or a command closes the menu (one decision per opening); toggling a checkbox keeps it
      * open, since several can change and the list shows each change behind
      * the menu. Escape closes and returns focus to the pill; Tab or a click
      * outside close it.
@@ -30,7 +34,13 @@
         options: { value: string; label: string; checked: boolean; hint?: string }[];
         ontoggle: (value: string) => void;
     };
-    type Group = RadioGroup | CheckGroup;
+    type ActionGroup = {
+        kind: "action";
+        label: string;
+        options: { value: string; label: string; hint?: string; danger?: boolean }[];
+        onselect: (value: string) => void;
+    };
+    type Group = RadioGroup | CheckGroup | ActionGroup;
 
     interface Props {
         /** The menu's accessible name, also the pill's. */
@@ -41,9 +51,11 @@
         width?: number;
         /** Icon only (refresh S34c): a square at the toolbar's height, the label as its tooltip. */
         square?: boolean;
+        /** Which edge of the pill the menu lines up with. */
+        align?: "start" | "end";
     }
 
-    let { label, groups, trigger, width = 208, square = false }: Props = $props();
+    let { label, groups, trigger, width = 208, square = false, align = "end" }: Props = $props();
 
     let open = $state(false);
     let button = $state<HTMLButtonElement | null>(null);
@@ -117,6 +129,7 @@
         type="button"
         class="pill"
         class:square
+        class:open
         aria-label={label}
         title={square ? label : undefined}
         aria-haspopup="menu"
@@ -135,7 +148,9 @@
     {#if open}
         <div
             bind:this={menu}
-            class="menu bg-popover absolute top-full right-0 z-50 mt-1.5 flex flex-col rounded-lg border p-1 shadow-lg"
+            class="menu bg-popover absolute top-full z-50 mt-1.5 flex flex-col rounded-lg border p-1 shadow-lg"
+            class:right-0={align === "end"}
+            class:left-0={align === "start"}
             style:width="{width}px"
             role="menu"
             aria-label={label}
@@ -147,13 +162,33 @@
                     <div class="bg-border mx-1 my-1 h-px" role="separator"></div>
                 {/if}
                 <div role="group" aria-label={group.label}>
-                    <span
-                        class="text-muted-foreground block px-2 pt-1.5 pb-1 text-[10px] font-semibold tracking-[0.08em] uppercase"
-                        aria-hidden="true"
-                    >
-                        {group.label}
-                    </span>
-                    {#if group.kind === "checkbox"}
+                    {#if group.kind !== "action"}
+                        <span
+                            class="text-muted-foreground block px-2 pt-1.5 pb-1 text-[10px] font-semibold tracking-[0.08em] uppercase"
+                            aria-hidden="true"
+                        >
+                            {group.label}
+                        </span>
+                    {/if}
+                    {#if group.kind === "action"}
+                        {#each group.options as option (option.value)}
+                            <button
+                                type="button"
+                                data-menu-item
+                                role="menuitem"
+                                tabindex="-1"
+                                class="{itemClass} action"
+                                class:danger={option.danger}
+                                title={option.hint}
+                                onclick={() => {
+                                    close(true);
+                                    group.onselect(option.value);
+                                }}
+                            >
+                                {option.label}
+                            </button>
+                        {/each}
+                    {:else if group.kind === "checkbox"}
                         {#each group.options as option (option.value)}
                             <button
                                 type="button"
@@ -230,6 +265,15 @@
     .pill:focus-visible {
         outline: none;
         box-shadow: 0 0 0 2px var(--ring);
+    }
+
+    /* Commands have no check column: the words start at the item's own padding. */
+    .action {
+        padding-left: 8px;
+    }
+
+    .danger {
+        color: var(--destructive);
     }
 
     .menu {

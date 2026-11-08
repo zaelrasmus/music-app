@@ -7,6 +7,7 @@ import { trackStore } from "$lib/tracks.svelte";
 import { selection } from "$lib/selection.svelte";
 import { readSetting, writeSetting } from "$lib/settings.svelte";
 import type { Direction, Sort } from "$lib/sorting";
+import { playlistKind, type PlaylistKind } from "$lib/sidebar.svelte";
 
 /**
  * How the playlist grid is ordered.
@@ -29,14 +30,25 @@ export const PLAYLIST_GRID_SORTS: {
     desc: "Most recent first",
   },
   { id: "mostPlayed", label: "Most played", asc: "Least first", desc: "Most first" },
+  { id: "name", label: "Name", asc: "A – Z", desc: "Z – A" },
   {
     id: "dateCreated",
-    label: "Date added",
+    label: "Date created",
     asc: "Oldest first",
     desc: "Newest first",
   },
-  { id: "name", label: "Name", asc: "A – Z", desc: "Z – A" },
 ];
+
+const GRID_SORT_IDS = PLAYLIST_GRID_SORTS.map((o) => o.id);
+
+/** How the Playlists index draws them (refresh S38b, c): cards or rows. */
+export type PlaylistsView = "grid" | "list";
+
+const VIEWS: PlaylistsView[] = ["grid", "list"];
+
+/** The index's Kind filter: every playlist, or one of the sidebar's kinds. */
+export type KindFilter = "all" | PlaylistKind;
+
 import type { Track } from "$lib/tracks.svelte";
 
 /** One name that counts as a playlist's artist. */
@@ -64,11 +76,6 @@ export type LibraryArtist = {
 
 import type { Playlist } from "$lib/bindings/Playlist";
 export type { Playlist } from "$lib/bindings/Playlist";
-
-/** Whether a playlist fills itself from exactly one artist. */
-export function isArtistPlaylist(playlist: Playlist) {
-  return (playlist.artistRules?.length ?? 0) > 0;
-}
 
 /**
  * Whether to draw it as a circle.
@@ -154,37 +161,49 @@ class PlaylistStore {
     );
   }
 
-  /** Restores both persisted orders. */
+  /** Cards or rows on the Playlists index, remembered. */
+  view = $state<PlaylistsView>("grid");
+
+  setView(view: PlaylistsView) {
+    this.view = view;
+    void writeSetting("playlistsView", view);
+  }
+
+  /** Restores both persisted orders, and the index's view. */
   async restoreSorts() {
     this.sort = await readSetting<Sort>("playlistSort", "custom");
     this.direction = await readSetting<Direction>("playlistSortDirection", "asc");
-    this.gridSort = await readSetting<PlaylistSort>(
-      "playlistGridSort",
-      "lastPlayed",
-    );
-    this.gridDirection = await readSetting<Direction>(
-      "playlistGridDirection",
-      "desc",
-    );
+    const gridSort = await readSetting<PlaylistSort>("playlistGridSort", "lastPlayed");
+    const gridDirection = await readSetting<Direction>("playlistGridDirection", "desc");
+    const view = await readSetting<PlaylistsView>("playlistsView", "grid");
+
+    // Validated rather than trusted: the file is on disk and editable, and
+    // the core refuses an order it does not know.
+    this.gridSort = GRID_SORT_IDS.includes(gridSort) ? gridSort : "lastPlayed";
+    this.gridDirection = gridDirection === "asc" ? "asc" : "desc";
+    this.view = VIEWS.includes(view) ? view : "grid";
   }
 
   /** Filter over playlist *names*. Separate from the in-playlist filter. */
   listQuery = $state("");
 
   /**
-   * Which kinds of playlist the list shows.
+   * Which kind of playlist the index shows (refresh S38a), not remembered.
    *
-   * Derived from the rules rather than stored anywhere: a playlist is an
-   * artist because it fills itself from one, so this can never need
-   * maintaining and a new playlist classifies itself.
+   * Read from the playlist itself (`playlistKind`), never stored: a new
+   * playlist classifies itself and nothing needs maintaining.
    */
-  kind = $state<"all" | "artists" | "other">("all");
+  kind = $state<KindFilter>("all");
+
+  /** The name filter or the kind narrows the index. */
+  get narrowing() {
+    return this.listQuery.trim() !== "" || this.kind !== "all";
+  }
 
   get visiblePlaylists() {
     const needle = this.listQuery.trim().toLowerCase();
     return this.playlists.filter((playlist) => {
-      if (this.kind === "artists" && !isArtistPlaylist(playlist)) return false;
-      if (this.kind === "other" && isArtistPlaylist(playlist)) return false;
+      if (this.kind !== "all" && playlistKind(playlist) !== this.kind) return false;
       if (!needle) return true;
       return (
         playlist.name.toLowerCase().includes(needle) ||
@@ -556,6 +575,31 @@ class PlaylistStore {
     //
     // Not awaited before playback, and failure is silent: an ordering hint is
     // not worth delaying a play or interrupting one.
+    await this.markPlayed(playlistId);
+  }
+
+  /**
+   * Plays a playlist from the top without opening it (the index's Play,
+   * refresh S38b): its own order, unfiltered, whatever the open page shows.
+   */
+  async playPlaylist(playlistId: number) {
+    try {
+      const detail = await playlists.getPlaylist(playlistId, null, null, null, "custom", "asc");
+      if (detail.tracks.length === 0) return;
+      await player.playQueue(
+        detail.tracks.map((t) => t.id),
+        0,
+        detail.playlist.name,
+        playlistId,
+      );
+    } catch (e) {
+      toast.error(String(e));
+      return;
+    }
+    await this.markPlayed(playlistId);
+  }
+
+  private async markPlayed(playlistId: number) {
     try {
       await playlists.markPlaylistPlayed(playlistId);
       await this.load();

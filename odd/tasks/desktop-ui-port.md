@@ -570,7 +570,17 @@ Level / Intensity if D1 says so.
       Parent deleted `sort-control.svelte`, `tag-filter.svelte` and
       `playlistStore.removeTrack`. Evidence: check 0 errors, boundary
       4/4, architecture 5/5; not run (T23).
-- [ ] T22 (S11) Playlists index. Route: worker, after T21.
+- [x] T22 (S11) Playlists index. Route: worker, mw7cl69k-3-8ud6. Sort
+      keeps the existing keys `playlistGridSort` / `playlistGridDirection`
+      (each user's order carries over) with an Order group; view key
+      `playlistsView` (Grid default); kind not remembered. Play on hover
+      plays from the top; Delete in ⋯ is at once, no Undo and no
+      confirmation, as before (the core cannot undo it). List view hides
+      duration and last played (the core's playlist record has neither).
+      Import: YouTube opens Search on Playlists (SoundCloud has no
+      playlist search), plus "Import a .musicapp file". Kept from the app:
+      the name filter matches an automatic playlist's artists, round
+      artist covers. Evidence: check 0 errors; not run (T23).
 - [ ] T23 Tryout: the playlist page and the index.
 - [ ] T24 (S11, L19) **Pending decision:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar
