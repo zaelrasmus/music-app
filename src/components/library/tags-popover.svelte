@@ -1,3 +1,19 @@
+<script lang="ts" module>
+    /**
+     * Whose tag filter the popover and the active filters strip drive: the
+     * library's (`libraryView`, the default) or the open playlist's
+     * (`playlistStore`), so a playlist's tags never narrow the library.
+     */
+    export type TagFilterSource = {
+        readonly selectedTagIds: number[];
+        readonly mode: "all" | "any";
+        toggleTag(tagId: number): void;
+        setMode(mode: "all" | "any"): void;
+        clearTags(): void;
+        dropTag(tagId: number): void;
+    };
+</script>
+
 <script lang="ts">
     import { tick } from "svelte";
     import { libraryView } from "$lib/library-view.svelte";
@@ -39,6 +55,13 @@
      * back on the pill.
      */
 
+    interface Props {
+        /** Whose filter this is (default: the library's). */
+        filter?: TagFilterSource;
+    }
+
+    let { filter = libraryView }: Props = $props();
+
     let open = $state(false);
     let manage = $state(false);
     let search = $state("");
@@ -53,7 +76,7 @@
 
     /** Selected ids that still name a shown tag (a deleted one drops out). */
     const active = $derived(
-        libraryView.selectedTagIds.filter((id) => tagStore.shown.some((t) => t.id === id)),
+        filter.selectedTagIds.filter((id) => tagStore.shown.some((t) => t.id === id)),
     );
     const name = $derived(active.length > 0 ? `Tags, ${active.length} filtering` : "Tags");
 
@@ -68,7 +91,7 @@
     ];
 
     const meaning = $derived(
-        libraryView.mode === "any"
+        filter.mode === "any"
             ? "Songs with at least one checked tag."
             : "Songs with every checked tag.",
     );
@@ -137,7 +160,7 @@
         const exact = tagStore.shown.find((t) => t.name.toLowerCase() === needle);
         const target = exact ?? (visible.length === 1 ? visible[0] : null);
         if (!target) return;
-        libraryView.toggleTag(target.id);
+        filter.toggleTag(target.id);
         search = "";
     }
 
@@ -187,6 +210,7 @@
     function remove(tag: Tag) {
         if (colouring === tag.id) colouring = null;
         libraryView.dropTag(tag.id);
+        if (filter !== libraryView) filter.dropTag(tag.id);
         tagStore.deleteLater(tag);
     }
 
@@ -198,7 +222,7 @@
 <svelte:window {onpointerdown} />
 
 {#snippet filterRow(tag: Tag)}
-    {@const checked = libraryView.selectedTagIds.includes(tag.id)}
+    {@const checked = filter.selectedTagIds.includes(tag.id)}
     <div class="row">
         <button
             type="button"
@@ -206,7 +230,7 @@
             data-tag-main
             aria-pressed={checked}
             aria-label="{tag.name}, {count(tag.trackCount)} songs"
-            onclick={() => libraryView.toggleTag(tag.id)}
+            onclick={() => filter.toggleTag(tag.id)}
         >
             <span class="box" class:on={checked}>
                 {#if checked}<CheckIcon class="size-3" stroke-width={3} />{/if}
@@ -365,13 +389,13 @@
                 <div class="px-2 pt-2">
                     <div class="segmented" role="radiogroup" aria-label="Songs must match">
                         {#each matches as option (option.value)}
-                            {@const checked = libraryView.mode === option.value}
+                            {@const checked = filter.mode === option.value}
                             <button
                                 type="button"
                                 role="radio"
                                 aria-checked={checked}
                                 class:checked
-                                onclick={() => libraryView.setMode(option.value)}
+                                onclick={() => filter.setMode(option.value)}
                             >
                                 {option.label}
                             </button>
@@ -380,7 +404,7 @@
                     <p class="text-muted-foreground mt-1.5 flex items-baseline gap-2 px-1 text-[11px] leading-snug">
                         <span class="flex-1">{meaning}</span>
                         {#if active.length > 0}
-                            <button type="button" class="link" onclick={() => libraryView.clearTags()}>Clear</button>
+                            <button type="button" class="link" onclick={() => filter.clearTags()}>Clear</button>
                         {/if}
                     </p>
                 </div>

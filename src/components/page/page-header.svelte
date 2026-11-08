@@ -39,6 +39,24 @@
     /** The page's gutter, px (`px-8`). */
     const GUTTER = 32;
 
+    /**
+     * The Hint glow behind the docked name (refresh S43c, S44; the playlist
+     * page's): the cover's colour, its share at the centre, %, how far
+     * sideways it fades to nothing, px, what it is centred on, and a second,
+     * smaller spot behind an element of the row marked `data-glow-spot`
+     * ("play" or "tools").
+     */
+    export type BandGlow = {
+        colour: string;
+        strength: number;
+        reach: number;
+        source: "cover" | "name";
+        spot: { at: "play" | "tools"; colour: string; strength: number } | null;
+    };
+
+    /** The glow's height over its row: the oval's vertical radius per px of the bar, all but gone by the band's edges. */
+    const GLOW_RISE = 0.625;
+
     /** The nearest ancestor that scrolls: the page's scroller, the observers' root. */
     function scrollParent(node: HTMLElement): HTMLElement | null {
         for (let at = node.parentElement; at; at = at.parentElement) {
@@ -107,6 +125,18 @@
      *
      * A page without a toolbar has no band: the bar's backdrop shows with
      * Blends once its title block has passed under the bar.
+     *
+     * Over a page backdrop (the playlist page's, refresh S36d, S37c): the
+     * band's opaque surface would read as a black slab, so the page can
+     * replace it (`bandFill`, a translucent veil), blur what passes under it
+     * (`bandFrost`), draw a layer behind the controls clipped to the band
+     * (`bandLayer`), and keep the Toolbar tone off it (`toned`). Hint
+     * (S43c, S44, `glow`, docking only): a soft oval of the cover's colour
+     * behind the docked cover (`data-docked-cover`) or spanning the docked
+     * name's whole line (`data-docked-name`, followed through a rename),
+     * fading out `glow.reach` px past it, and an optional second spot at
+     * half the reach behind the row's `data-glow-spot` element. It shows
+     * exactly when the docked name does, in after it (50ms), out with it.
      */
     interface Props {
         /** The page's title block. */
@@ -117,12 +147,24 @@
         strip?: Snippet;
         /** The title block's last line: the docked name waits until it has scrolled out. */
         watch?: HTMLElement | null;
-        /** Docking: the name and meta the band shows once the title is out (null: none). */
-        docked?: { name: string; meta: string } | null;
+        /** Docking: the name and meta the band shows once the title is out, and a 20px cover before them (null: none). */
+        docked?: { name: string; meta: string; cover?: Snippet } | null;
         /** The rows, after the pinned toolbar (a sticky toolbar needs them as siblings). */
         children?: Snippet;
         /** The pinned block's height, px. */
         pinHeight?: number;
+        /** The title block's height, px. */
+        titleHeight?: number;
+        /** Over a backdrop: the band's own surface instead of the page's (a translucent veil). */
+        bandFill?: string | null;
+        /** Over a backdrop: what passes under the band blurs past reading. */
+        bandFrost?: boolean;
+        /** Over a backdrop: drawn behind the band's controls, clipped to the band. */
+        bandLayer?: Snippet;
+        /** Under the bar: the stuck band wears the Toolbar tone (S43a). */
+        toned?: boolean;
+        /** Docking, Hint: the glow behind the docked name (null: none). */
+        glow?: BandGlow | null;
     }
 
     let {
@@ -133,6 +175,12 @@
         docked = null,
         children,
         pinHeight = $bindable(0),
+        titleHeight = $bindable(0),
+        bandFill = null,
+        bandFrost = false,
+        bandLayer,
+        toned = true,
+        glow = null,
     }: Props = $props();
 
     const banded = $derived(!!row || !!strip);
@@ -183,7 +231,7 @@
      */
     let probe = $state<HTMLElement | null>(null);
     let stuck = $state(false);
-    const tonedNow = $derived(stuck && banded && !docking);
+    const tonedNow = $derived(toned && stuck && banded && !docking);
     const shadeShown = $derived(shadeAlways || stuck);
     const frame = pageFrame();
 
@@ -233,12 +281,77 @@
         observer.observe(watch);
         return () => observer.disconnect();
     });
+
+    /** Docking: the band, the free space holding the docked name. */
+    let bandBox = $state<HTMLElement | null>(null);
+    let freeBox = $state<HTMLElement | null>(null);
+    /** Where the glow's source sits in the band (its centre, half its width for Name), and the second spot's centre, px. */
+    let glowAt = $state<{ x: number; y: number; half: number } | null>(null);
+    let spotAt = $state<{ x: number; y: number } | null>(null);
+
+    /** The glow is drawn: docking, with a docked cover to come from. */
+    const glowing = $derived(!!glow && docking && !!docked?.cover);
+    const glowSource = $derived(glow?.source ?? "cover");
+    const spotPlace = $derived(glow?.spot?.at ?? null);
+
+    /** Measured again whenever the band, the free space, the name's line or the spot's element changes size. */
+    $effect(() => {
+        const outer = bandBox;
+        const inner = freeBox;
+        const source = glowSource;
+        const place = spotPlace;
+        if (!glowing || !outer || !inner) {
+            glowAt = null;
+            spotAt = null;
+            return;
+        }
+        const line = inner.querySelector("[data-docked-name]");
+        const spotOn = place ? outer.querySelector(`[data-glow-spot="${place}"]`) : null;
+        const measure = () => {
+            const b = outer.getBoundingClientRect();
+            const from = source === "name" ? line : inner.querySelector("[data-docked-cover]");
+            if (from) {
+                const c = from.getBoundingClientRect();
+                glowAt = {
+                    x: c.left + c.width / 2 - b.left,
+                    y: c.top + c.height / 2 - b.top,
+                    half: source === "name" ? c.width / 2 : 0,
+                };
+            }
+            if (spotOn) {
+                const r = spotOn.getBoundingClientRect();
+                spotAt = { x: r.left + r.width / 2 - b.left, y: r.top + r.height / 2 - b.top };
+            } else {
+                spotAt = null;
+            }
+        };
+        const observer = new ResizeObserver(measure);
+        observer.observe(outer);
+        observer.observe(inner);
+        if (line) observer.observe(line);
+        if (spotOn) observer.observe(spotOn);
+        return () => observer.disconnect();
+    });
+
+    /** One oval: the colour's share at its centre, easing to nothing at its edge. */
+    function oval(colour: string, strength: number, width: number, x: number, y: number): string {
+        const at = (k: number) => `color-mix(in srgb, ${colour} ${+(strength * k).toFixed(2)}%, transparent)`;
+        return `radial-gradient(${+width.toFixed(2)}px ${bar * GLOW_RISE}px at ${x}px ${y}px, ${at(1)} 0%, ${at(0.55)} 35%, ${at(0.2)} 70%, transparent 100%)`;
+    }
+
+    /** The main oval (spanning the name's line for Name), then the second spot at half the reach. */
+    const glowImage = $derived.by(() => {
+        if (!glow || !glowAt) return null;
+        const main = oval(glow.colour, glow.strength, glowAt.half + glow.reach, glowAt.x, glowAt.y);
+        if (!glow.spot || !spotAt) return main;
+        return `${main}, ${oval(glow.spot.colour, glow.spot.strength, glow.reach / 2, spotAt.x, spotAt.y)}`;
+    });
 </script>
 
 {#snippet free()}
-    <div class="free" data-tauri-drag-region bind:clientWidth={freeWidth}>
+    <div class="free" data-tauri-drag-region bind:this={freeBox} bind:clientWidth={freeWidth}>
         {#if docking && docked}
-            <DockedName name={docked.name} meta={docked.meta} shown={nameShown} />
+            <DockedName name={docked.name} meta={docked.meta} cover={docked.cover} shown={nameShown} />
         {/if}
     </div>
 {/snippet}
@@ -255,6 +368,12 @@
         <div class="flex flex-col gap-2" class:mt-3={!!row}>
             {@render strip()}
         </div>
+    {/if}
+{/snippet}
+
+{#snippet behind()}
+    {#if bandLayer}
+        <div class="band-layer" aria-hidden="true">{@render bandLayer()}</div>
     {/if}
 {/snippet}
 
@@ -278,6 +397,7 @@
     style:--pin-lift="{lift}px"
     style:--slack="{slack}px"
     style:--dock-pad="{dockPad}px"
+    bind:clientHeight={titleHeight}
 >
     {@render title()}
 </div>
@@ -290,22 +410,32 @@
         <div
             data-tauri-drag-region
             class="pinned docked"
+            class:frost={bandFrost}
             style:--dock-pad="{dockPad}px"
             style:--dock-start="{dockStart}px"
             style:--dock-end="{dockEnd}px"
+            style:background={bandFill}
+            bind:this={bandBox}
             bind:clientHeight={pinHeight}
         >
+            {@render behind()}
+            {#if glowing}
+                <div class="band-glow" class:shown={nameShown && !!glowImage} style:background={glowImage} aria-hidden="true"></div>
+            {/if}
             {@render toolbar()}
         </div>
         <div style:height="{Math.max(0, GAP - (dockPad - slack))}px" aria-hidden="true"></div>
     {:else}
         <div
             class="pinned"
+            class:frost={bandFrost}
             style:top="{bar}px"
             style:--pin-top="{UNDER_AIR}px"
             style:--pin-lift="{lift}px"
+            style:background={bandFill}
             bind:clientHeight={pinHeight}
         >
+            {@render behind()}
             <div class="band-tone" class:shown={tonedNow} aria-hidden="true"></div>
             {@render toolbar()}
         </div>
@@ -413,6 +543,44 @@
 
     .band-tone.shown {
         opacity: 1;
+    }
+
+    /* Over a backdrop: the page's layer behind the controls, clipped to the band. */
+    .band-layer {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    /* Over a backdrop: what passes under a translucent band blurs past reading. */
+    .pinned.frost {
+        -webkit-backdrop-filter: blur(24px);
+        backdrop-filter: blur(24px);
+    }
+
+    /* Docking, Hint: the cover's light over the band's layer, under its controls (S43c); in only behind the name, out with it. */
+    .band-glow {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 150ms var(--ease-standard);
+    }
+
+    .band-glow.shown {
+        opacity: 1;
+        transition-delay: 50ms;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .band-glow,
+        .band-glow.shown {
+            transition-duration: 1ms;
+            transition-delay: 0ms;
+        }
     }
 
     /* The 36px row at rest, the row centred in it; docked, no slack (the band's padding centres it). */

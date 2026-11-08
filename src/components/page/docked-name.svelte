@@ -11,22 +11,28 @@
      * pointers pass through to the band under it, which drags the window,
      * and it is hidden from assistive tech, which reads the page's own title.
      *
-     * Not ported: the playlist page's 20px cover before the name, with its
-     * page (P7).
+     * A page with a cover (the playlist page, refresh S35b) puts a 20px copy
+     * of it before the name (`cover`, marked `data-docked-cover`); the whole
+     * line is `data-docked-name`, as wide as what it shows. The head centres
+     * the Hint glow on one or the other (S43c, S44a).
      */
+    import type { Snippet } from "svelte";
+
     interface Props {
         name: string;
         /** Read after the name, muted ("1000 songs"); nothing when empty. */
         meta?: string;
+        /** The page's cover, drawn 20px before the name. */
+        cover?: Snippet;
         shown: boolean;
     }
 
-    let { name, meta = "", shown }: Props = $props();
+    let { name, meta = "", cover, shown }: Props = $props();
 </script>
 
 <div class="docked-name" class:shown aria-hidden="true">
-    <span class="line"
-        ><span class="name">{name}</span>{#if meta}<span class="meta">{` · ${meta}`}</span>{/if}</span
+    <span class="line" data-docked-name
+        >{#if cover}<span class="thumb" data-docked-cover>{@render cover()}</span>{/if}<span class="name">{name}</span>{#if meta}<span class="meta">{` · ${meta}`}</span>{/if}</span
     >
 </div>
 
@@ -60,6 +66,18 @@
 
     .name {
         font-weight: 600;
+    }
+
+    /* On the text's middle; 8px to the name, as the toolbar's gap. */
+    .thumb {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        margin-right: 8px;
+        overflow: hidden;
+        border-radius: 4px;
+        vertical-align: middle;
+        translate: 0 -1px;
     }
 
     .meta {

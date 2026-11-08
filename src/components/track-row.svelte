@@ -77,6 +77,11 @@
         selectable?: number[];
         /** The song's tags as chips; the library's View menu can hide them (refresh S30c). */
         showTags?: boolean;
+        /**
+         * Its place in the playlist, 1-based (refresh S35c, Custom order): the
+         * number at rest, the drag handle under the pointer, in one slot.
+         */
+        number?: number;
     }
 
     let {
@@ -89,6 +94,7 @@
         extra,
         selectable,
         showTags = true,
+        number,
     }: Props = $props();
 
     const selected = $derived(!!selectable && selection.has(track.id));
@@ -295,8 +301,12 @@
             </button>
         {/if}
 
-        {#if reorder}
+        {#if reorder?.enabled}
             <!--
+              Only while the list can be reordered: under another sort or a
+              filter the handle and the number go (refresh S35c), since a
+              row's place on screen is not its place in the playlist.
+
               A note that belongs nowhere else: this list can be reordered at
               all only because `dragDropEnabled` is false in `tauri.conf.json`.
 
@@ -322,29 +332,41 @@
               A dedicated handle is the conventional answer and the robust one:
               it is never inside a control, and it says where to grab.
             -->
-            <span
-                role="application"
-                aria-label="Reorder {track.title}"
-                draggable={reorder.enabled ? "true" : "false"}
-                class="-ml-1.5 shrink-0 {reorder.enabled
-                    ? 'cursor-grab opacity-40 transition-opacity group-hover/row:opacity-80'
-                    : 'opacity-20'}"
-                ondragstart={(e) => {
-                    if (!reorder?.enabled) return;
-                    e.dataTransfer?.setData("text/plain", "row");
-                    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
-                    // The whole row as the preview, rather than a lone grip.
-                    if (e.dataTransfer && rowElement) {
-                        e.dataTransfer.setDragImage(rowElement, 24, 20);
-                    }
-                    reorder.onStart();
-                }}
-                ondragend={() => {
-                    stopAutoScroll();
-                    reorder?.onEnd();
-                }}
-            >
-                <GripVerticalIcon class="text-muted-foreground size-4" />
+            <span class="-ml-1.5 grid w-6 shrink-0 place-items-center">
+                {#if number !== undefined}
+                    <span
+                        class="text-muted-foreground pointer-events-none col-start-1 row-start-1 text-xs tabular-nums transition-opacity group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0"
+                        aria-hidden="true"
+                    >
+                        {number}
+                    </span>
+                {/if}
+                <span
+                    role="application"
+                    aria-label="Reorder {track.title}"
+                    title="Drag to reorder (Alt+Up, Alt+Down)"
+                    draggable="true"
+                    class="col-start-1 row-start-1 grid h-8 w-6 cursor-grab place-items-center transition-opacity {number ===
+                    undefined
+                        ? 'opacity-40 group-hover/row:opacity-80'
+                        : 'opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100'}"
+                    ondragstart={(e) => {
+                        if (!reorder?.enabled) return;
+                        e.dataTransfer?.setData("text/plain", "row");
+                        if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+                        // The whole row as the preview, rather than a lone grip.
+                        if (e.dataTransfer && rowElement) {
+                            e.dataTransfer.setDragImage(rowElement, 24, 20);
+                        }
+                        reorder.onStart();
+                    }}
+                    ondragend={() => {
+                        stopAutoScroll();
+                        reorder?.onEnd();
+                    }}
+                >
+                    <GripVerticalIcon class="text-muted-foreground size-4" />
+                </span>
             </span>
         {/if}
 

@@ -2,6 +2,7 @@
     import TagChip from "$components/tag-chip.svelte";
     import { libraryView } from "$lib/library-view.svelte";
     import { tagStore } from "$lib/tags.svelte";
+    import type { TagFilterSource } from "./tags-popover.svelte";
 
     /**
      * The active tag filters under the toolbar (refresh S29e), only while
@@ -10,10 +11,17 @@
      * more are included, then Clear. No left-out chips until the core filters
      * by them (P10).
      */
+    interface Props {
+        /** Whose filter this is (default: the library's). */
+        filter?: TagFilterSource;
+    }
+
+    let { filter = libraryView }: Props = $props();
+
     const words = { all: "all of them", any: "any of them" } as const;
 
     const included = $derived(
-        libraryView.selectedTagIds
+        filter.selectedTagIds
             .map((id) => tagStore.shown.find((t) => t.id === id))
             .filter((t) => t !== undefined),
     );
@@ -28,13 +36,13 @@
                 color={tag.color}
                 size="md"
                 look="dot"
-                onremove={() => libraryView.toggleTag(tag.id)}
+                onremove={() => filter.toggleTag(tag.id)}
             />
         {/each}
         {#if included.length >= 2}
-            <span class="text-muted-foreground px-1 text-xs">{words[libraryView.mode]}</span>
+            <span class="text-muted-foreground px-1 text-xs">{words[filter.mode]}</span>
         {/if}
-        <button type="button" class="clear" onclick={() => libraryView.clearTags()}>Clear</button>
+        <button type="button" class="clear" onclick={() => filter.clearTags()}>Clear</button>
     </div>
 {/if}
 

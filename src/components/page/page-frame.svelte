@@ -61,28 +61,56 @@
      * would end 10px short in a plain strip; translucent, it leaves the
      * scrollbar's thumb visible under it.
      *
-     * Not ported from the lab: the page backdrop (the playlist page's, P7)
-     * and the aside beside the scroller (the library's letter rail, P3).
+     * Backdrop (refresh S36, the playlist page's, `backdrop`): a layer behind
+     * the whole column, the head, the scroller and its scrollbar's gutter,
+     * reaching up under the title bar with the frame, never over the sidebar
+     * or the right panel (they are not in the frame). The root becomes its
+     * stacking context (`isolation`), so the layer sits under everything the
+     * page draws without a z-index on any of it. With `backdropScrolls` a
+     * scroll timeline on the scroller moves it up a pixel per pixel scrolled,
+     * on the compositor, as if it were in the list (a scroll handler would
+     * trail the wheel by a frame); a `page-gutter` layer in it (the band's
+     * continuation under the gutter, placed by the page) stays put. Over a
+     * backdrop the gutter's cap goes once the band has docked: the page's
+     * gutter layer covers it. Without a backdrop none of this is set.
+     *
+     * Not ported from the lab: the aside beside the scroller (the library's
+     * letter rail, P3).
      */
     interface Props {
         /** The pinned block's height, px (scroll padding). */
         pin?: number;
+        /** Behind the whole column (the playlist's backdrop). */
+        backdrop?: Snippet;
+        /** The backdrop moves up with the list's scroll instead of staying put. */
+        backdropScrolls?: boolean;
+        /** The page's one scroller, for a page that follows its scroll. */
+        scroller?: HTMLElement;
+        onscroll?: () => void;
         /** The scroller's contents: the head, then the rows. */
         children: Snippet;
     }
 
-    let { pin = 0, children }: Props = $props();
+    let {
+        pin = 0,
+        backdrop,
+        backdropScrolls = false,
+        scroller = $bindable(),
+        onscroll,
+        children,
+    }: Props = $props();
 
     /** How far the page reaches up under the title bar: the bar's height. */
     const reach = $derived(titlebar.height);
 
-    let scroller = $state<HTMLElement>();
     provideScrollContainer(() => scroller);
 
     /** Set by the head: Dynamic shows the bar's backdrop only while the toolbar is stuck. */
     const frame = $state<FrameState>({ stuck: false, docked: false, toned: false });
     setContext(FRAME, frame);
-    const capShown = $derived(titlebar.presence === "always" || frame.stuck);
+    const capShown = $derived(
+        (titlebar.presence === "always" || frame.stuck) && !(backdrop && frame.docked),
+    );
     /** Under the bar: the pinned band's tone beside it, while the band wears it. */
     const bandShown = $derived(frame.toned && pin > reach);
     /**
@@ -105,13 +133,24 @@
     style:--page-pin="{pinEnd}px"
     style:margin-top="{-reach}px"
     style:height="calc(100% + {reach}px)"
+    style:position={backdrop ? "relative" : undefined}
+    style:isolation={backdrop ? "isolate" : undefined}
+    style:timeline-scope={backdrop && backdropScrolls ? "--page-scroll" : undefined}
 >
+    {#if backdrop}
+        <div class="backdrop" class:scrolls={backdropScrolls} aria-hidden="true">
+            {@render backdrop()}
+        </div>
+    {/if}
+
     <div class="relative min-h-0 flex-1">
         <div
             bind:this={scroller}
             class="scroller h-full overflow-y-auto"
             style:scroll-padding-top="{pinEnd}px"
             style:--reach="{reach}px"
+            style:scroll-timeline={backdrop && backdropScrolls ? "--page-scroll block" : undefined}
+            {onscroll}
         >
             {@render children()}
         </div>
@@ -174,6 +213,28 @@
     .library :global(.page-button.square) {
         width: var(--lib-control);
         padding-inline: 0;
+    }
+
+    /* Under everything in the root's stack; never a target. */
+    .backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    /* Moves with the list: scroll offsets 0 to 2000px map to 0 to -2000px (it is gone long before that), held past the end. */
+    .backdrop.scrolls > :global(:not(.page-gutter)) {
+        animation: page-scroll-shift linear both;
+        animation-timeline: --page-scroll;
+        animation-range: 0px 2000px;
+    }
+
+    @keyframes page-scroll-shift {
+        to {
+            translate: 0 -2000px;
+        }
     }
 
     /* Held while nothing overflows: the toolbar's width never depends on the list's length. */
