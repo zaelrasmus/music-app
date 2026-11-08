@@ -170,6 +170,39 @@ D2 decides what happens to these.
   - Rows show the sorted value when not already visible; totals in days
     past 48 hours (refresh S29g).
   - Out of P3: aligning with the right panel (refresh S30b, P6).
+- **S11 Playlists (P7, L19).** User: "Ok, i aprovve the plan. But here's
+  some exception. All the settings that you say constant, actually ive not
+  decided yet. So i cant say its a constant, i wanna do this, build today
+  as constant but write down like pending task to decide., the smae
+  applies for second spot and cover size or the hint". Refresh S35-S38,
+  S43-S44:
+  - `playlists-panel.svelte` splits into two pages: the playlist page and
+    the Playlists index. Order: playlist page (T21), index (T22), one
+    tryout (T23).
+  - **Provisional constants, pending the user's decision (T24)**, all in
+    one file so each is one line: header backdrop Blurred cover (lab: Off
+    / Tint / Colour / Blurred); fade into the list Reference 1, reach
+    320 px (lab: Header / Partway / Reference 1 / Whole list; reach
+    120-720); docked toolbar backdrop Hint (lab: Neutral / Hint /
+    Backdrop; refresh L95 "feels so right"); glow source Name (Cover /
+    Name); glow strength 24 % (6-60), reach 260 px (150-400); second spot
+    Off (Off / Play / Tools), its strength 18 % (6-60); cover size 176 px
+    (176 / 232). None of these is a Settings row.
+  - Playlist page: refresh S35 header (cover, kind label, name renamed
+    in place, meta), the library's toolbar with a ⋯ menu instead of View,
+    docking and the docked name with a cover thumbnail; custom order with
+    numbers and drag to reorder, a "Switch to Custom order" hint under
+    other sorts; per kind: Add songs / the artist chips / the imported
+    source line with Sync; remove from playlist with Undo (the app's
+    toast, as tags do).
+  - Playlists index (refresh S38): header and meta, New playlist, filter
+    by name, kind filter (not remembered), sort (remembered, the
+    sidebar's four orders), view Grid / List (remembered); cards with a
+    hover Play and a ⋯ menu (rename, delete with Undo); the playing
+    playlist marked.
+  - Core B: descriptions and pins are hidden until P10; Change cover,
+    Export, Sync and Import show only where the core already supports
+    them.
 - **S10 Right panel (P6, L12).** User: "i aprove the plan with exceptions,
   first the meters, always constant as segments, and the EQ Simple,
   constant too just detailed." Refresh S7-S17, S23-S28, S41d, S42b (panel
@@ -523,7 +556,15 @@ Level / Intensity if D1 says so.
       Tab budget: four tabs in the bar row from 314-318 px (not
       measured), under the 320 px default. Evidence: check 0 errors,
       boundary 4/4, architecture 5/5; not run (T20).
-- [ ] T20 Tryout: Details and Sound.
+- [x] T20 Tryout: Details and Sound. User: "ok, the playlist now" (L19).
+- [ ] T21 (S11) Playlist page. Route: worker.
+- [ ] T22 (S11) Playlists index. Route: worker, after T21.
+- [ ] T23 Tryout: the playlist page and the index.
+- [ ] T24 (S11, L19) **Pending decision:** the playlist look values built
+      as provisional constants (backdrop, fade and reach, toolbar
+      backdrop Hint, glow source, strength and reach, second spot and its
+      strength, cover size). The user decides each after trying them;
+      until then they stay as built.
 - [ ] T9 First tryout with the user, on `bun tauri dev` (P2 committed
       through 441cb84). To judge: tone 3 %; Large 48 / Extra large 60 px
       (with "Toolbar in the bar" the bar is at least 48 px, so Standard
@@ -666,3 +707,12 @@ Level / Intensity if D1 says so.
   do the worker, i want the sound tab keeps his own tab as constant. I
   already decided". Sound is always the fourth tab: no Sound setting, no
   Inside Details (T19 C3 dropped); the worker was told mid-run.
+- L19 User (2026-11-08), verbatim: "ok, the playlist now. We can now do
+  the decisions". Parent proposed P7 (two pages; Blurred, Reference 1,
+  Hint, Name, Off, 176 as constants; view and sort remembered; core B;
+  page first). User, verbatim: "Ok, i aprovve the plan. But here's some
+  exception. All the settings that you say constant, actually ive not
+  decided yet. So i cant say its a constant, i wanna do this, build today
+  as constant but write down like pending task to decide., the smae
+  applies for second spot and cover size or the hint". Recorded as S11
+  with T24, the pending decision.
