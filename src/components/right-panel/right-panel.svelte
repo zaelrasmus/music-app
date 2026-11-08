@@ -1,5 +1,6 @@
 <script lang="ts">
     import { untrack, type Component } from "svelte";
+    import AudioLinesIcon from "@lucide/svelte/icons/audio-lines";
     import Disc3Icon from "@lucide/svelte/icons/disc-3";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
     import MicVocalIcon from "@lucide/svelte/icons/mic-vocal";
@@ -7,6 +8,7 @@
     import DetailsTab from "$components/right-panel/details-tab.svelte";
     import LyricsTab from "$components/right-panel/lyrics-tab.svelte";
     import QueueTab from "$components/right-panel/queue-tab.svelte";
+    import SoundTab from "$components/right-panel/sound-tab.svelte";
     import { coverGradient, coverSeed } from "$lib/cover";
     import { covers } from "$lib/covers.svelte";
     import { reducedMotion } from "$lib/fullscreen/motion.svelte";
@@ -27,8 +29,8 @@
     /**
      * The right panel, ported from the lab's `RightPanel` (refresh S7,
      * S10-S16, S41d): one surface with icon tabs, resizable from its left
-     * edge. Queue, Lyrics and Details for now; Sound joins with its own task
-     * (port T19).
+     * edge. Queue, Lyrics, Details and Sound; Sound is always its own tab
+     * (port T19, a constant).
      *
      * Rendered as the last children of the box the open view sits in: a
      * spacer that takes the docked panel's width from the view, and the
@@ -107,6 +109,7 @@
         queue: ListMusicIcon,
         lyrics: MicVocalIcon,
         details: Disc3Icon,
+        sound: AudioLinesIcon,
     };
 
     const floating = $derived(rightPanel.floats(available));
@@ -210,6 +213,7 @@
         queue: null,
         lyrics: null,
         details: null,
+        sound: null,
     });
 
     function tabKey(event: KeyboardEvent) {
@@ -392,6 +396,8 @@
             <LyricsTab />
         {:else if rightPanel.tab === "details"}
             <DetailsTab />
+        {:else if rightPanel.tab === "sound"}
+            <SoundTab />
         {/if}
     </div>
 

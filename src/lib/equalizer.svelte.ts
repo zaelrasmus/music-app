@@ -4,6 +4,9 @@ import { coreSettings } from "$lib/settings.svelte";
 /** How far a band may be pushed, matching `equalizer.rs`. */
 export const MAX_GAIN_DB = 12;
 
+/** The grid a band moves on: a key press, and where a drag lands. */
+export const GAIN_STEP_DB = 0.5;
+
 export type Preset = {
   name: string;
   /** One gain per band, low to high. */
@@ -96,7 +99,11 @@ class EqualizerStore {
   }
 
   async setBand(index: number, db: number) {
-    const clamped = Math.max(-MAX_GAIN_DB, Math.min(MAX_GAIN_DB, db));
+    // Snapped, so a dragged curve can land back on a preset and match it.
+    const clamped =
+      Math.round(Math.max(-MAX_GAIN_DB, Math.min(MAX_GAIN_DB, db)) / GAIN_STEP_DB) * GAIN_STEP_DB || 0;
+    // A drag reports every pixel; only a new step is worth sending.
+    if (clamped === this.gains[index]) return;
     // A new array rather than a mutation, so `$derived` sees the change.
     this.gains = this.gains.map((gain, i) => (i === index ? clamped : gain));
     await this.push();

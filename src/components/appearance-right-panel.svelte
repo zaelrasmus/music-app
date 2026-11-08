@@ -5,8 +5,8 @@
     /**
      * Settings → Appearance → Right panel.
      *
-     * Tabs (refresh S41d) and Lyrics background (refresh S11, S17); Sound
-     * arrives with its tab (port T19).
+     * Tabs (refresh S41d) and Lyrics background (refresh S11, S17). Sound is
+     * always its own tab, so it has no row here (port L18).
      */
     const PLACES: { id: TabsPlace; label: string; description: string }[] = [
         {

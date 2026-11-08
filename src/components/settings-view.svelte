@@ -4,7 +4,6 @@
     import SettingsSection from "$components/settings-section.svelte";
     import CacheSettings from "$components/cache-settings.svelte";
     import LoudnessSettings from "$components/loudness-settings.svelte";
-    import EqualizerSettings from "$components/equalizer-settings.svelte";
     import OutputSettings from "$components/output-settings.svelte";
     import GaplessSettings from "$components/gapless-settings.svelte";
     import RadioSettings from "$components/radio-settings.svelte";
@@ -245,7 +244,6 @@
 
         <OutputSettings />
         <LoudnessSettings />
-        <EqualizerSettings />
         <GaplessSettings />
 
         <RadioSettings />

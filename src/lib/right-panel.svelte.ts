@@ -4,7 +4,7 @@ import { readSetting, writeSetting } from "$lib/settings.svelte";
  * The right panel: one panel beside the open view with icon tabs (refresh
  * S7, S10), ported from the lab's `right-panel.svelte.ts`. It replaces the
  * queue panel and the lyrics overlay; Details is the playing track (port
- * L17); Sound joins as a tab of its own (port T19).
+ * L17); Sound is always a tab of its own, the equalizer's home (port T19).
  *
  * Remembered (port S10): whether it is open, its tab and its width.
  * Settings → Appearance → Right panel: where its tabs sit (`tabsPlace`) and
@@ -13,10 +13,15 @@ import { readSetting, writeSetting } from "$lib/settings.svelte";
  * cover tint on Queue (S15).
  */
 
-export const TABS = ["queue", "lyrics", "details"] as const;
+export const TABS = ["queue", "lyrics", "details", "sound"] as const;
 export type PanelTab = (typeof TABS)[number];
 
-export const TAB_LABELS: Record<PanelTab, string> = { queue: "Queue", lyrics: "Lyrics", details: "Details" };
+export const TAB_LABELS: Record<PanelTab, string> = {
+  queue: "Queue",
+  lyrics: "Lyrics",
+  details: "Details",
+  sound: "Sound",
+};
 
 /**
  * Where the docked panel's tabs sit (refresh S41d; floating is always a card):

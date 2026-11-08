@@ -511,7 +511,18 @@ Level / Intensity if D1 says so.
       toggle it (the cover opened fullscreen before; fullscreen stays on
       its button and F). Three tabs fit in the bar row from 290 px.
       Evidence: check 0 errors; not run (T20).
-- [ ] T19 Sound tab (S10). Route: worker.
+- [x] T19 Sound tab (S10, L18). Route: worker, mw6vlflt-7-ea86 (cut by a
+      usage limit) then mw7b32bn-1-m1ji. Fourth tab, always (L18; C3
+      dropped). Shown: the equalizer, Detailed only (curve on fader
+      tracks, 7 presets with a hover preview, On/Off, Reset; gains snap
+      to 0.5 dB), the spectrum behind the curve (the frame's 64 bins),
+      meters in Segments (the frame's left / right). Hidden: tempo (no
+      BPM), scope (no waveform in the frame), custom presets, Compare and
+      headroom (P10). The feed is held only while the tab shows. The EQ
+      section left Settings; parent deleted `equalizer-settings.svelte`.
+      Tab budget: four tabs in the bar row from 314-318 px (not
+      measured), under the 320 px default. Evidence: check 0 errors,
+      boundary 4/4, architecture 5/5; not run (T20).
 - [ ] T20 Tryout: Details and Sound.
 - [ ] T9 First tryout with the user, on `bun tauri dev` (P2 committed
       through 441cb84). To judge: tone 3 %; Large 48 / Extra large 60 px
