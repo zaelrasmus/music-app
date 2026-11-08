@@ -738,3 +738,12 @@ Level / Intensity if D1 says so.
   as constant but write down like pending task to decide., the smae
   applies for second spot and cover size or the hint". Recorded as S11
   with T24, the pending decision.
+- L20 User (2026-11-08) before the T23 tryout, verbatim: "in the playlist
+  the toolbar when its not docked, it stays with the background, but the
+  entire list blends with the cover except for the toolbar before
+  scrolling. And its awkward, i need the toolbar blends with the cover
+  too, and when its docked go to the background and glow and all of
+  that". Cause: Reference 1's darker translucent band (70 % surface,
+  frosted) at the toolbar at rest. Fix: the band is clear at rest; the
+  surface still ramps in over the last 48 px before it sticks, and the
+  docked band keeps its surface and the Hint glow.

@@ -70,9 +70,10 @@
      * column, in the frame's backdrop layer (never over the sidebar; under
      * the title bar, which the page reaches up under; an Always bar's
      * backdrop covers it there). Reference 1 (S37b): it scrolls with the
-     * page, bright behind the header, a darker translucent band at the
-     * toolbar (`bandFill`, the surface at `BAND` %, frosted), the picture
-     * back behind the first rows, then gone (masked over its last
+     * page, bright behind the header, the toolbar clear over it at rest so
+     * it blends with the header and the rows (port L20; it gets its surface
+     * only as it sticks, `capped`), the picture behind the first rows, then
+     * gone (masked over its last
      * `REACH_FADE` px) `REACH` px below the toolbar's bottom: past that the
      * list sits on the page's own surface. Tint is the header's only.
      *
@@ -118,8 +119,6 @@
 
     // --- Backdrop -------------------------------------------------------------
 
-    /** Reference 1: the band's own fill over the backdrop, % of the surface (S36b, d). */
-    const BAND = 70;
     /** Reference 1: the px over which it fades out, ending `REACH` below the toolbar. */
     const REACH_FADE = 160;
     /** The band takes on the plain surface over this many px before it sticks. */
@@ -147,11 +146,8 @@
     );
     /** Blurred: the header's picture is bright, so its text gets a scrim of its own. */
     const scrim = $derived(!!tones && kind === "blur");
-    /** Reference 1: the darker translucent band at the toolbar; Tint's band stays clear. */
-    const bandDark = $derived(!!tones && kind !== "tint");
-    const bandFill = $derived(
-        !tones ? null : bandDark ? `color-mix(in srgb, var(--background) ${BAND}%, transparent)` : "transparent",
-    );
+    /** The band is clear over the backdrop at rest; its surface comes in only as it sticks (L20). */
+    const bandFill = $derived(!tones ? null : "transparent");
     /** Hint (S43c, S44): the glow's colour behind the docked name, the second spot's its second colour. */
     const glow = $derived<BandGlow | null>(
         tones && TOOLBAR_BACKDROP === "hint"
@@ -400,7 +396,7 @@
             cover: thumb,
         }}
         {bandFill}
-        bandFrost={bandDark}
+        bandFrost={false}
         bandLayer={tones ? bandNeutral : undefined}
         {glow}
         bind:pinHeight={pin}
