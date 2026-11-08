@@ -184,8 +184,8 @@ D2 decides what happens to these.
     (refresh S9) has See all, which opens the full history page.
   - Settings → Appearance → Right panel: Lyrics background (Spotlight ·
     Mono · Cover · Plain, default Spotlight, refresh S11, S17); Tabs (In
-    the title bar · Below it, default In the title bar, refresh S41d);
-    Sound (Own tab · Inside Details, default Own tab, refresh S24c).
+    the title bar · Below it, default In the title bar, refresh S41d).
+    Sound is always its own tab, a constant (L18); no Sound row.
   - Remembered: the panel width (drag 280-480 px, 320 default), its open
     tab and whether it is open.
   - Constants: behaviour Hybrid with a 600 px minimum content width
@@ -650,3 +650,8 @@ Level / Intensity if D1 says so.
   the review stays a page, C the tab is the review. User, verbatim: "go
   with b". Year, format, plays and date added are not sent by the core:
   hidden until P10 (rule 5).
+- L18 T19's first worker was cut by a usage limit before writing
+  anything; resumed as mw7b32bn-1-m1ji. User, verbatim: "a thing i wanna
+  do the worker, i want the sound tab keeps his own tab as constant. I
+  already decided". Sound is always the fourth tab: no Sound setting, no
+  Inside Details (T19 C3 dropped); the worker was told mid-run.
