@@ -243,13 +243,3 @@ export function virtualRows(config: {
  * nobody has scrolled to yet.
  */
 export const ROW_HEIGHT = 64;
-
-/**
- * A search result row's height before it is measured, in pixels.
- *
- * Taller than a library row: the artwork is a 16:9 thumbnail rather than a
- * square, and the title is shown in full rather than truncated, because the
- * tail of an upload's name is often the only thing separating an edit from the
- * original.
- */
-export const SEARCH_ROW_HEIGHT = 88;
