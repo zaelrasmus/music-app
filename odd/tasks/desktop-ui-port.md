@@ -610,7 +610,20 @@ Level / Intensity if D1 says so.
       the name filter matches an automatic playlist's artists, round
       artist covers. Evidence: check 0 errors; not run (T23).
 - [ ] T23 Tryout: the playlist page and the index.
-- [ ] T25 (S12) Search page. Route: worker.
+- [x] T25 (S12) Search page. Route: worker, mwi4oi7z-1-8ns8. New keys
+      `searchSource` (the app had none) and `searchRecents` (last 8; a
+      search that extends the newest one replaces it). Shown from real
+      data: plays / views (`viewCount`), the 30 s preview mark (a guess:
+      a SoundCloud result exactly 30 s long, tooltip "Likely…"), Save to
+      library on an opened result (the existing import, as a playlist of
+      your own; no Undo), Played from search (streamed history songs not
+      in the library; the core does not record where a play came from).
+      Not shown: the blurred backdrop on an opened result (`cover-tones`
+      reads only a library playlist). "Open on <service>" uses the
+      opener plugin. Kept: the full track menu, Live, the first-N notice,
+      16:9 thumbnails. Parent deleted `artist-header.svelte` and
+      `SEARCH_ROW_HEIGHT`. Evidence: check 0 errors, boundary 4/4,
+      architecture 5/5; not run (T26).
 - [ ] T26 Tryout: the Search page.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar

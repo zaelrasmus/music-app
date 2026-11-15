@@ -7,7 +7,8 @@ import { player } from "$lib/player.svelte";
 import { trackStore } from "$lib/tracks.svelte";
 import { libraryView } from "$lib/library-view.svelte";
 import { playlistStore } from "$lib/playlists.svelte";
-import { SvelteSet } from "svelte/reactivity";
+import { readSetting, writeSetting } from "$lib/settings.svelte";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 export type Provider = "youtube" | "soundcloud";
 
@@ -21,6 +22,31 @@ export type SearchSource = Provider | "ytmusic";
 
 /** What a search is looking for. */
 export type SearchKind = "track" | "playlist" | "artist";
+
+/** Every kind, in the chips' order: a kind a source cannot answer keeps its place. */
+export const KINDS: readonly SearchKind[] = ["track", "playlist", "artist"];
+
+export const KIND_LABELS: Record<SearchKind, string> = {
+  track: "Songs",
+  playlist: "Playlists",
+  artist: "Artists",
+};
+
+const SOURCE_IDS: readonly SearchSource[] = ["ytmusic", "youtube", "soundcloud"];
+
+/**
+ * The list on screen: one request's source, kind and query, and its answer.
+ *
+ * Kept whole rather than as loose arrays, so what is shown never mixes one
+ * request's kind with another's while the next answer is on its way.
+ */
+export type Answer = {
+  source: SearchSource;
+  kind: SearchKind;
+  query: string;
+  tracks: SearchResult[];
+  collections: Collection[];
+};
 
 /** One entry in the provider picker, as the backend lists them. */
 export type ProviderInfo = {
@@ -95,6 +121,29 @@ export type { ArtistLink } from "$lib/bindings/ArtistLink";
  */
 const DEBOUNCE_MS = 450;
 
+/** How many recent searches are kept, newest first (port S12, B). */
+const RECENTS = 8;
+/** Answers kept for the session; the oldest goes first past this. */
+const CACHE_LIMIT = 60;
+
+function cacheKey(source: SearchSource, kind: SearchKind, query: string) {
+  return `${source}|${kind}|${query.trim().toLowerCase()}`;
+}
+
+/** Stored recents, as far as they can be trusted: strings, trimmed, once each, at most `RECENTS`. */
+function validRecents(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") continue;
+    const query = entry.trim();
+    if (query === "" || out.some((q) => q.toLowerCase() === query.toLowerCase())) continue;
+    out.push(query);
+    if (out.length === RECENTS) break;
+  }
+  return out;
+}
+
 /**
  * SoundCloud hands back a 30-second snippet for Go+ gated uploads, and reports
  * the *snippet's* length as the duration.
@@ -128,6 +177,9 @@ class ProviderSearchStore {
    * returns a re-upload credited to "Freddy Mercury". A plain search is
    * messier and reaches everything, including versions that were never
    * released. So this is a choice offered, not a default with a fallback.
+   *
+   * Remembered across restarts (`searchSource`, port S12) when the user
+   * picks it; the kind is not, and opens on Songs.
    */
   source = $state<SearchSource>("ytmusic");
 
@@ -137,11 +189,35 @@ class ProviderSearchStore {
   );
 
   query = $state("");
-  results = $state<SearchResult[]>([]);
+  /**
+   * The answer on screen; null before anything was searched, or once the
+   * field is cleared.
+   *
+   * Never cleared by a switch of source or kind (refresh S40i): the last
+   * answer stays, dimmed, until the next one replaces it. Clearing it showed
+   * an empty page for the seconds a search takes.
+   */
+  answer = $state<Answer | null>(null);
+  /** The debounce is running: a request is coming. */
+  pending = $state(false);
+  /** A request is in flight. */
   searching = $state(false);
   error = $state<string | null>(null);
-  /** True once a search has actually run, so "no results" isn't shown up front. */
-  searched = $state(false);
+  /** What Retry does: the failed search again, or the failed opening. */
+  #retry: (() => void) | null = null;
+
+  /** Recent searches, newest first, remembered across restarts (`searchRecents`). */
+  recents = $state<string[]>([]);
+
+  /** The results' scroll when a playlist or artist was opened, px, for Back. */
+  resultsScroll = 0;
+
+  /**
+   * Every answer of this session by source + kind + query (refresh S40e):
+   * switching back is instant, with no request. Whether a result is in the
+   * library is asked again each time one is shown (`#markFiled`).
+   */
+  #cache = new Map<string, Answer>();
 
   /**
    * Searches take seconds and finish out of order. Every request carries a
@@ -150,13 +226,52 @@ class ProviderSearchStore {
    */
   #latestRequest = 0;
   #debounce: ReturnType<typeof setTimeout> | undefined;
+  /** The user picked a source before the stored one was read: theirs wins. */
+  #sourcePicked = false;
 
+  /** Called once at startup: the providers, then the stored source and recents. */
   async loadProviders() {
     try {
       this.providers = await providers.listProviders();
     } catch (e) {
       toast.error(String(e));
     }
+    await this.#restore();
+  }
+
+  async #restore() {
+    const [source, recents] = await Promise.all([
+      readSetting<unknown>("searchSource", null),
+      readSetting<unknown>("searchRecents", []),
+    ]);
+    if (!this.#sourcePicked && SOURCE_IDS.includes(source as SearchSource)) {
+      this.source = source as SearchSource;
+    }
+    // Searches run before the read keep their place at the front.
+    this.recents = validRecents([...this.recents, ...validRecents(recents)]);
+  }
+
+  /** Pending or in flight: what is shown is dimmed, the field spins. */
+  get busy() {
+    return this.pending || this.searching;
+  }
+
+  /** Whether a source answers a kind (from the backend's `searchable_kinds`). */
+  canSearch(source: SearchSource, kind: SearchKind) {
+    return this.sources.find((s) => s.id === source)?.kinds.includes(kind) ?? kind === "track";
+  }
+
+  /** Why a kind's chip is disabled, for its tooltip (refresh S40c). */
+  whyNot(kind: SearchKind) {
+    const kinds = this.kinds.map((k) => KIND_LABELS[k].toLowerCase()).join(" and ");
+    const elsewhere = this.sources.filter((s) => s.kinds.includes(kind)).map((s) => s.name);
+    const where = elsewhere.length > 0 ? ` ${KIND_LABELS[kind]}: ${elsewhere.join(" or ")}.` : "";
+    return `${this.providerName} searches ${kinds} only.${where}`;
+  }
+
+  /** The other sources that answer the kind on screen, for "Try …" (refresh S40d). */
+  get alternatives() {
+    return this.sources.filter((s) => s.id !== this.source && s.kinds.includes(this.kind));
   }
 
   /**
@@ -172,8 +287,8 @@ class ProviderSearchStore {
     for (const provider of this.providers) {
       if (provider.id === "youtube") {
         // Tracks only. The catalogue has albums and artists behind different
-        // filters, but nothing here reads them yet, and offering a tab that
-        // cannot answer is worse than not offering it.
+        // filters, but nothing here reads them yet; its Playlists and
+        // Artists chips stay on screen, disabled, saying where to find them.
         tabs.push({ id: "ytmusic", name: "YT Music", kinds: ["track"] });
       }
       tabs.push(provider);
@@ -186,50 +301,57 @@ class ProviderSearchStore {
   }
 
   /**
-   * Switches service and re-runs the current query.
+   * Switches service and re-runs the current query there (refresh S40b),
+   * and remembers the choice.
    *
-   * Results are cleared first: they belong to the old provider, and leaving
-   * them on screen under the new one's label for the several seconds a search
-   * takes would be actively misleading.
+   * What was shown stays, dimmed, until the new answer arrives: the header's
+   * meta still names the source it came from, so it never reads as the new
+   * one's. A cached answer replaces it at once.
    */
   async setProvider(source: SearchSource) {
     if (source === this.source) return;
 
+    this.#sourcePicked = true;
     this.source = source;
-    this.results = [];
-    this.collections = [];
+    void writeSetting("searchSource", source);
     this.opened = null;
-    this.searched = false;
     this.error = null;
 
     // A provider that cannot be searched the current way falls back to
-    // tracks, rather than leaving a tab selected that it does not offer.
+    // tracks, rather than leaving a chip selected that it does not offer.
     if (!this.kinds.includes(this.kind)) this.kind = "track";
 
-    if (this.query.trim() !== "") {
-      clearTimeout(this.#debounce);
-      await this.search(this.query);
-    }
+    await this.searchNow();
   }
 
   /** Called on every keystroke. */
   queueSearch(query: string) {
     this.query = query;
     clearTimeout(this.#debounce);
+    this.error = null;
 
     if (query.trim() === "") {
       // Abandon anything in flight so late results cannot repopulate a box
       // the user has just cleared.
       this.#latestRequest += 1;
-      this.results = [];
-      this.collections = [];
+      this.answer = null;
+      this.pending = false;
       this.searching = false;
-      this.searched = false;
-      this.error = null;
       return;
     }
 
-    this.#debounce = setTimeout(() => this.search(query), DEBOUNCE_MS);
+    // Already answered this session: no wait at all.
+    if (this.#cache.has(cacheKey(this.source, this.kind, query))) {
+      this.pending = false;
+      void this.search(query);
+      return;
+    }
+
+    this.pending = true;
+    this.#debounce = setTimeout(() => {
+      this.pending = false;
+      void this.search(query);
+    }, DEBOUNCE_MS);
   }
 
   /** The result currently being saved, so its row can show progress. */
@@ -269,7 +391,23 @@ class ProviderSearchStore {
    * them in the meantime.
    */
   async refreshFiled() {
-    await this.#markFiled([...this.results, ...(this.opened?.tracks ?? [])]);
+    await this.#markFiled([...(this.answer?.tracks ?? []), ...(this.opened?.tracks ?? [])]);
+  }
+
+  /**
+   * The track a result became when it was saved this session, by
+   * `provider:remoteId`: what lets a result row show that it is the one
+   * playing.
+   */
+  #trackIds = new SvelteMap<string, number>();
+
+  /** The result's track id, when it was saved this session. */
+  trackIdOf(result: SearchResult) {
+    return this.#trackIds.get(this.#key(result.provider, result.remoteId)) ?? null;
+  }
+
+  #saved(result: SearchResult, trackId: number) {
+    this.#trackIds.set(this.#key(result.provider, result.remoteId), trackId);
   }
 
   /**
@@ -358,6 +496,7 @@ class ProviderSearchStore {
 
     try {
       const trackId = await providers.saveRemoteTrack(result);
+      this.#saved(result, trackId);
       // Deliberately *not* added to the library. Playing something to find out
       // whether you like it is not a decision to keep it, and nine rejected
       // auditions in the library is the cost of assuming otherwise. History
@@ -385,6 +524,7 @@ class ProviderSearchStore {
     this.saving = result.remoteId;
     try {
       const trackId = await providers.saveRemoteTrack(result);
+      this.#saved(result, trackId);
       await trackStore.load();
       return trackId;
     } catch (e) {
@@ -405,6 +545,7 @@ class ProviderSearchStore {
     this.saving = result.remoteId;
     try {
       const trackId = await providers.saveRemoteTrack(result);
+      this.#saved(result, trackId);
       await library.setInLibrary(trackId, true);
       this.filed.add(this.#key(result.provider, result.remoteId));
       await Promise.all([trackStore.load(), libraryView.refresh()]);
@@ -417,47 +558,108 @@ class ProviderSearchStore {
     }
   }
 
-  /** Runs immediately — for the Enter key. */
+  /** Runs immediately — for the Enter key, a switch, a recent search or Retry. */
   async searchNow() {
     clearTimeout(this.#debounce);
+    this.pending = false;
     if (this.query.trim() === "") return;
     await this.search(this.query);
   }
 
+  /** Again, after an error: the search, or the playlist or artist that failed to open. */
+  retry() {
+    const again = this.#retry;
+    this.#retry = null;
+    this.error = null;
+    (again ?? (() => void this.searchNow()))();
+  }
+
+  /** A recent search, run again on the source and kind now chosen. */
+  async useRecent(query: string) {
+    this.query = query;
+    this.opened = null;
+    await this.searchNow();
+  }
+
+  removeRecent(query: string) {
+    this.recents = this.recents.filter((q) => q !== query);
+    void writeSetting("searchRecents", $state.snapshot(this.recents));
+  }
+
+  /**
+   * Records a search that ran, newest first, once each.
+   *
+   * A query that only extends the newest one replaces it: a pause past the
+   * debounce while typing "juniper" runs "juni" too, and that half word is
+   * not a search anyone made.
+   */
+  #remember(query: string) {
+    const q = query.trim();
+    if (q === "") return;
+    const lower = q.toLowerCase();
+    const rest = this.recents.filter((r) => r.toLowerCase() !== lower);
+    if (rest.length > 0 && lower.startsWith(rest[0].toLowerCase())) rest.shift();
+    this.recents = [q, ...rest].slice(0, RECENTS);
+    void writeSetting("searchRecents", $state.snapshot(this.recents));
+  }
+
+  /** Puts an answer on screen, records its query, and asks which of its songs are filed. */
+  #show(answer: Answer) {
+    this.answer = answer;
+    this.#remember(answer.query);
+    // Not awaited: the rows are already on screen and readable, and the
+    // badge is an annotation on them rather than something to wait for.
+    void this.#markFiled(answer.tracks);
+  }
+
+  /**
+   * One request: the current source and kind, for this query (refresh S40a).
+   * An answer already in the cache is shown at once, with no request.
+   */
   async search(query: string) {
+    const { source, kind, provider } = this;
     const request = ++this.#latestRequest;
-    this.searching = true;
     this.error = null;
 
+    const key = cacheKey(source, kind, query);
+    const cached = this.#cache.get(key);
+    if (cached) {
+      this.searching = false;
+      this.#show({ ...cached, query });
+      return;
+    }
+
+    this.searching = true;
+
     try {
-      if (this.kind === "track") {
+      let answer: Answer;
+      if (kind === "track") {
         // The music catalogue has its own command, which falls back to yt-dlp
         // by itself if the endpoint is unavailable — so a failure here is a
         // real failure rather than the private API having moved again.
-        const results =
-          this.source === "ytmusic"
+        const tracks =
+          source === "ytmusic"
             ? await providers.searchYtMusic(query, 25)
-            : await providers.searchProvider(this.provider, query, 25);
-
-        if (request !== this.#latestRequest) return;
-        this.results = results;
-
-        // Not awaited: the rows are already on screen and readable, and the
-        // badge is an annotation on them rather than something to wait for.
-        void this.#markFiled(results);
+            : await providers.searchProvider(provider, query, 25);
+        answer = { source, kind, query, tracks, collections: [] };
       } else {
-        const collections = await playlists.searchCollections(this.provider, this.kind, query);
-
-        if (request !== this.#latestRequest) return;
-        this.collections = collections;
+        const collections = await playlists.searchCollections(provider, kind, query);
+        answer = { source, kind, query, tracks: [], collections };
       }
 
-      this.searched = true;
+      if (request !== this.#latestRequest) return;
+
+      this.#cache.delete(key);
+      this.#cache.set(key, answer);
+      if (this.#cache.size > CACHE_LIMIT) {
+        this.#cache.delete(this.#cache.keys().next().value!);
+      }
+      this.#show(answer);
     } catch (e) {
       if (request !== this.#latestRequest) return;
-      this.error = String(e);
-      this.results = [];
-      this.collections = [];
+      this.error = `Couldn't search ${this.providerName}: ${e}`;
+      this.#retry = null;
+      this.answer = null;
     } finally {
       // Only the newest request owns the spinner, or a superseded one would
       // switch it off while a newer search is still running.
@@ -472,11 +674,13 @@ class ProviderSearchStore {
    *
    * Not every provider can answer every question, and which ones it can comes
    * from the backend rather than from a list kept here — see
-   * `Provider::searchable_kinds`. SoundCloud has no playlist or artist search
-   * at all, so those tabs simply do not appear for it.
+   * `Provider::searchable_kinds`. YouTube and SoundCloud answer all three;
+   * YT Music answers songs only (`sources`), so its other chips stay on
+   * screen, disabled.
+   *
+   * Not remembered: a visit after a restart opens on Songs.
    */
   kind = $state<SearchKind>("track");
-  collections = $state<Collection[]>([]);
 
   /** The playlist or artist being looked inside, if any. */
   opened = $state<OpenedCollection | null>(null);
@@ -500,23 +704,19 @@ class ProviderSearchStore {
     return this.sources.find((s) => s.id === this.source)?.kinds ?? ["track"];
   }
 
+  /**
+   * Switches kind and re-runs the query. The old kind's answer stays,
+   * dimmed, under its own meta ("25 songs on YT Music") until the new one
+   * replaces it, rather than an empty page for the seconds a search takes.
+   */
   async setKind(kind: SearchKind) {
-    if (kind === this.kind) return;
+    if (kind === this.kind || !this.kinds.includes(kind)) return;
 
     this.kind = kind;
-    // Results of the old kind are meaningless under the new tab, and a
-    // search takes seconds — leaving them up would be a lie for that whole
-    // time.
-    this.results = [];
-    this.collections = [];
-    this.searched = false;
     this.error = null;
     this.opened = null;
 
-    if (this.query.trim() !== "") {
-      clearTimeout(this.#debounce);
-      await this.search(this.query);
-    }
+    await this.searchNow();
   }
 
   /**
@@ -563,7 +763,9 @@ class ProviderSearchStore {
       void this.#markFiled(expansion.tracks);
     } catch (e) {
       if (this.opened?.collection.url !== collection.url) return;
-      this.error = String(e);
+      this.error = `Couldn't open “${collection.title}”: ${e}`;
+      // Retry under the field opens it again, not the search.
+      this.#retry = () => void this.openCollection(collection);
       this.opened = null;
     } finally {
       this.expanding = false;
@@ -787,9 +989,7 @@ class ProviderSearchStore {
 
     this.kind = "artist";
     this.query = name;
-    this.results = [];
-    this.collections = [];
-    this.searched = false;
+    this.pending = false;
     this.error = null;
 
     await this.search(name);
@@ -833,6 +1033,7 @@ class ProviderSearchStore {
     this.importing = true;
     try {
       const ids = await providers.saveRemoteTracks(opened.tracks);
+      opened.tracks.forEach((track, i) => this.#saved(track, ids[i]));
       await player.playQueue(ids, startIndex, opened.collection.title);
     } catch (e) {
       toast.error(String(e));
@@ -874,6 +1075,7 @@ class ProviderSearchStore {
     this.importing = true;
     try {
       const trackIds = await providers.saveRemoteTracks(opened.tracks);
+      opened.tracks.forEach((track, i) => this.#saved(track, trackIds[i]));
 
       const playlist = await playlists.importPlaylist(opened.collection.title, opened.collection.provider, opened.collection.url, trackIds);
 
