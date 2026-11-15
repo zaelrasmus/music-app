@@ -82,6 +82,15 @@ Each item names where it came from; the full context is in that document's
   60-90 lines in `track-row.svelte` and `playing-bars.svelte`, plus 30-50
   for a shared rhythm canvas on `src/lib/visualizer-hub.svelte.ts`. No
   core work. (L14)
+- **The playlist page's look values.** User (2026-11-15): "i wanna that
+  the pending looks keeps deffered for now". Built as provisional
+  constants in `src/components/playlist/playlist-look.ts`, each with its
+  lab alternatives: header backdrop Blurred (Off / Tint / Colour /
+  Blurred), fade Reference 1 reach 320 px (Header / Partway / Whole list
+  not built), docked toolbar Hint (Neutral / Backdrop, the latter not
+  built), glow source Name (Cover), strength 24 % reach 260 px, second
+  spot Off (Play / Tools) at 18 %, cover 176 px (232). The toolbar is
+  clear over the cover at rest (L20). (T24, L21)
 
 ## Project-wide, found along the way
 

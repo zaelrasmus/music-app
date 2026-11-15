@@ -582,7 +582,7 @@ Level / Intensity if D1 says so.
       the name filter matches an automatic playlist's artists, round
       artist covers. Evidence: check 0 errors; not run (T23).
 - [ ] T23 Tryout: the playlist page and the index.
-- [ ] T24 (S11, L19) **Pending decision:** the playlist look values built
+- [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar
       backdrop Hint, glow source, strength and reach, second spot and its
       strength, cover size). The user decides each after trying them;
@@ -747,3 +747,6 @@ Level / Intensity if D1 says so.
   frosted) at the toolbar at rest. Fix: the band is clear at rest; the
   surface still ramps in over the last 48 px before it sticks, and the
   docked band keeps its surface and the Hint glow.
+- L21 User (2026-11-15), verbatim: "i wanna that the pending looks keeps
+  deffered for now. What's next?". T24 deferred to `odd/later.md`; the
+  T23 tryout was not reported on. Next: P8 Search decisions.
