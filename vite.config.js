@@ -20,8 +20,12 @@ export default defineConfig(async () => ({
     host: host || false,
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
     watch: {
-      // 3. tell Vite to ignore watching `src-tauri`
-      ignored: ["**/src-tauri/**"]
+      // 3. tell Vite to ignore watching `src-tauri`, and the folders the app
+      //    never imports from. The watcher does not read .gitignore, and on
+      //    Windows registering their tens of thousands of files (lab
+      //    screenshots, the Android build, the lab's own node_modules)
+      //    blocks the server until the first page load times out.
+      ignored: ["**/src-tauri/**", "**/android/**", "**/design/**", "**/prototypes/**"]
     }
   }
 }));

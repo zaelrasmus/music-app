@@ -797,3 +797,14 @@ Level / Intensity if D1 says so.
   recent searches A per visit or B remembered, the last 8; "Played from
   search" and core-dependent marks only with real data). User, verbatim:
   "i will use B, and i aprove". Recorded as S12; T25, T26.
+- L23 User (2026-11-15) before the T26 tryout: `bun run tauri dev` failed
+  with "[vite] (ssr) Error when evaluating SSR module ... transport invoke
+  timed out after 60000ms". Parent's diagnosis on a private port (1499):
+  the same commit served in 1 s from a clean worktree, and so did
+  fef74f1 (not the port's code); the main checkout hung over 100 s even
+  with a fresh Vite cache; with the watcher also ignoring `android/`,
+  `design/` and `prototypes/` it served in 1 s. Cause: Vite's watcher
+  does not read .gitignore and registered about 55,000 ignored files
+  (`design/.lab-shots` ~25k, `android/rust/target` ~17k,
+  `design/node_modules`, `prototypes/`), blocking the server on Windows.
+  User, verbatim: "yeah do that". Fixed in `vite.config.js`.
