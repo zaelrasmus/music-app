@@ -170,6 +170,34 @@ D2 decides what happens to these.
   - Rows show the sorted value when not already visible; totals in days
     past 48 hours (refresh S29g).
   - Out of P3: aligning with the right panel (refresh S30b, P6).
+- **S12 Search (P8, L22).** User: "i will use B, and i aprove". Refresh
+  S40 (a-j) on the app's real search (`provider-search.svelte`,
+  `src/lib/provider-search.svelte.ts`):
+  - Constants (refresh S40): one source and one kind per request, no All,
+    no merged kinds, no top result; source as one segmented control YT
+    Music · YouTube · SoundCloud, switching keeps the query and reruns it;
+    kind chips Songs · Playlists · Artists, a kind the source cannot
+    answer stays visible and disabled with a tooltip (today only YT
+    Music's, per the core's `searchable_kinds`); the app's 450 ms
+    debounce, previous results dimmed with a spinner in the field, no
+    empty flash; no results: "Nothing for “x” on <source>" with one-click
+    "Try <other source>"; errors as one line under the field with Retry;
+    results cached per source + kind + query for the visit; the search
+    field as the header's hero, focused on open, docking with the
+    toolbar.
+  - Remembered: the source. Not remembered: the kind, which opens on
+    Songs.
+  - **Recent searches (B):** remembered across restarts, the last 8, each
+    removable, shown before typing.
+  - Rows like the library's (cover, title, artist, source mark, duration;
+    hover Play, "+" add to library turning ✓, ⋯ with Add to playlist, Go
+    to artist, Open on <source>); playlist and artist results as rows.
+    Opening one: its page in the playlist page's design; Back returns to
+    the search with results and scroll kept.
+  - Core B: plays / views, the 30 s preview mark, Save to library on an
+    opened result and "Played from search" show only where the core
+    already sends their data; otherwise hidden until P10.
+  - Copy: no claim that playing saves to the library (refresh S40j).
 - **S11 Playlists (P7, L19).** User: "Ok, i aprovve the plan. But here's
   some exception. All the settings that you say constant, actually ive not
   decided yet. So i cant say its a constant, i wanna do this, build today
@@ -582,6 +610,8 @@ Level / Intensity if D1 says so.
       the name filter matches an automatic playlist's artists, round
       artist covers. Evidence: check 0 errors; not run (T23).
 - [ ] T23 Tryout: the playlist page and the index.
+- [ ] T25 (S12) Search page. Route: worker.
+- [ ] T26 Tryout: the Search page.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar
       backdrop Hint, glow source, strength and reach, second spot and its
@@ -750,3 +780,7 @@ Level / Intensity if D1 says so.
 - L21 User (2026-11-15), verbatim: "i wanna that the pending looks keeps
   deffered for now. What's next?". T24 deferred to `odd/later.md`; the
   T23 tryout was not reported on. Next: P8 Search decisions.
+- L22 Parent proposed P8 (S40 as constants; source remembered, kind not;
+  recent searches A per visit or B remembered, the last 8; "Played from
+  search" and core-dependent marks only with real data). User, verbatim:
+  "i will use B, and i aprove". Recorded as S12; T25, T26.
