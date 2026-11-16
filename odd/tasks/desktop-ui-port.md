@@ -624,7 +624,7 @@ Level / Intensity if D1 says so.
       16:9 thumbnails. Parent deleted `artist-header.svelte` and
       `SEARCH_ROW_HEIGHT`. Evidence: check 0 errors, boundary 4/4,
       architecture 5/5; not run (T26).
-- [ ] T26 Tryout: the Search page.
+- [x] T26 Tryout: the Search page. "its fine for now" (L24).
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar
       backdrop Hint, glow source, strength and reach, second spot and its
@@ -808,3 +808,8 @@ Level / Intensity if D1 says so.
   (`design/.lab-shots` ~25k, `android/rust/target` ~17k,
   `design/node_modules`, `prototypes/`), blocking the server on Windows.
   User, verbatim: "yeah do that". Fixed in `vite.config.js`.
+- L24 User (2026-11-15), verbatim: "the 25k screenshhots you can delete
+  and the fix is working. I tried the search page and its fine for now.
+  What's next?". T26 done. Parent deleted `design/.lab-shots` (ignored by
+  `design/.gitignore`, nothing tracked, no Edge process using it) and
+  proposed P9 adaptive colour; waiting for the user's answer.
