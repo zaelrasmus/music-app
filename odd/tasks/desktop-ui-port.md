@@ -170,6 +170,27 @@ D2 decides what happens to these.
   - Rows show the sorted value when not already visible; totals in days
     past 48 hours (refresh S29g).
   - Out of P3: aligning with the right panel (refresh S30b, P6).
+- **S15 Wave 2 (P10, L27).** User: "i aprove the per-play history and the
+  likes turns instead \"In your library\". So you can start". Each
+  feature: its own migration (next after `0028`) and its own commit, Rust
+  tests first, one read-only independent review of the migration before
+  the commit (S14). Dev builds run on a copy of the user's data; Android
+  runs the same migrations.
+  - **W2.1 Pins:** a pinned flag and a pin order on playlists. Turns on
+    the sidebar's Show Pinned / All and its Pin order sort (refresh S5,
+    S6 deferred stays deferred), Pin to sidebar / Unpin in the ⋯ menus
+    (playlist page, index cards and rows, sidebar), the pin marks.
+  - **W2.2 Descriptions:** an optional text on playlists, edited in place
+    on the playlist page (refresh S36 "playlist will have descriptions").
+  - **W2.3 Per-play history:** a new table with one row per play (track,
+    when, where it was played from: library, a playlist, search, a
+    station...), written where the core records a play today (after 30 s,
+    `player.rs`); `last_played` / `play_count` keep working. Turns on: the
+    history page grouped by day with repeats; the Queue tab's Recently
+    played from the log; an exact "Played from search"; Clear history.
+  - **W2.4 Likes dropped (L27):** in-library already means "I want it".
+    The fullscreen heart waiting in `odd/later.md` becomes the "In your
+    library" toggle (add / remove), frontend only, no migration.
 - **S14 Core features (P10, L26).** User: "i accept the verification and
   and i will do some exceptions, but the exceptions will be when we reach
   that. For now i aprove the wave 1". Four waves (the list in L26); each
@@ -709,7 +730,13 @@ Level / Intensity if D1 says so.
       Committed as core then UI (the two features interleave in
       `tags-popover.svelte`, `api/library.ts`, `library_query.rs`).
       Evidence: core 795 passed, shell 23, check 0 errors; not run (T31).
-- [ ] T31 Tryout: wave 1.
+- [x] T31 Tryout: wave 1. "everything good" (L27).
+- [ ] T32 (S15 W2.1) Pins. Route: worker, then a read-only review.
+- [ ] T33 (S15 W2.2) Descriptions. Route: worker, then a review.
+- [ ] T34 (S15 W2.3) Per-play history. Route: worker, then a review.
+- [ ] T35 (S15 W2.4) The fullscreen heart as "In your library". Route:
+      worker.
+- [ ] T36 Tryout: wave 2.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar
       backdrop Hint, glow source, strength and reach, second spot and its
@@ -914,3 +941,14 @@ Level / Intensity if D1 says so.
   read-only review per migration. User, verbatim: "i accept the
   verification and and i will do some exceptions, but the exceptions will
   be when we reach that. For now i aprove the wave 1". Recorded as S14.
+- L27 User (2026-11-16), verbatim: "everything good. Now for wave 2, pin
+  and descriptions i aprove. But what you mean per-play history. And what
+  about the likes, in a perspective UX the likes is useful in something.
+  because in my perspective, if a song it is in the library its because
+  you like it. Wouldn be redundant add a like option? Or im missing
+  something". Parent: per-play history is one row per play (today only
+  last_played and play_count per track); likes are redundant with the
+  library, a Favourite tag or a pinned playlist covers "favourites";
+  recommended dropping likes and turning the heart into "In your
+  library". User, verbatim: "i aprove the per-play history and the likes
+  turns instead \"In your library\". So you can start". Recorded as S15.

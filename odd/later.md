@@ -24,8 +24,9 @@ Each item names where it came from; the full context is in that document's
 
 ### Missing data in the app
 
-- **Likes (the heart).** The app stores no liked songs, so the fullscreen
-  player has no heart. Needs storage in the core first. (T10)
+- **Likes (the heart).** Dropped (desktop-ui-port L27): in-library already
+  means "I want it". The heart becomes the "In your library" toggle, built
+  in desktop-ui-port T35. (T10)
 - **Undo for removing one song from the queue.** The queue only changes
   when the backend confirms, so putting a row back at its old position is
   not reliable today. Clear already has Undo. (T10)
