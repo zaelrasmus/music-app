@@ -7,6 +7,7 @@
         PRESETS,
         type Preset,
     } from "$lib/equalizer.svelte";
+    import { adaptive } from "$lib/adaptive.svelte";
     import { reducedMotion } from "$lib/fullscreen/motion.svelte";
     import SoundSpectrum from "$components/right-panel/sound/sound-spectrum.svelte";
     import SoundSwitch from "$components/right-panel/sound/sound-switch.svelte";
@@ -39,7 +40,8 @@
      *
      * Off, the curve and chips go muted but stay editable: shaping a curve
      * before switching it on is normal. Monochrome (Sound colour Mono, a
-     * constant, refresh S23a).
+     * constant, refresh S23a); with adaptive colour's Accents the curve and
+     * its points take `--adaptive` while on.
      */
 
     /** Room above +12 and below −12 for the dots and the readout. */
@@ -171,7 +173,7 @@
     </span>
 {/snippet}
 
-<section aria-labelledby="{uid}-heading" style:--eq-line={on ? "var(--foreground)" : "var(--muted-foreground)"}>
+<section aria-labelledby="{uid}-heading" style:--eq-line={on ? (adaptive.accents ? "var(--adaptive)" : "var(--foreground)") : "var(--muted-foreground)"}>
     <div class="mb-3 flex items-center gap-4">
         <h3
             id="{uid}-heading"

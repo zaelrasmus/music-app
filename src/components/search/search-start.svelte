@@ -1,6 +1,7 @@
 <script lang="ts">
     import CoverArt from "$components/cover-art.svelte";
     import PlayingBars from "$components/playing-bars.svelte";
+    import { adaptive } from "$lib/adaptive.svelte";
     import { coverSeed } from "$lib/cover";
     import { historyStore } from "$lib/history.svelte";
     import { libraryView } from "$lib/library-view.svelte";
@@ -108,7 +109,7 @@
                                 />
                                 {#if current}
                                     <span class="overlay" aria-hidden="true">
-                                        <PlayingBars animate={player.state === "playing"} />
+                                        <PlayingBars animate={player.state === "playing"} accent={adaptive.accents} />
                                     </span>
                                 {/if}
                             </span>

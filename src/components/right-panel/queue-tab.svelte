@@ -28,6 +28,7 @@
     import PlayingBars from "$components/playing-bars.svelte";
     import SourceBadge from "$components/source-badge.svelte";
     import VirtualList from "$components/virtual-list.svelte";
+    import { adaptive } from "$lib/adaptive.svelte";
     import { cacheStore } from "$lib/cache.svelte";
     import { coverSeed } from "$lib/cover";
     import { songs } from "$lib/fullscreen/queue-summary";
@@ -281,7 +282,11 @@
         </span>
 
         {#if current}
-            <PlayingBars animate={player.state === "playing"} class="text-foreground mr-1 shrink-0" />
+            <PlayingBars
+                animate={player.state === "playing"}
+                accent={adaptive.accents}
+                class="text-foreground mr-1 shrink-0"
+            />
         {:else}
             <span
                 class="text-muted-foreground shrink-0 text-[11px] tabular-nums {trailing

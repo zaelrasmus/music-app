@@ -3,6 +3,7 @@
     import { toast } from "svelte-sonner";
     import CoverArt from "$components/cover-art.svelte";
     import PlayingBars from "$components/playing-bars.svelte";
+    import { adaptive } from "$lib/adaptive.svelte";
     import TrackMenu from "$components/track-menu.svelte";
     import * as DropdownMenu from "$components/ui/dropdown-menu";
     import { player } from "$lib/player.svelte";
@@ -100,7 +101,7 @@
             {#if busy}
                 <span class="overlay shown" aria-hidden="true"><LoaderIcon class="play-icon animate-spin" /></span>
             {:else if current}
-                <span class="overlay shown" aria-hidden="true"><PlayingBars animate={playing} /></span>
+                <span class="overlay shown" aria-hidden="true"><PlayingBars animate={playing} accent={adaptive.accents} /></span>
             {:else}
                 <span class="overlay" aria-hidden="true"><PlayIcon class="play-icon fill-current" /></span>
             {/if}

@@ -20,6 +20,10 @@
      *
      * The height comes from the bar's scale; bars get thinner and closer as it
      * shrinks.
+     *
+     * `accent` (adaptive colour): the played part takes `--adaptive`, read on
+     * each frame like the theme's colours, so its crossfade on a song change
+     * shows here too. The playhead stays the foreground.
      */
     interface Props {
         /** What the control reports and draws while dragging, seconds. */
@@ -40,6 +44,7 @@
         loop?: [number, number] | null;
         /** A half-built loop: A is marked, B is not. */
         loopPending?: number | null;
+        accent?: boolean;
     }
 
     let {
@@ -56,6 +61,7 @@
         format,
         loop = null,
         loopPending = null,
+        accent = false,
     }: Props = $props();
 
     /** Below this the bars are drawn thinner, so the shape stays readable instead of a solid block. */
@@ -115,6 +121,7 @@
         const css = getComputedStyle(canvas);
         const fg = css.getPropertyValue("--foreground").trim() || "white";
         const muted = css.getPropertyValue("--muted-foreground").trim() || "gray";
+        const played = (accent && css.getPropertyValue("--adaptive").trim()) || fg;
 
         const count = Math.max(1, Math.floor(w / step));
         const reshaped = resample(count);
@@ -130,7 +137,7 @@
         const playX = disabled ? 0 : (secs / Math.max(max, 1)) * w;
         const base = Math.round(h * 0.66);
 
-        const frame = `${w}x${h}:${playX.toFixed(1)}:${hoverX}:${disabled}:${fg}:${muted}:${columns.length}`;
+        const frame = `${w}x${h}:${playX.toFixed(1)}:${hoverX}:${disabled}:${fg}:${muted}:${played}:${columns.length}`;
         if (frame === drawn && !reshaped) return;
         drawn = frame;
         ctx.clearRect(0, 0, w, h);
@@ -141,13 +148,13 @@
             const up = Math.max(1, p * (base - 1));
             const down = Math.max(1, p * (h - base - 1));
             const isPlayed = x + bar <= playX;
-            let color = isPlayed ? fg : muted;
+            let color = isPlayed ? played : muted;
             let alpha = isPlayed ? 1 : 0.4;
             if (hoverX !== null && !disabled) {
                 // The span the click would jump over: ahead brightens the muted part, behind fades the played part.
                 const inPreview = hoverX > playX ? x > playX && x < hoverX : x >= hoverX && x < playX;
                 if (inPreview) {
-                    color = hoverX > playX ? muted : fg;
+                    color = hoverX > playX ? muted : played;
                     alpha = hoverX > playX ? 0.85 : 0.5;
                 }
             }

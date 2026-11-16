@@ -4,10 +4,12 @@
     interface Props {
         /** Paused keeps the bars, frozen — the row is still the current one. */
         animate?: boolean;
+        /** Paints the bars in the adaptive colour (`--adaptive`) instead of the inherited text colour. */
+        accent?: boolean;
         class?: string;
     }
 
-    let { animate = true, class: className = "" }: Props = $props();
+    let { animate = true, accent = false, class: className = "" }: Props = $props();
 </script>
 
 <!--
@@ -24,6 +26,7 @@
     class={cn("flex h-3 items-end gap-[2px]", className)}
     aria-hidden="true"
     data-animate={animate}
+    style:color={accent ? "var(--adaptive)" : undefined}
 >
     <i style="--delay: 0ms; --peak: 100%"></i>
     <i style="--delay: -160ms; --peak: 60%"></i>

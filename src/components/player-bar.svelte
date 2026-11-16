@@ -19,6 +19,7 @@
     import { waveform } from "$lib/waveform.svelte";
     import { extras } from "$lib/extras.svelte";
     import { playerBar } from "$lib/player-bar.svelte";
+    import { adaptive } from "$lib/adaptive.svelte";
     import { formatCountdown, sleepStore } from "$lib/sleep.svelte";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
     import Mic2Icon from "@lucide/svelte/icons/mic-2";
@@ -65,6 +66,14 @@
      * the tight rows, so there the moon goes without its time. It joins the
      * right-hand side on its left, which every layout pins to the right, so
      * no control moves when it comes; in Inline the seek gives up the room.
+     *
+     * Adaptive colour (`$lib/adaptive.svelte`): with Accents the seek's
+     * played part (Line, Edge, Waveform) and the volume fill take the playing
+     * cover's colour; Accents + Ambient adds a soft wash behind the bar
+     * centred on the cover, `--adaptive-bar-wash` of the colour there fading
+     * out over `WASH_REACH` px. Its centre is measured, so it follows the
+     * cover in every layout and size. Play stays black and white (refresh
+     * S45d).
      */
 
     /**
@@ -218,6 +227,44 @@
     const showWave = $derived(extras.waveform && layout !== "edge");
     /** Classic stacks the seek under the transport; Inline and Split give it the row's height. */
     const waveHeight = $derived(layout === "classic" ? scale.wave : scale.waveRow);
+    /** The seek's played part and the volume fill: the adaptive colour, or the default greys. */
+    const fill = $derived(adaptive.accents ? "var(--adaptive)" : undefined);
+
+    /** How far the wash reaches sideways from the cover's centre, px. */
+    const WASH_REACH = 420;
+    let footer = $state<HTMLElement | null>(null);
+    let coverButton = $state<HTMLElement | null>(null);
+    /** The cover's centre in the bar, px from its left edge; null before it is measured. */
+    let washX = $state<number | null>(null);
+    const wash = $derived(adaptive.ambient && nowPlaying !== null);
+
+    function measureWash() {
+        if (!footer || !coverButton) {
+            washX = null;
+            return;
+        }
+        const bar = footer.getBoundingClientRect();
+        const cover = coverButton.getBoundingClientRect();
+        washX = cover.left + cover.width / 2 - bar.left;
+    }
+
+    // The cover moves with the layout, the size, the window's width and, in
+    // the centred layouts, the title's length.
+    $effect(() => {
+        if (!wash || !footer) return;
+        void playerBar.layout;
+        void playerBar.size;
+        void nowPlaying?.title;
+        void sleepStore.armed;
+        void coverButton;
+        const observer = new ResizeObserver(measureWash);
+        observer.observe(footer);
+        const frame = requestAnimationFrame(measureWash);
+        return () => {
+            observer.disconnect();
+            cancelAnimationFrame(frame);
+        };
+    });
     /** Reduced motion turns the backdrop off whatever is stored: a pulsing bar is the motion opted out of. */
     const rhythm = $derived(reducedMotion.current ? "off" : playerBar.rhythm);
 
@@ -249,6 +296,7 @@
           fullscreen is the button in the corner and F.
         -->
         <button
+            bind:this={coverButton}
             type="button"
             id="right-panel-details-button"
             class="focus-visible:ring-ring shrink-0 rounded-lg transition-opacity duration-quick ease-standard hover:opacity-85 focus-visible:ring-2 focus-visible:outline-none"
@@ -455,6 +503,7 @@
             format={formatTime}
             loop={extras.abLoop ? abLoop.points : null}
             loopPending={extras.abLoop ? abLoop.pending : null}
+            accent={adaptive.accents}
             onScrub={(v) => player.scrubTo(v)}
             onCommit={(v) => player.commitScrub(v)}
         />
@@ -485,6 +534,7 @@
         handleAtRest
         loop={extras.abLoop ? abLoop.points : null}
         loopPending={extras.abLoop ? abLoop.pending : null}
+        {fill}
         onScrub={(v) => player.scrubTo(v)}
         onCommit={(v) => player.commitScrub(v)}
     />
@@ -627,6 +677,7 @@
         step={0.05}
         label="Volume"
         valueText="{Math.round(volume * 100)}%"
+        {fill}
         onScrub={(v) => player.previewVolume(v)}
         onCommit={(v) => player.setVolume(v)}
     />
@@ -674,6 +725,7 @@
   fullscreen player (z-40) still covers it.
 -->
 <footer
+    bind:this={footer}
     class="relative z-30 flex h-(--pb-bar) shrink-0 items-center gap-(--pb-gap-out) px-4 {layout === 'edge'
         ? ''
         : 'border-border/60 border-t'}"
@@ -696,7 +748,16 @@
     style:--pb-split="{scale.split}px"
     style:--pb-remain="{scale.remain}px"
 >
-    <!-- First, so it sits behind everything; 9% / 16% of the foreground. -->
+    <!-- Ambient: the cover's colour as a faint light from the cover, behind everything, the rhythm bars included. -->
+    {#if wash && washX !== null}
+        <div
+            class="pointer-events-none absolute inset-0 -z-10"
+            style:background-image="radial-gradient(ellipse {WASH_REACH}px 180% at {washX}px 50%, color-mix(in oklab, var(--adaptive-glow) var(--adaptive-bar-wash), transparent), transparent)"
+            aria-hidden="true"
+        ></div>
+    {/if}
+
+    <!-- Before the controls, so it sits behind them (over the wash); 9% / 16% of the foreground. -->
     {#if rhythm !== "off"}
         <RhythmBackdrop strength={rhythm === "strong" ? 0.16 : 0.09} />
     {/if}
@@ -723,6 +784,7 @@
             valueText="{formatTime(player.displaySecs)} of {formatTime(totalSecs)}"
             loop={extras.abLoop ? abLoop.points : null}
             loopPending={extras.abLoop ? abLoop.pending : null}
+            {fill}
             onScrub={(v) => player.scrubTo(v)}
             onCommit={(v) => player.commitScrub(v)}
         />

@@ -646,7 +646,19 @@ Level / Intensity if D1 says so.
       `SEARCH_ROW_HEIGHT`. Evidence: check 0 errors, boundary 4/4,
       architecture 5/5; not run (T26).
 - [x] T26 Tryout: the Search page. "its fine for now" (L24).
-- [ ] T27 (S13) Adaptive colour. Route: worker.
+- [x] T27 (S13) Adaptive colour. Route: worker, mwijkcpj-2-rsoc. Store
+      `src/lib/adaptive.svelte.ts` (keys `adaptiveColour`,
+      `adaptiveIntensity`), colour lifted to OKLCH L >= 0.72, registered
+      `--adaptive*` properties crossfading 700 ms. Accents: seek (Line,
+      Edge, Waveform), volume, playing bars (rows, Queue tab; parent added
+      search rows, recent plays and playlist cards), sidebar spectrum and
+      the player bar's rhythm (the lab colours it), Lyrics spotlight, the
+      Sound tab's EQ curve, spectrum and meters below -12 dB. Ambient:
+      player bar wash 6 %, panel tint 5-2.5 %, scaled by Intensity. Off,
+      a grey cover and an unreadable remote cover all draw exactly as
+      before (seek stays 55 %). Known: coloured to grey drops at once, no
+      crossfade; the light theme is untested. Evidence: check 0 errors;
+      not run (T28).
 - [ ] T28 Tryout: adaptive colour.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar

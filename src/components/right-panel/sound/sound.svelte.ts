@@ -1,4 +1,5 @@
 import { useRhythmFeed } from "$components/player-bar/rhythm-feed.svelte";
+import { adaptive } from "$lib/adaptive.svelte";
 import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
 import { onFrame } from "$lib/fullscreen/motion.svelte";
 import type { VisualizerFeed } from "$lib/fullscreen/visualizer-feed";
@@ -8,8 +9,9 @@ import { rightPanel } from "$lib/right-panel.svelte";
  * What the Sound tab's pieces share, ported from the lab's `sound.svelte.ts`:
  * the feed, and one frame loop that only draws while someone can see it.
  *
- * Mono only (Sound colour, a constant, refresh S23a): the lab's Cover
- * palette and adaptive colour do not ship here.
+ * Mono (Sound colour, a constant, refresh S23a): the lab's Cover palette
+ * does not ship here. Adaptive colour's Accents take its place: the EQ
+ * curve, the spectrum and the meters' lit segments draw in `--adaptive`.
  */
 
 /**
@@ -56,4 +58,12 @@ export function soundInk(el: Element): { foreground: string; muted: string } {
     foreground: style.getPropertyValue("--foreground").trim() || "white",
     muted: style.getPropertyValue("--muted-foreground").trim() || "gray",
   };
+}
+
+/**
+ * The adaptive colour as computed on the element (it crossfades on a song
+ * change) while Accents apply; null otherwise, and the pieces draw in Mono.
+ */
+export function soundAccent(el: Element): string | null {
+  return (adaptive.accents && getComputedStyle(el).getPropertyValue("--adaptive").trim()) || null;
 }

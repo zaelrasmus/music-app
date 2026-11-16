@@ -10,6 +10,7 @@
     import CoverArt from "$components/cover-art.svelte";
     import PlayingBars from "$components/playing-bars.svelte";
     import { coverSeed } from "$lib/cover";
+    import { adaptive } from "$lib/adaptive.svelte";
     import { cacheStore } from "$lib/cache.svelte";
     import { loudnessStore } from "$lib/loudness.svelte";
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
@@ -398,7 +399,7 @@
                             class="absolute inset-0 grid place-items-center rounded-md bg-black/55 text-white"
                             aria-hidden="true"
                         >
-                            <PlayingBars animate={isPlaying} />
+                            <PlayingBars animate={isPlaying} accent={adaptive.accents} />
                         </span>
                     {:else}
                         <span

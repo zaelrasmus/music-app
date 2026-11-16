@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { adaptive } from "$lib/adaptive.svelte";
     import { fitCanvas, onFrame } from "$lib/fullscreen/motion.svelte";
     import { BINS } from "$lib/fullscreen/visualizer-feed";
     import { useRhythmFeed } from "$components/player-bar/rhythm-feed.svelte";
@@ -7,11 +8,13 @@
      * Soft spectrum bars behind the playing source's sidebar row (refresh
      * S26): the player bar's rhythm language in the row's rounded box.
      * Ported from the design lab's `rhythm/RhythmBars.svelte` with the
-     * sidebar row's values, without adaptive colour (port P9).
+     * sidebar row's values.
      *
      * - Monochrome: the foreground read from the theme on each frame, at
      *   `strength` (6% Subtle, 11% Strong, as the caller says from the
-     *   player bar's Rhythm).
+     *   player bar's Rhythm). With adaptive colour's Accents it is
+     *   `--adaptive`, at `adaptive.backdropGain` times the alpha so the hue
+     *   shows.
      * - One bar per 11 px of the measured width, at least 4, so the rail's
      *   40px square gets fewer bars rather than thinner ones. Each bar
      *   averages the feed's bands under it, highs lifted (the feed's treble is
@@ -84,8 +87,9 @@
         if (flat) return;
 
         const style = getComputedStyle(canvas);
-        ctx.fillStyle = style.getPropertyValue("--foreground").trim() || "white";
-        ctx.globalAlpha = strength;
+        const accent = adaptive.accents && style.getPropertyValue("--adaptive").trim();
+        ctx.fillStyle = accent || style.getPropertyValue("--foreground").trim() || "white";
+        ctx.globalAlpha = accent ? strength * adaptive.backdropGain : strength;
         const step = width / bars;
         const bar = Math.max(1, step - GAP);
         const top = height * MAX;

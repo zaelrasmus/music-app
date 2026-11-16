@@ -1,5 +1,6 @@
 <script lang="ts">
     import PlayingBars from "$components/playing-bars.svelte";
+    import { adaptive } from "$lib/adaptive.svelte";
     import { reducedMotion } from "$lib/fullscreen/motion.svelte";
     import PauseIcon from "@lucide/svelte/icons/pause";
     import PlayIcon from "@lucide/svelte/icons/play";
@@ -35,7 +36,7 @@
 {#if count > 0}
     {#if from}
         <span class={variant === "grid" ? "bars-badge" : "bars-cover"} aria-hidden="true">
-            <PlayingBars animate={playing && !reducedMotion.current} />
+            <PlayingBars animate={playing && !reducedMotion.current} accent={adaptive.accents} />
         </span>
     {/if}
     <button

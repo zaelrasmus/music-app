@@ -1,7 +1,8 @@
 <script lang="ts">
+    import { adaptive } from "$lib/adaptive.svelte";
     import { fitCanvas } from "$lib/fullscreen/motion.svelte";
     import { BINS } from "$lib/fullscreen/visualizer-feed";
-    import { onSoundFrame, soundInk, useSoundFeed } from "$components/right-panel/sound/sound.svelte";
+    import { onSoundFrame, soundAccent, soundInk, useSoundFeed } from "$components/right-panel/sound/sound.svelte";
 
     /**
      * The spectrum behind the equalizer's curve, ported from the lab's
@@ -24,8 +25,10 @@
      * - Bars stop at `REACH` of the height, so the loudest lows never sit on
      *   a +12 dB point.
      *
-     * The theme's foreground at low alpha. The host leaves it out under
-     * reduced motion; it fills its positioned parent.
+     * The theme's foreground at low alpha; with adaptive colour's Accents,
+     * `--adaptive` at `adaptive.backdropGain` times the alphas so the hue
+     * shows. The host leaves it out under reduced motion; it fills its
+     * positioned parent.
      */
 
     interface Props {
@@ -85,8 +88,10 @@
             }
             loudest = Math.max(loudest, peak[i]);
         }
-        const ink = soundInk(canvas).foreground;
-        const look = `${canvas.clientWidth}x${canvas.clientHeight} ${ink}`;
+        const accent = soundAccent(canvas);
+        const ink = accent ?? soundInk(canvas).foreground;
+        const gain = accent ? adaptive.backdropGain : 1;
+        const look = `${canvas.clientWidth}x${canvas.clientHeight} ${ink} ${gain}`;
         const nowFlat = loudest < 0.004;
         if (nowFlat && flat && look === lastLook) return;
         flat = nowFlat;
@@ -105,12 +110,12 @@
         const left = (i: number) => (octave(2 * i + 1) + 0.5) * slot - bar / 2;
 
         ctx.fillStyle = ink;
-        ctx.globalAlpha = STUB_ALPHA;
+        ctx.globalAlpha = STUB_ALPHA * gain;
         ctx.beginPath();
         for (let i = 0; i < PAIRS; i++) ctx.roundRect(left(i), height - STUB, bar, STUB, STUB / 2);
         ctx.fill();
 
-        ctx.globalAlpha = BAR_ALPHA;
+        ctx.globalAlpha = BAR_ALPHA * gain;
         ctx.beginPath();
         for (let i = 0; i < PAIRS; i++) {
             const h = level[i] * room;
@@ -119,7 +124,7 @@
         }
         ctx.fill();
 
-        ctx.globalAlpha = CAP_ALPHA;
+        ctx.globalAlpha = CAP_ALPHA * gain;
         ctx.beginPath();
         for (let i = 0; i < PAIRS; i++) {
             const h = peak[i] * room;

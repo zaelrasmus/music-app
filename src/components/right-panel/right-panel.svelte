@@ -9,6 +9,7 @@
     import LyricsTab from "$components/right-panel/lyrics-tab.svelte";
     import QueueTab from "$components/right-panel/queue-tab.svelte";
     import SoundTab from "$components/right-panel/sound-tab.svelte";
+    import { adaptive } from "$lib/adaptive.svelte";
     import { coverGradient, coverSeed } from "$lib/cover";
     import { covers } from "$lib/covers.svelte";
     import { reducedMotion } from "$lib/fullscreen/motion.svelte";
@@ -71,6 +72,11 @@
      * nothing here (Spotlight lights the sung line inside the tab). It fades
      * with the tab. The close button stays in a raised header too: the lab
      * closed it from a title bar button, which this app does not have.
+     *
+     * Adaptive colour's Accents + Ambient adds a faint tint of the playing
+     * cover's colour over every tab, strongest at the top
+     * (`--adaptive-panel-tint`) and half that at the foot; it crossfades with
+     * the rest on a song change, over the Lyrics backdrop.
      *
      * Floating: Escape closes (`+layout.svelte`); a click outside does not,
      * it is a companion, not a menu.
@@ -316,6 +322,14 @@
                 : 'saturate-150'}"
             style:background-image={backdropImage}
             style:opacity={coverStrength / 100}
+            aria-hidden="true"
+        ></div>
+    {/if}
+
+    {#if adaptive.ambient}
+        <div
+            class="pointer-events-none absolute inset-0"
+            style:background-image="linear-gradient(to bottom, color-mix(in oklab, var(--adaptive-glow) var(--adaptive-panel-tint), transparent), color-mix(in oklab, var(--adaptive-glow) calc(var(--adaptive-panel-tint) / 2), transparent))"
             aria-hidden="true"
         ></div>
     {/if}

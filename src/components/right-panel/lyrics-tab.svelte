@@ -6,6 +6,7 @@
     import TimerOffIcon from "@lucide/svelte/icons/timer-off";
     import LyricsPicker from "$components/right-panel/lyrics-picker.svelte";
     import LyricsToolbar from "$components/right-panel/lyrics-toolbar.svelte";
+    import { adaptive } from "$lib/adaptive.svelte";
     import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
     import { reducedMotion } from "$lib/fullscreen/motion.svelte";
     import { lyricsStore, type LyricLine } from "$lib/lyrics.svelte";
@@ -36,6 +37,11 @@
      * wherever it is, moving with it, lit only while the view follows the
      * line. Every backdrop fades the column's top and bottom edges, so lines
      * dissolve instead of being cut.
+     *
+     * Adaptive colour's Accents light the Spotlight in the playing cover's
+     * colour (`--adaptive`, a little stronger than the foreground's light so
+     * the hue reads); the lines keep their greys. Cover, Mono and Plain are
+     * left as they are.
      */
 
     /** Where the sung line is kept, as a share of the column's height. */
@@ -47,6 +53,7 @@
     /** Spotlight's height: about three lines. */
     const SPOT_HEIGHT = 170;
     const SPOT_INK = "color-mix(in oklab, var(--foreground) 9%, transparent)";
+    const SPOT_ADAPTIVE = "color-mix(in oklab, var(--adaptive) 14%, transparent)";
 
     const showing = $derived(rightPanel.showing("lyrics"));
 
@@ -243,7 +250,7 @@
                     class="pointer-events-none absolute inset-x-0 motion-safe:transition-[top,opacity] motion-safe:duration-slow motion-safe:ease-standard"
                     style:top="{spotY - SPOT_HEIGHT / 2}px"
                     style:height="{SPOT_HEIGHT}px"
-                    style:background-image="radial-gradient(ellipse 60% 50% at 50% 50%, {SPOT_INK}, transparent)"
+                    style:background-image="radial-gradient(ellipse 60% 50% at 50% 50%, {adaptive.accents ? SPOT_ADAPTIVE : SPOT_INK}, transparent)"
                     style:opacity={synced && following && active >= 0 ? 1 : 0}
                     aria-hidden="true"
                 ></div>

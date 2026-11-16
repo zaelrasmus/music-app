@@ -1,6 +1,6 @@
 <script lang="ts">
     import { fitCanvas, reducedMotion } from "$lib/fullscreen/motion.svelte";
-    import { onSoundFrame, soundInk, useSoundFeed } from "$components/right-panel/sound/sound.svelte";
+    import { onSoundFrame, soundAccent, soundInk, useSoundFeed } from "$components/right-panel/sound/sound.svelte";
 
     /**
      * Meters, ported from the lab's `SoundMeters` (refresh S24a): an L and an
@@ -20,6 +20,8 @@
      *   the full foreground; no red or amber (Mono). Unlit segments are the
      *   faint foreground, the peak segment the full one, drawn at full height
      *   (the rest are inset 2px) so it does not vanish into the hot end.
+     *   With adaptive colour's Accents the lit segments below the hot end
+     *   are `--adaptive` instead of the muted grey.
      * - Reduced motion keeps the meters with heavier smoothing: a meter that
      *   eases is information, not decoration.
      * - The levels are scaled by `active`, so a pause empties the ladders; the
@@ -81,7 +83,9 @@
         const first = canvases[0];
         if (!first) return;
         const ink = soundInk(first);
-        const look = `${first.clientWidth}x${first.clientHeight} ${ink.foreground} ${ink.muted}`;
+        // The lit segments under the hot end.
+        const lower = soundAccent(first) ?? ink.muted;
+        const look = `${first.clientWidth}x${first.clientHeight} ${ink.foreground} ${lower}`;
         const nowEmpty =
             peaks[0] <= FLOOR + 0.5 && peaks[1] <= FLOOR + 0.5 && toDb(Math.max(shown[0], shown[1])) <= FLOOR + 0.5;
         if (nowEmpty && empty && look === lastLook) return;
@@ -109,7 +113,7 @@
                 if (s === held) {
                     ctx.fillStyle = ink.foreground;
                 } else if (at <= lit) {
-                    ctx.fillStyle = db > -12 ? ink.foreground : ink.muted;
+                    ctx.fillStyle = db > -12 ? ink.foreground : lower;
                 } else {
                     ctx.fillStyle = ink.foreground;
                     ctx.globalAlpha = 0.08;

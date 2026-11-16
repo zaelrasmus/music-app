@@ -49,6 +49,8 @@
         loop?: [number, number] | null;
         /** A half-built loop: A is marked, B is not. */
         loopPending?: number | null;
+        /** The played part's colour (a CSS colour) over the default greys: the adaptive colour. */
+        fill?: string;
         class?: string;
     }
 
@@ -65,6 +67,7 @@
         handleAtRest = false,
         loop = null,
         loopPending = null,
+        fill,
         class: className = "",
     }: Props = $props();
 
@@ -185,6 +188,7 @@
                 ? ''
                 : 'transition-[width,background-color] duration-100'}"
             style="width: {fraction * 100}%"
+            style:background-color={fill}
         ></div>
     </div>
 
