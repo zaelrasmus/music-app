@@ -170,6 +170,25 @@ D2 decides what happens to these.
   - Rows show the sorted value when not already visible; totals in days
     past 48 hours (refresh S29g).
   - Out of P3: aligning with the right panel (refresh S30b, P6).
+- **S14 Core features (P10, L26).** User: "i accept the verification and
+  and i will do some exceptions, but the exceptions will be when we reach
+  that. For now i aprove the wave 1". Four waves (the list in L26); each
+  feature its own commit, Rust tests first (RED, then GREEN), then the
+  binding, the API and the UI already built and hidden. Wave 2 migrations
+  and #14-15 get one read-only independent review each (L26). The user
+  names exceptions when each wave is reached. **Wave 1, approved:**
+  - **W1.1** Send each track's date added, last played and play count to
+    the frontend (and year / format if the core already reads them): the
+    library rows' sort detail (refresh S29g, "Show in rows: Sort detail"
+    in View) and the Details tab's rows (S10, L17).
+  - **W1.2** Create a tag without a song (a new command): Enter on a
+    search with no match creates the tag; Manage's New tag (refresh S29d).
+  - **W1.3** Each playlist's total duration and last played: the
+    Playlists index's List view columns (refresh S38c).
+  - **W1.4** Tag filters Exclude, Untagged and Exact on the library query
+    (refresh S29d-e): additive, today's Any / All unchanged; the popover's
+    exclude (minus button, right-click, `-`), Untagged row, Exact, and
+    excluded chips in the active filters strip.
 - **S13 Adaptive colour (P9, L25).** User: "i aprove the plan for p9. And
   i aprove the grey cover". Refresh S45 (a-f) on the app's palette code
   (`src/lib/fullscreen/artwork-palette.ts`, `palette.ts`):
@@ -659,7 +678,12 @@ Level / Intensity if D1 says so.
       before (seek stays 55 %). Known: coloured to grey drops at once, no
       crossfade; the light theme is untested. Evidence: check 0 errors;
       not run (T28).
-- [ ] T28 Tryout: adaptive colour.
+- [x] T28 Tryout: adaptive colour. "ok" (L26).
+- [ ] T29 (S14 W1.1, W1.3) Track and playlist facts to the frontend.
+      Route: worker.
+- [ ] T30 (S14 W1.2, W1.4) Tag creation and tag filters. Route: worker,
+      after T29.
+- [ ] T31 Tryout: wave 1.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar
       backdrop Hint, glow source, strength and reach, second spot and its
@@ -853,3 +877,14 @@ Level / Intensity if D1 says so.
   per-element switches and the 700 ms transition constant; a grey cover
   behaves like Off; no core work). User, verbatim: "i aprove the plan for
   p9. And i aprove the grey cover". Recorded as S13; T27, T28.
+- L26 User (2026-11-15) after the adaptive colour build, verbatim: "ok.
+  we can start with the decisions". Parent listed the 17 hidden features
+  in four waves: (1) track facts, create a tag, playlist duration and last
+  played, tag Exclude / Untagged / Exact; (2) pins, descriptions, per-play
+  history, likes (migrations, high risk); (3) sleep end of queue + fade,
+  custom EQ presets, scope, EQ compare / headroom, real BPM; (4) imported
+  playlist sync, undo for deleting a playlist, a real 30 s preview flag,
+  the opened search result's backdrop. Asked scope, order, and a
+  read-only review per migration. User, verbatim: "i accept the
+  verification and and i will do some exceptions, but the exceptions will
+  be when we reach that. For now i aprove the wave 1". Recorded as S14.
