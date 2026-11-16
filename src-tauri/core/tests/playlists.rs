@@ -917,3 +917,89 @@ async fn a_later_match_appends_rather_than_disturbing_the_order() {
     db.pool.close().await;
     let _ = std::fs::remove_dir_all(&base);
 }
+
+// --- what the list says about each playlist ---------------------------------
+
+async fn listed(pool: &SqlitePool, playlist: i64) -> music_core::playlists::Playlist {
+    music_core::playlists::list_playlists(pool, None, None)
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|p| p.id == playlist)
+        .unwrap()
+}
+
+async fn set_duration(pool: &SqlitePool, track: i64, secs: Option<i64>) {
+    sqlx::query("UPDATE tracks SET duration_secs = ? WHERE id = ?")
+        .bind(secs)
+        .bind(track)
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
+/// The total counts the members the way membership does: hand added only.
+#[tokio::test]
+async fn a_playlist_carries_its_total_length_and_when_it_was_put_on() {
+    let (db, base) = fixture("facts-hand").await;
+    let ids = seed_tracks(&db.pool, 3).await;
+    set_duration(&db.pool, ids[0], Some(200)).await;
+    set_duration(&db.pool, ids[1], Some(100)).await;
+    // A length nobody knows yet is left out of the sum, not counted as zero.
+    set_duration(&db.pool, ids[2], None).await;
+
+    let playlist = new_playlist(&db.pool).await;
+    add(&db.pool, playlist, &ids).await;
+
+    let found = listed(&db.pool, playlist).await;
+    assert_eq!(found.total_duration_secs, Some(300));
+    assert_eq!(found.last_played, None, "never put on");
+
+    sqlx::query("UPDATE playlists SET last_played = 1750000000 WHERE id = ?")
+        .bind(playlist)
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(listed(&db.pool, playlist).await.last_played, Some(1_750_000_000));
+
+    // The single-playlist path agrees with the list.
+    let detail =
+        music_core::playlists::get_playlist(&db.pool, playlist, None, None, None, None, None)
+            .await
+            .unwrap();
+    assert_eq!(detail.playlist.total_duration_secs, Some(300));
+    assert_eq!(detail.playlist.last_played, Some(1_750_000_000));
+
+    // Nothing to add up is unknown, not zero.
+    let empty = new_playlist(&db.pool).await;
+    assert_eq!(listed(&db.pool, empty).await.total_duration_secs, None);
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// An artist collection's total follows its rule and what the user took out.
+#[tokio::test]
+async fn an_artist_collection_totals_what_its_rule_admits() {
+    let (db, base) = fixture("facts-rule").await;
+    let ids = seed_remote(&db.pool, "ivycomb", &["Y2K", "Strays"]).await;
+    set_duration(&db.pool, ids[0], Some(200)).await;
+    set_duration(&db.pool, ids[1], Some(100)).await;
+
+    let playlist = new_playlist(&db.pool).await;
+    rule(&db.pool, playlist, "ivycomb").await;
+    assert_eq!(listed(&db.pool, playlist).await.total_duration_secs, Some(300));
+
+    sqlx::query("INSERT INTO playlist_excluded_tracks (playlist_id, track_id) VALUES (?, ?)")
+        .bind(playlist)
+        .bind(ids[0])
+        .execute(&db.pool)
+        .await
+        .unwrap();
+    let found = listed(&db.pool, playlist).await;
+    assert_eq!(found.track_count, 1);
+    assert_eq!(found.total_duration_secs, Some(100));
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}

@@ -28,4 +28,19 @@ remoteThumbnailUrl: string | null,
  * played or queued but never explicitly kept -- it still exists, and is
  * still in history, but the library does not list it.
  */
-inLibrary: boolean, };
+inLibrary: boolean, 
+/**
+ * When it joined the library, in Unix seconds. Reset when a streamed
+ * track is kept, so it means "added", not "first seen".
+ */
+dateAdded: number, 
+/**
+ * When it was last really listened to (30 s, or to its end), in Unix
+ * seconds.
+ * `None` if it never has been.
+ */
+lastPlayed: number | null, 
+/**
+ * How many times it has been listened to, by the same rule.
+ */
+playCount: number, };

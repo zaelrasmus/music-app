@@ -32,6 +32,15 @@ pub struct Track {
     /// played or queued but never explicitly kept -- it still exists, and is
     /// still in history, but the library does not list it.
     pub in_library: bool,
+    /// When it joined the library, in Unix seconds. Reset when a streamed
+    /// track is kept, so it means "added", not "first seen".
+    pub date_added: i64,
+    /// When it was last really listened to (30 s, or to its end), in Unix
+    /// seconds.
+    /// `None` if it never has been.
+    pub last_played: Option<i64>,
+    /// How many times it has been listened to, by the same rule.
+    pub play_count: i64,
 }
 
 /// Fills in what a saved remote track never learned about its artist.
@@ -161,7 +170,7 @@ pub async fn artist_link_for(
 pub async fn list_tracks(pool: &SqlitePool) -> Result<Vec<Track>, String> {
     sqlx::query_as(
         "SELECT id, source, title, artist, album, duration_secs, state, cover_key, in_library, \
-         remote_thumbnail_url \
+         remote_thumbnail_url, date_added, last_played, play_count \
          FROM tracks WHERE in_library = 1 ORDER BY artist, album, title",
     )
     .fetch_all(pool)
@@ -177,7 +186,7 @@ pub async fn list_tracks(pool: &SqlitePool) -> Result<Vec<Track>, String> {
 /// track working, so nothing would look wrong.
 pub(crate) const TRACK_BY_ID: &str =
     "SELECT id, source, title, artist, album, duration_secs, state, cover_key, in_library, \
-     remote_thumbnail_url \
+     remote_thumbnail_url, date_added, last_played, play_count \
      FROM tracks WHERE id = ?";
 
 /// One track by id, whether or not the library lists it.
@@ -219,7 +228,7 @@ pub async fn recently_played(pool: &SqlitePool, limit: Option<u32>) -> Result<Ve
 
     sqlx::query_as(
         "SELECT id, source, title, artist, album, duration_secs, state, cover_key, in_library, \
-         remote_thumbnail_url \
+         remote_thumbnail_url, date_added, last_played, play_count \
          FROM tracks WHERE last_played IS NOT NULL \
          ORDER BY last_played DESC LIMIT ?",
     )

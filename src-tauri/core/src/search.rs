@@ -113,7 +113,8 @@ pub struct ArtistGroup {
 
 const TRACK_COLUMNS: &str =
     "SELECT t.id, t.source, t.title, t.artist, t.album, t.duration_secs, t.state, t.cover_key, \
-     t.in_library, t.remote_thumbnail_url FROM tracks t";
+     t.in_library, t.remote_thumbnail_url, t.date_added, t.last_played, t.play_count \
+     FROM tracks t";
 
 /// Turns what the user typed into an FTS5 expression.
 ///
@@ -244,7 +245,7 @@ pub async fn query(
 pub async fn group_by_artist(pool: &SqlitePool) -> Result<Vec<ArtistGroup>, String> {
     let tracks: Vec<Track> = sqlx::query_as(
         "SELECT t.id, t.source, t.title, t.artist, t.album, t.duration_secs, t.state, t.cover_key,
-                t.in_library, t.remote_thumbnail_url
+                t.in_library, t.remote_thumbnail_url, t.date_added, t.last_played, t.play_count
          FROM tracks t
          WHERE t.in_library = 1
          ORDER BY LOWER(COALESCE(NULLIF(TRIM(t.artist), ''), 'Unknown Artist')),

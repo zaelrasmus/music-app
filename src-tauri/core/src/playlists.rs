@@ -29,6 +29,11 @@ pub struct Playlist {
     /// square, so the shape can never disagree with the behaviour.
     #[sqlx(skip)]
     pub artist_rules: Vec<ArtistRule>,
+    /// The members' lengths added up, in seconds. `None` when none is known.
+    pub total_duration_secs: Option<i64>,
+    /// When this list was last put on, in Unix seconds; `None` if never.
+    /// A play of the playlist, not of a song that happens to be in it.
+    pub last_played: Option<i64>,
 }
 
 /// One name that counts as a playlist's artist.
@@ -122,15 +127,21 @@ impl PlaylistSort {
     }
 }
 
-/// How many tracks a playlist really holds, as SQL, correlated on `p.id`.
+/// An aggregate over a playlist's real members, as SQL, correlated on `p.id`.
+///
+/// A macro rather than a function so each use stays a `&'static str`, and so
+/// the count and the total length can never disagree about who is a member.
 ///
 /// The `CASE` is a fast path, not a micro-optimisation: without rules the
 /// answer is a two-row lookup in `playlist_tracks`, and taking the general
 /// branch would scan every track in the library once per playlist just to
 /// discover that none of them qualify.
-const MEMBER_COUNT: &str = "
+macro_rules! member_aggregate {
+    ($aggregate:literal, $alias:literal) => {
+        concat!(
+            "
     CASE WHEN EXISTS (SELECT 1 FROM playlist_artist_rules r WHERE r.playlist_id = p.id)
-         THEN (SELECT COUNT(*) FROM tracks t
+         THEN (SELECT ", $aggregate, " FROM tracks t
                LEFT JOIN playlist_tracks pt
                       ON pt.track_id = t.id AND pt.playlist_id = p.id
                WHERE ((pt.track_id IS NOT NULL AND pt.by_rule = 0)
@@ -140,9 +151,21 @@ const MEMBER_COUNT: &str = "
                                   WHERE playlist_id = p.id)))
                  AND t.id NOT IN (SELECT track_id FROM playlist_excluded_tracks
                                   WHERE playlist_id = p.id))
-         ELSE (SELECT COUNT(*) FROM playlist_tracks pt
+         ELSE (SELECT ", $aggregate, " FROM playlist_tracks pt
+               JOIN tracks t ON t.id = pt.track_id
                WHERE pt.playlist_id = p.id AND pt.by_rule = 0)
-    END AS track_count";
+    END AS ", $alias
+        )
+    };
+}
+
+/// How many tracks a playlist really holds.
+const MEMBER_COUNT: &str = member_aggregate!("COUNT(*)", "track_count");
+
+/// How long a playlist plays, in seconds. `SUM` skips a length nobody knows
+/// yet, so the total can run short but never invents time; with no known
+/// length at all it is NULL, which the list shows as nothing rather than 0:00.
+const MEMBER_DURATION: &str = member_aggregate!("SUM(t.duration_secs)", "total_duration_secs");
 
 /// How a track's artist is identified for matching, as SQL.
 ///
@@ -299,7 +322,8 @@ pub async fn list_playlists(
         .order_by(direction.unwrap_or(crate::search::Direction::Desc));
 
     let mut query: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
-        "SELECT p.id, p.name, p.cover_key, p.created_at, p.source, p.source_url, {MEMBER_COUNT}
+        "SELECT p.id, p.name, p.cover_key, p.created_at, p.source, p.source_url, p.last_played,
+                {MEMBER_COUNT}, {MEMBER_DURATION}
          FROM playlists p{order}"
     ));
 
@@ -367,7 +391,8 @@ pub async fn playlist_tracks(
     // `LEFT JOIN` rather than `JOIN`, so a track admitted only by a rule still
     // appears -- and `pt.position` being NULL is exactly what marks it as one.
     let mut query: QueryBuilder<Sqlite> = QueryBuilder::new(
-        "SELECT t.id, t.source, t.title, t.artist, t.album, t.duration_secs, t.state, t.cover_key, t.in_library, t.remote_thumbnail_url
+        "SELECT t.id, t.source, t.title, t.artist, t.album, t.duration_secs, t.state, t.cover_key, t.in_library, t.remote_thumbnail_url,
+                t.date_added, t.last_played, t.play_count
          FROM tracks t
          LEFT JOIN playlist_tracks pt
                 ON pt.track_id = t.id AND pt.playlist_id = ",
@@ -650,7 +675,8 @@ pub async fn reorder_playlist_track(
 
 async fn load_playlist(pool: &sqlx::SqlitePool, playlist_id: i64) -> Result<Playlist, String> {
     let mut query: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
-        "SELECT p.id, p.name, p.cover_key, p.created_at, p.source, p.source_url, {MEMBER_COUNT}
+        "SELECT p.id, p.name, p.cover_key, p.created_at, p.source, p.source_url, p.last_played,
+                {MEMBER_COUNT}, {MEMBER_DURATION}
          FROM playlists p
          WHERE p.id = "
     ));

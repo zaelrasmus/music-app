@@ -29,4 +29,13 @@ sourceUrl: string | null,
  * collection -- which is also what the UI draws as a circle rather than a
  * square, so the shape can never disagree with the behaviour.
  */
-artistRules: Array<ArtistRule>, };
+artistRules: Array<ArtistRule>, 
+/**
+ * The members' lengths added up, in seconds. `None` when none is known.
+ */
+totalDurationSecs: number | null, 
+/**
+ * When this list was last put on, in Unix seconds; `None` if never.
+ * A play of the playlist, not of a song that happens to be in it.
+ */
+lastPlayed: number | null, };
