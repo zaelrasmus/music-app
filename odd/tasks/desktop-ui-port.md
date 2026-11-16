@@ -1039,3 +1039,8 @@ Level / Intensity if D1 says so.
   presets and the sleep timer's end of queue + fade; the scope waits for
   the user's answer after the parent explains it. The wave 2 tryout (T36)
   was not reported on.
+- L30 Parent explained the scope (the waveform drawn live; needs the core
+  to send raw samples; decorative; recommended deferring). User,
+  verbatim: "ok, i decide scope stays too. And before we continue, you can
+  tell me the wave 4?". Wave 3 = custom EQ presets, sleep end of queue +
+  fade, scope.
