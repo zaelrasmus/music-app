@@ -17,6 +17,7 @@
     import { library } from "$lib/library.svelte";
     import { trackStore } from "$lib/tracks.svelte";
     import SettingsChoice from "$components/settings-choice.svelte";
+    import AppearanceColour from "$components/appearance-colour.svelte";
     import AppearanceTitlebar from "$components/appearance-titlebar.svelte";
     import AppearanceSidebar from "$components/appearance-sidebar.svelte";
     import AppearancePlayerBar from "$components/appearance-player-bar.svelte";
@@ -233,6 +234,7 @@
                     value={userPrefersMode.current}
                     onchoose={(id) => (id === "system" ? resetMode() : setMode(id))}
                 />
+                <AppearanceColour />
                 <AppearanceTitlebar />
                 <AppearanceSidebar />
                 <AppearancePlayerBar />

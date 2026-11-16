@@ -20,8 +20,12 @@
 	import { player } from "$lib/player.svelte";
 	import { lyricsStore } from "$lib/lyrics.svelte";
 	import { selection } from "$lib/selection.svelte";
+	import { adaptive, useAdaptiveColour } from "$lib/adaptive.svelte";
 
 	const { children } = $props();
+
+	/** The playing cover's colour, published on the document root for the playback places. */
+	useAdaptiveColour();
 
 	/**
 	 * Lyrics belong to a track, so changing tracks invalidates them.
@@ -67,6 +71,7 @@
 		void titlebar.restore();
 		void playerBar.restore();
 		void rightPanel.restore();
+		void adaptive.restore();
 
 		return () => {
 			chromeReady.then((stop) => stop());
