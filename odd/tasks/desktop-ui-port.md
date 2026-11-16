@@ -679,8 +679,20 @@ Level / Intensity if D1 says so.
       crossfade; the light theme is untested. Evidence: check 0 errors;
       not run (T28).
 - [x] T28 Tryout: adaptive colour. "ok" (L26).
-- [ ] T29 (S14 W1.1, W1.3) Track and playlist facts to the frontend.
-      Route: worker.
+- [x] T29 (S14 W1.1, W1.3) Track and playlist facts to the frontend.
+      Route: worker, mwikxivx-3-2dr6. No migration: `date_added`,
+      `last_played`, `play_count` (migration 0002) and the playlist's
+      `last_played` (0017) already existed; the playlist total is a
+      `SUM` sharing the member count's rules. Year and format are not
+      stored by the core: not sent, not built. RED: compile errors on the
+      missing fields; GREEN: track_facts 1, playlists 25. Shown: the
+      library rows' sort detail with "Sort detail" in View (key
+      `libraryShowDetail`, on), Details tab Plays / Added (library tracks
+      only) / Last played, the index List view's Duration and Last played.
+      Known: plays and last played refresh only when the library reloads;
+      Android builds untested here (needs the NDK; its FFI copies fields
+      by name and does not get the new facts). Commits: the core for both
+      features in one (they share `playlists.rs`), then each UI.
 - [ ] T30 (S14 W1.2, W1.4) Tag creation and tag filters. Route: worker,
       after T29.
 - [ ] T31 Tryout: wave 1.

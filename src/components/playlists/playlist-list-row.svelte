@@ -2,6 +2,8 @@
     import CoverArt from "$components/cover-art.svelte";
     import CoverPlay from "./cover-play.svelte";
     import NameField from "./name-field.svelte";
+    import { formatLibraryTotal } from "$components/library/total";
+    import { ago, daysSince } from "$components/library/when";
     import PlaylistMenu from "./playlist-menu.svelte";
     import { drawsAsArtist, type Playlist } from "$lib/playlists.svelte";
     import { KIND_LABELS, playlistKind } from "$lib/sidebar.svelte";
@@ -11,13 +13,16 @@
      * `PlaylistListRow`, laid out like a library row (40px cover, 13px name
      * over a muted 11px line, muted 12px columns, the row's fill under the
      * pointer): cover, the name over its kind (where a track row has its
-     * artist), songs, then ⋯ in the end slot. Same behaviour as a card: the
-     * row is one button that opens the playlist (`data-nav`, Enter opens,
-     * Space plays), Play over the cover under the pointer (the playing
-     * playlist's bars there at rest), ⋯, Rename in place.
+     * artist), songs, duration, last played, then ⋯ in the end slot. Same
+     * behaviour as a card: the row is one button that opens the playlist
+     * (`data-nav`, Enter opens, Space plays), Play over the cover under the
+     * pointer (the playing playlist's bars there at rest), ⋯, Rename in place.
      *
-     * The lab's Duration and Last played columns are not here: the core's
-     * playlist record has neither (P10).
+     * A value the core does not have leaves its cell empty, the column kept so
+     * the rows still line up: no known length, or never put on since the core
+     * began counting (a playlist played before that reads as unknown, not as
+     * "Never played"). Columns drop as the row narrows (a container query):
+     * last played first, then the duration; the name always keeps its room.
      */
     interface Props {
         playlist: Playlist;
@@ -39,8 +44,19 @@
     const artist = $derived(drawsAsArtist(playlist));
     const kind = $derived(KIND_LABELS[playlistKind(playlist)]);
     const songs = $derived(`${playlist.trackCount} ${playlist.trackCount === 1 ? "song" : "songs"}`);
+    const duration = $derived(
+        playlist.totalDurationSecs === null ? null : formatLibraryTotal(playlist.totalDurationSecs),
+    );
+    /** "Played today", "Played 3 days ago" (the lab's `lastPlayedText`). */
+    const played = $derived.by(() => {
+        if (playlist.lastPlayed === null) return null;
+        const days = daysSince(playlist.lastPlayed);
+        return days < 1 ? "Played today" : days < 2 ? "Played yesterday" : `Played ${ago(days).toLowerCase()}`;
+    });
 </script>
 
+<!-- The query's container: a box cannot query its own width. -->
+<div class="row-box">
 <div class="row" class:from>
     <button
         type="button"
@@ -81,17 +97,24 @@
         <span class="kind" aria-hidden="true">{kind}</span>
     </span>
     <span class="cell" aria-hidden="true">{songs}</span>
+    <span class="cell duration" aria-hidden="true">{duration ?? ""}</span>
+    <span class="cell played" aria-hidden="true">{played ?? ""}</span>
 
     <span class="more">
         <PlaylistMenu name={playlist.name} onrename={onrenamestart} {ondelete} />
     </span>
 </div>
+</div>
 
 <style>
+    .row-box {
+        container: playlist-row / inline-size;
+    }
+
     .row {
         position: relative;
         display: grid;
-        grid-template-columns: 40px minmax(0, 1fr) 80px 32px;
+        grid-template-columns: 40px minmax(0, 1fr) 80px 96px 136px 32px;
         align-items: center;
         column-gap: 12px;
         border-radius: 8px;
@@ -213,5 +236,25 @@
     .more :global(.pill.open) {
         background: var(--accent);
         color: var(--foreground);
+    }
+
+    @container playlist-row (max-width: 560px) {
+        .row {
+            grid-template-columns: 40px minmax(0, 1fr) 80px 96px 32px;
+        }
+
+        .played {
+            display: none;
+        }
+    }
+
+    @container playlist-row (max-width: 440px) {
+        .row {
+            grid-template-columns: 40px minmax(0, 1fr) 80px 32px;
+        }
+
+        .duration {
+            display: none;
+        }
     }
 </style>
