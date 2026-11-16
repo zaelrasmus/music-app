@@ -55,14 +55,21 @@ export const clearPlaylistCover = (playlistId: number) =>
 
 // --- search ----------------------------------------------------------------
 
-/** Text search and tag filtering in one query; `null` search matches everything. */
+/**
+ * Text search and tag filtering in one query; `null` search matches everything.
+ * `excludeTagIds` leaves out songs carrying any of them; `untagged` keeps only
+ * songs with no tag (included tags then do not count).
+ */
 export const queryLibrary = (
   search: string | null,
   tagIds: number[],
   mode: TagMode | null,
   sort: Sort | null,
   direction: Direction | null,
-) => call<Track[]>("query_library", { search, tagIds, mode, sort, direction });
+  excludeTagIds: number[] = [],
+  untagged = false,
+) =>
+  call<Track[]>("query_library", { search, tagIds, mode, sort, direction, excludeTagIds, untagged });
 export const groupTracksByArtist = () => call<ArtistGroup[]>("group_tracks_by_artist");
 
 // --- tags ------------------------------------------------------------------
@@ -70,6 +77,8 @@ export const groupTracksByArtist = () => call<ArtistGroup[]>("group_tracks_by_ar
 /** Creates the tag by name when it does not exist yet. */
 export const assignTag = (trackId: number, name: string) =>
   call<Tag>("assign_tag", { trackId, name });
+/** A tag with no song yet; a name already taken returns that tag. */
+export const createTag = (name: string) => call<Tag>("create_tag", { name });
 export const removeTagFromTrack = (trackId: number, tagId: number) =>
   call("remove_tag_from_track", { trackId, tagId });
 export const listTags = () => call<Tag[]>("list_tags");

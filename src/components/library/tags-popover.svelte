@@ -3,12 +3,20 @@
      * Whose tag filter the popover and the active filters strip drive: the
      * library's (`libraryView`, the default) or the open playlist's
      * (`playlistStore`), so a playlist's tags never narrow the library.
+     *
+     * Leaving tags out, Untagged and Exact are the library query's only
+     * (P10): a source without `toggleExclude` and `toggleUntagged` gets
+     * include rows and Any / All, as before.
      */
     export type TagFilterSource = {
         readonly selectedTagIds: number[];
-        readonly mode: "all" | "any";
+        readonly excludedTagIds?: number[];
+        readonly untagged?: boolean;
+        readonly mode: TagMode;
         toggleTag(tagId: number): void;
-        setMode(mode: "all" | "any"): void;
+        toggleExclude?(tagId: number): void;
+        toggleUntagged?(): void;
+        setMode(mode: TagMode): void;
         clearTags(): void;
         dropTag(tagId: number): void;
     };
@@ -16,12 +24,16 @@
 
 <script lang="ts">
     import { tick } from "svelte";
+    import type { TagMode } from "$lib/bindings/TagMode";
     import { libraryView } from "$lib/library-view.svelte";
     import { tagStore, type Tag } from "$lib/tags.svelte";
+    import { trackStore } from "$lib/tracks.svelte";
     import { tagHue } from "$lib/tag-colors";
     import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
     import CheckIcon from "@lucide/svelte/icons/check";
+    import MinusIcon from "@lucide/svelte/icons/minus";
     import PencilIcon from "@lucide/svelte/icons/pencil";
+    import PlusIcon from "@lucide/svelte/icons/plus";
     import SearchIcon from "@lucide/svelte/icons/search";
     import Settings2Icon from "@lucide/svelte/icons/settings-2";
     import SparklesIcon from "@lucide/svelte/icons/sparkles";
@@ -30,23 +42,26 @@
 
     /**
      * The library's Tags pill and popover (refresh S29d), ported from the
-     * lab's `TagsPopover` with what the core query answers (port S9, core B):
-     * Any / All with a line saying what it means, a tag search, then one row
-     * per tag with a box, its colour dot, its name and its song count. A
-     * click includes a tag or takes it back out; Enter in the search includes
-     * the tag it names, or the one tag left.
+     * lab's `TagsPopover`: Any / All / Exact with a line saying what it
+     * means, a tag search, Untagged, then one row per tag with a box, its
+     * colour dot, its name and its song count. A click includes a tag or
+     * takes it back out; Enter in the search includes the tag it names, or
+     * the one tag left, or creates the tag when nothing is named so (as the
+     * lab, it is created, not included).
      *
-     * Not here until the core filters by them (P10): leaving a tag out,
-     * Untagged and Exact. Not here until the core can create a tag on its own
-     * (P10): creating one from the search.
+     * Leaving a tag out is visible, not only on right-click: the count's slot
+     * shows a minus button while the row is hovered or focused; right-click
+     * and the `-` key do the same. A left-out tag's box shows a minus and its
+     * name is struck. Untagged is exclusive with included tags. A playlist's
+     * filter has none of these (see `TagFilterSource`).
      *
      * Manage ("Manage" in the footer) turns the same popover into the tag
      * manager, so tags no longer live only in Settings: rename inline (click
      * the name or the pencil; Enter keeps, Escape or an invalid name puts
      * the old one back), colour swatches with Automatic, and delete with
      * Undo (`tagStore.deleteLater`: the tag goes at once, the delete runs
-     * when the undo notice closes). No new tag until the core can create one
-     * (P10). Escape leaves a rename first, then closes.
+     * when the undo notice closes), and a new tag from the search field
+     * (Enter or "Create"). Escape leaves a rename first, then closes.
      *
      * Compact (refresh S34c, a constant): the pill is the tag icon alone, a
      * count badge on its corner while tags filter (laid over the pill, so the
@@ -74,27 +89,48 @@
     let pop = $state<HTMLElement | null>(null);
     let field = $state<HTMLInputElement | null>(null);
 
-    /** Selected ids that still name a shown tag (a deleted one drops out). */
-    const active = $derived(
-        filter.selectedTagIds.filter((id) => tagStore.shown.some((t) => t.id === id)),
+    /** Whether this filter can leave tags out, pick Untagged and match Exact. */
+    const full = $derived(filter.toggleExclude !== undefined && filter.toggleUntagged !== undefined);
+
+    /** Ids that still name a shown tag (a deleted one drops out). */
+    const shownIds = $derived(new Set(tagStore.shown.map((t) => t.id)));
+    const active = $derived(filter.selectedTagIds.filter((id) => shownIds.has(id)));
+    const left = $derived((filter.excludedTagIds ?? []).filter((id) => shownIds.has(id)));
+    const untagged = $derived(filter.untagged ?? false);
+    const activeCount = $derived(active.length + left.length + (untagged ? 1 : 0));
+    const name = $derived(activeCount > 0 ? `Tags, ${activeCount} filtering` : "Tags");
+
+    /** Library songs with no tag at all, as the query counts them. */
+    const untaggedCount = $derived(
+        trackStore.tracks.reduce((n, t) => n + (tagStore.byTrack.has(t.id) ? 0 : 1), 0),
     );
-    const name = $derived(active.length > 0 ? `Tags, ${active.length} filtering` : "Tags");
 
     const needle = $derived(search.trim().toLowerCase());
     const visible = $derived(
         tagStore.shown.filter((t) => needle === "" || t.name.toLowerCase().includes(needle)),
     );
+    /** The tag the search names exactly, case and surrounding space aside. */
+    const named = $derived(tagStore.shown.find((t) => t.name.toLowerCase() === needle));
+    const canCreate = $derived(needle !== "" && !named);
+    let creating = $state(false);
+    const showUntagged = $derived(full && !manage && (needle === "" || "untagged".includes(needle)));
 
-    const matches: { value: "any" | "all"; label: string }[] = [
+    const matches = $derived<{ value: TagMode; label: string }[]>([
         { value: "any", label: "Any" },
         { value: "all", label: "All" },
-    ];
+        ...(full ? [{ value: "exact" as const, label: "Exact" }] : []),
+    ]);
 
-    const meaning = $derived(
-        filter.mode === "any"
-            ? "Songs with at least one checked tag."
-            : "Songs with every checked tag.",
-    );
+    const meaning = $derived.by(() => {
+        if (untagged) return "Songs with no tags at all.";
+        const base =
+            filter.mode === "any"
+                ? "Songs with at least one checked tag"
+                : filter.mode === "all"
+                  ? "Songs with every checked tag"
+                  : "Songs with exactly the checked tags, no others";
+        return left.length > 0 ? `${base}, minus the struck ones.` : `${base}.`;
+    });
 
     async function show() {
         open = true;
@@ -155,13 +191,27 @@
     }
 
     function onFieldKeydown(event: KeyboardEvent) {
-        if (event.key !== "Enter" || manage) return;
+        if (event.key !== "Enter") return;
         event.preventDefault();
-        const exact = tagStore.shown.find((t) => t.name.toLowerCase() === needle);
-        const target = exact ?? (visible.length === 1 ? visible[0] : null);
-        if (!target) return;
-        filter.toggleTag(target.id);
-        search = "";
+        if (manage) {
+            if (canCreate) void create();
+            return;
+        }
+        const target = named ?? (visible.length === 1 ? visible[0] : null);
+        if (target) {
+            filter.toggleTag(target.id);
+            search = "";
+        } else if (canCreate) void create();
+    }
+
+    /** The search's name as a new tag; the field empties once the core has it. */
+    async function create() {
+        if (creating) return;
+        creating = true;
+        const tag = await tagStore.create(search);
+        creating = false;
+        if (tag) search = "";
+        field?.focus({ preventScroll: true });
     }
 
     function focusName(id: number | null) {
@@ -214,6 +264,15 @@
         tagStore.deleteLater(tag);
     }
 
+    /** `-` (as the lab, also `x` and Delete) leaves the focused tag out, or takes it back. */
+    function onRowKeydown(event: KeyboardEvent, tag: Tag) {
+        if (!filter.toggleExclude) return;
+        if (event.key === "-" || event.key === "x" || event.key === "Delete") {
+            event.preventDefault();
+            filter.toggleExclude(tag.id);
+        }
+    }
+
     function count(n: number) {
         return n.toLocaleString("en-US");
     }
@@ -223,23 +282,75 @@
 
 {#snippet filterRow(tag: Tag)}
     {@const checked = filter.selectedTagIds.includes(tag.id)}
-    <div class="row">
+    {@const out = left.includes(tag.id)}
+    <div class="row" class:excluded={out}>
         <button
             type="button"
             class="main"
             data-tag-main
             aria-pressed={checked}
-            aria-label="{tag.name}, {count(tag.trackCount)} songs"
+            aria-label="{tag.name}, {count(tag.trackCount)} songs{out ? ', left out' : ''}"
             onclick={() => filter.toggleTag(tag.id)}
+            oncontextmenu={(e) => {
+                if (!filter.toggleExclude) return;
+                e.preventDefault();
+                filter.toggleExclude(tag.id);
+            }}
+            onkeydown={(e) => onRowKeydown(e, tag)}
         >
-            <span class="box" class:on={checked}>
-                {#if checked}<CheckIcon class="size-3" stroke-width={3} />{/if}
+            <span class="box" class:on={checked} class:off={out}>
+                {#if checked}
+                    <CheckIcon class="size-3" stroke-width={3} />
+                {:else if out}
+                    <MinusIcon class="size-3" stroke-width={3} />
+                {/if}
             </span>
             <span class="dot" style:--tag-h={tagHue(tag.id, tag.color)} aria-hidden="true"></span>
             <span class="name">{tag.name}</span>
         </button>
-        <span class="count">{count(tag.trackCount)}</span>
+        {#if full}
+            <!-- One slot, two things, as on a track row: the count at rest, the minus on hover. -->
+            <span class="slot">
+                <span class="count">{count(tag.trackCount)}</span>
+                <button
+                    type="button"
+                    class="exclude"
+                    class:pressed={out}
+                    tabindex="-1"
+                    aria-label={out ? `Stop leaving out ${tag.name}` : `Leave out ${tag.name}`}
+                    title={out ? "Stop leaving out" : "Leave out songs with this tag"}
+                    onclick={() => filter.toggleExclude?.(tag.id)}
+                >
+                    <MinusIcon class="size-3.5" stroke-width={2.4} />
+                </button>
+            </span>
+        {:else}
+            <span class="count">{count(tag.trackCount)}</span>
+        {/if}
     </div>
+{/snippet}
+
+{#snippet untaggedRow()}
+    <div class="row">
+        <button
+            type="button"
+            class="main"
+            data-tag-main
+            aria-pressed={untagged}
+            aria-label="Untagged, {count(untaggedCount)} songs"
+            onclick={() => filter.toggleUntagged?.()}
+        >
+            <span class="box" class:on={untagged}>
+                {#if untagged}<CheckIcon class="size-3" stroke-width={3} />{/if}
+            </span>
+            <span class="dot hollow" aria-hidden="true"></span>
+            <span class="name italic">Untagged</span>
+        </button>
+        <span class="slot"><span class="count">{count(untaggedCount)}</span></span>
+    </div>
+    {#if visible.length > 0}
+        <div class="bg-border mx-2 my-1 h-px" role="separator"></div>
+    {/if}
 {/snippet}
 
 {#snippet manageRow(tag: Tag)}
@@ -356,8 +467,8 @@
         onclick={() => (open ? close(false) : show())}
     >
         <TagIcon class="size-4" />
-        {#if active.length > 0}
-            <span class="badge" aria-hidden="true">{active.length}</span>
+        {#if activeCount > 0}
+            <span class="badge" aria-hidden="true">{activeCount}</span>
         {/if}
     </button>
 
@@ -387,7 +498,12 @@
                 </div>
             {:else}
                 <div class="px-2 pt-2">
-                    <div class="segmented" role="radiogroup" aria-label="Songs must match">
+                    <div
+                        class="segmented"
+                        style:--choices={matches.length}
+                        role="radiogroup"
+                        aria-label="Songs must match"
+                    >
                         {#each matches as option (option.value)}
                             {@const checked = filter.mode === option.value}
                             <button
@@ -395,6 +511,7 @@
                                 role="radio"
                                 aria-checked={checked}
                                 class:checked
+                                disabled={untagged}
                                 onclick={() => filter.setMode(option.value)}
                             >
                                 {option.label}
@@ -403,7 +520,7 @@
                     </div>
                     <p class="text-muted-foreground mt-1.5 flex items-baseline gap-2 px-1 text-[11px] leading-snug">
                         <span class="flex-1">{meaning}</span>
-                        {#if active.length > 0}
+                        {#if activeCount > 0}
                             <button type="button" class="link" onclick={() => filter.clearTags()}>Clear</button>
                         {/if}
                     </p>
@@ -411,18 +528,25 @@
             {/if}
 
             <div class="field-wrap relative px-2 pt-2 pb-1.5">
-                <SearchIcon class="field-icon size-3.5" />
+                {#if manage}
+                    <PlusIcon class="field-icon size-3.5" />
+                {:else}
+                    <SearchIcon class="field-icon size-3.5" />
+                {/if}
                 <input
                     bind:this={field}
                     bind:value={search}
                     class="search"
-                    placeholder="Search tags…"
-                    aria-label="Search tags"
+                    placeholder={manage ? "New tag, or search…" : "Search tags…"}
+                    aria-label={manage ? "New tag or search" : "Search tags"}
                     onkeydown={onFieldKeydown}
                 />
             </div>
 
             <div class="list" role="group" aria-label="Tags">
+                {#if showUntagged}
+                    {@render untaggedRow()}
+                {/if}
                 {#each visible as tag (tag.id)}
                     {#if manage}
                         {@render manageRow(tag)}
@@ -431,13 +555,20 @@
                     {/if}
                 {/each}
 
-                {#if tagStore.shown.length === 0}
+                {#if canCreate}
+                    <button
+                        type="button"
+                        class="create"
+                        data-tag-main
+                        disabled={creating}
+                        onclick={() => void create()}
+                    >
+                        <PlusIcon class="size-3.5" />
+                        Create “{search.trim()}”
+                    </button>
+                {:else if visible.length === 0 && !showUntagged}
                     <p class="text-muted-foreground px-3 py-2 text-[12px]">
-                        No tags yet. Add one from the ⋯ menu on any song.
-                    </p>
-                {:else if visible.length === 0}
-                    <p class="text-muted-foreground px-3 py-2 text-[12px]">
-                        No tag is called “{search.trim()}”.
+                        No tags yet. Type a name to create one.
                     </p>
                 {/if}
             </div>
@@ -447,7 +578,13 @@
                     <span class="flex-1">Deleting a tag takes it off every song. The songs stay.</span>
                     <button type="button" class="link strong" onclick={() => setManage(false)}>Done</button>
                 {:else}
-                    <span class="flex-1">Click a tag to include it.</span>
+                    {#if full}
+                        <span class="flex-1">
+                            Click to include · <span class="out">right-click</span> or <kbd>−</kbd> to leave out
+                        </span>
+                    {:else}
+                        <span class="flex-1">Click a tag to include it.</span>
+                    {/if}
                     <button
                         type="button"
                         class="link strong inline-flex items-center gap-1"
@@ -495,7 +632,7 @@
 
     .segmented {
         display: grid;
-        grid-template-columns: repeat(2, 1fr);
+        grid-template-columns: repeat(var(--choices, 2), 1fr);
         gap: 2px;
         border-radius: 8px;
         background: color-mix(in oklch, var(--foreground) 6%, transparent);
@@ -513,8 +650,13 @@
             color 120ms var(--ease-standard);
     }
 
-    .segmented button:hover {
+    .segmented button:hover:not(:disabled) {
         color: var(--foreground);
+    }
+
+    /* Untagged: no tag to match, so the match has nothing to say. */
+    .segmented button:disabled {
+        opacity: 0.45;
     }
 
     .segmented button.checked {
@@ -617,12 +759,24 @@
         color: var(--background);
     }
 
+    /* Leaving out is the one negative here: the app's destructive red. */
+    .box.off {
+        border-color: var(--destructive);
+        background: color-mix(in oklch, var(--destructive) 18%, transparent);
+        color: var(--destructive);
+    }
+
     .dot {
         width: 8px;
         height: 8px;
         flex-shrink: 0;
         border-radius: 999px;
         background: oklch(0.7 0.15 var(--tag-h));
+    }
+
+    .dot.hollow {
+        background: transparent;
+        box-shadow: inset 0 0 0 1.5px color-mix(in oklch, var(--foreground) 35%, transparent);
     }
 
     .name {
@@ -632,12 +786,59 @@
         white-space: nowrap;
     }
 
+    .excluded .name {
+        color: var(--muted-foreground);
+        text-decoration: line-through;
+    }
+
     .count {
         flex-shrink: 0;
         padding-right: 4px;
         font-size: 11px;
         color: var(--muted-foreground);
         font-variant-numeric: tabular-nums;
+        transition: opacity 120ms var(--ease-standard);
+    }
+
+    .slot {
+        display: grid;
+        width: 40px;
+        flex-shrink: 0;
+        justify-items: end;
+    }
+
+    .slot > * {
+        grid-area: 1 / 1;
+    }
+
+    .exclude {
+        display: grid;
+        width: 24px;
+        height: 24px;
+        place-items: center;
+        border-radius: 6px;
+        color: var(--muted-foreground);
+        opacity: 0;
+        transition:
+            opacity 120ms var(--ease-standard),
+            color 120ms var(--ease-standard),
+            background-color 120ms var(--ease-standard);
+    }
+
+    .row:hover .slot .count:has(+ .exclude),
+    .row:focus-within .slot .count:has(+ .exclude) {
+        opacity: 0;
+    }
+
+    .row:hover .exclude,
+    .row:focus-within .exclude {
+        opacity: 1;
+    }
+
+    .exclude:hover,
+    .exclude.pressed {
+        color: var(--destructive);
+        background: color-mix(in oklch, var(--destructive) 14%, transparent);
     }
 
     .manage {
@@ -770,6 +971,25 @@
         color: var(--foreground);
     }
 
+    .create {
+        display: flex;
+        height: 32px;
+        align-items: center;
+        gap: 8px;
+        border-radius: 6px;
+        padding: 0 8px;
+        text-align: left;
+        font-size: 13px;
+        color: var(--muted-foreground);
+        outline: none;
+    }
+
+    .create:hover,
+    .create:focus-visible {
+        color: var(--foreground);
+        background: color-mix(in oklch, var(--foreground) 6%, transparent);
+    }
+
     .foot {
         display: flex;
         align-items: center;
@@ -779,6 +999,15 @@
         font-size: 11px;
         line-height: 1.35;
         color: var(--muted-foreground);
+    }
+
+    .out {
+        color: var(--destructive);
+    }
+
+    kbd {
+        font-family: inherit;
+        color: var(--foreground);
     }
 
     .link {

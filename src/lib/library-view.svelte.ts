@@ -4,6 +4,7 @@ import { toast } from "svelte-sonner";
 import type { Track } from "$lib/tracks.svelte";
 import { SORT_OPTIONS, type Direction, type Sort } from "$lib/sorting";
 import { readSetting, writeSetting } from "$lib/settings.svelte";
+import type { TagMode } from "$lib/bindings/TagMode";
 
 /** Same reasoning as the YouTube search box — this one is local, so shorter. */
 const DEBOUNCE_MS = 200;
@@ -71,8 +72,13 @@ export function letterOf(text: string | null): string {
  */
 class LibraryViewStore {
   query = $state("");
+  /** Tags a song must carry, combined by `mode`. */
   selectedTagIds = $state<number[]>([]);
-  mode = $state<"all" | "any">("all");
+  /** Tags a song must not carry, whatever the mode (refresh S29d). */
+  excludedTagIds = $state<number[]>([]);
+  /** Songs with no tag at all. Exclusive with included tags. */
+  untagged = $state(false);
+  mode = $state<TagMode>("all");
 
   sort = $state<Sort>("auto");
   direction = $state<Direction>("asc");
@@ -96,8 +102,12 @@ class LibraryViewStore {
     return this.query.trim() !== "";
   }
 
+  get tagFiltering() {
+    return this.untagged || this.selectedTagIds.length > 0 || this.excludedTagIds.length > 0;
+  }
+
   get filtering() {
-    return this.searching || this.selectedTagIds.length > 0;
+    return this.searching || this.tagFiltering;
   }
 
   /**
@@ -151,10 +161,31 @@ class LibraryViewStore {
     this.#debounce = setTimeout(() => this.refresh(), DEBOUNCE_MS);
   }
 
+  /** Click: include, or back to nothing. Including ends Untagged and takes the tag out of the left-out ones. */
   toggleTag(tagId: number) {
-    this.selectedTagIds = this.selectedTagIds.includes(tagId)
+    const included = this.selectedTagIds.includes(tagId);
+    this.excludedTagIds = this.excludedTagIds.filter((id) => id !== tagId);
+    this.selectedTagIds = included
       ? this.selectedTagIds.filter((id) => id !== tagId)
       : [...this.selectedTagIds, tagId];
+    if (!included) this.untagged = false;
+    this.refresh();
+  }
+
+  /** Right-click, the minus button or `-`: leave out, or back to nothing. */
+  toggleExclude(tagId: number) {
+    const excluded = this.excludedTagIds.includes(tagId);
+    this.selectedTagIds = this.selectedTagIds.filter((id) => id !== tagId);
+    this.excludedTagIds = excluded
+      ? this.excludedTagIds.filter((id) => id !== tagId)
+      : [...this.excludedTagIds, tagId];
+    this.refresh();
+  }
+
+  /** Untagged leaves no tag to include, so it clears the included ones. */
+  toggleUntagged() {
+    this.untagged = !this.untagged;
+    if (this.untagged) this.selectedTagIds = [];
     this.refresh();
   }
 
@@ -223,27 +254,32 @@ class LibraryViewStore {
     void writeSetting("libraryLetterRail", this.letterRail);
   }
 
-  setMode(mode: "all" | "any") {
+  setMode(mode: TagMode) {
     this.mode = mode;
     if (this.selectedTagIds.length > 0) this.refresh();
   }
 
   clearTags() {
-    if (this.selectedTagIds.length === 0) return;
+    if (!this.tagFiltering) return;
     this.selectedTagIds = [];
+    this.excludedTagIds = [];
+    this.untagged = false;
     this.refresh();
   }
 
   /** A deleted tag leaves the filter with it. */
   dropTag(tagId: number) {
-    if (!this.selectedTagIds.includes(tagId)) return;
+    if (!this.selectedTagIds.includes(tagId) && !this.excludedTagIds.includes(tagId)) return;
     this.selectedTagIds = this.selectedTagIds.filter((id) => id !== tagId);
+    this.excludedTagIds = this.excludedTagIds.filter((id) => id !== tagId);
     this.refresh();
   }
 
   clearFilters() {
     this.query = "";
     this.selectedTagIds = [];
+    this.excludedTagIds = [];
+    this.untagged = false;
     this.refresh();
   }
 
@@ -252,7 +288,15 @@ class LibraryViewStore {
     this.loading = true;
 
     try {
-      const results = await library.queryLibrary(this.query.trim() === "" ? null : this.query, this.selectedTagIds, this.mode, this.sort, this.direction);
+      const results = await library.queryLibrary(
+        this.query.trim() === "" ? null : this.query,
+        this.selectedTagIds,
+        this.mode,
+        this.sort,
+        this.direction,
+        this.excludedTagIds,
+        this.untagged,
+      );
       if (request !== this.#latestRequest) return;
       this.results = results;
 

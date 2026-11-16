@@ -97,6 +97,20 @@ class TagStore {
     }
   }
 
+  /** A tag on its own, no song yet (refresh S29d); a name already taken gives that tag back. */
+  async create(name: string): Promise<Tag | null> {
+    try {
+      const tag = await library.createTag(name);
+      // The name of a tag still waiting on its undo notice: wanting it again keeps it.
+      this.#pending.delete(tag.id);
+      await this.load();
+      return tag;
+    } catch (e) {
+      toast.error(String(e));
+      return null;
+    }
+  }
+
   async remove(trackId: number, tagId: number) {
     try {
       await library.removeTagFromTrack(trackId, tagId);

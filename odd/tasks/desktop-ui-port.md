@@ -693,8 +693,22 @@ Level / Intensity if D1 says so.
       Android builds untested here (needs the NDK; its FFI copies fields
       by name and does not get the new facts). Commits: the core for both
       features in one (they share `playlists.rs`), then each UI.
-- [ ] T30 (S14 W1.2, W1.4) Tag creation and tag filters. Route: worker,
-      after T29.
+- [x] T30 (S14 W1.2, W1.4) Tag creation and tag filters. Route: worker,
+      mwilxgkf-4-v9zs. `create_tag` / `createTag(name)` follows `assign`:
+      a taken name returns the existing tag; trimmed, case-insensitive,
+      blank or over 60 refused. Enter with no match creates the tag (not
+      added to the filter, as the lab); Manage has "New tag". Filters:
+      Exclude drops any song carrying an excluded tag; Untagged is the
+      songs with no tag (clears the included ones, as the lab); Exact is
+      every included tag and no other; include + Any / All unchanged
+      (pinned by a test). The playlist page filters through its own query:
+      include + Any / All only; `playlist_tracks` refuses Exact instead of
+      reading it as Any. RED / GREEN: library_query 15, playlists 26. A
+      `#[allow]` moved above `#[tauri::command]` for the boundary
+      scanner. Android: same `search::query` signature, no change.
+      Committed as core then UI (the two features interleave in
+      `tags-popover.svelte`, `api/library.ts`, `library_query.rs`).
+      Evidence: core 795 passed, shell 23, check 0 errors; not run (T31).
 - [ ] T31 Tryout: wave 1.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar

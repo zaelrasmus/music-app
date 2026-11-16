@@ -192,7 +192,7 @@
             ]}
             onPlay={() => player.playQueue(ids, 0, "your library")}
             onShuffle={shuffleAll}
-            toolbar={libraryView.selectedTagIds.length > 0 ? filters : undefined}
+            toolbar={libraryView.tagFiltering ? filters : undefined}
         >
             {#snippet actions()}
                 <LibraryTools />
@@ -319,7 +319,7 @@
                         key={(track) => track.id}
                         resetKey="{libraryView.query} {libraryView.selectedTagIds.join(
                             ',',
-                        )} {libraryView.mode} {libraryView.sort} {libraryView.direction}"
+                        )} -{libraryView.excludedTagIds.join(',')} {libraryView.untagged} {libraryView.mode} {libraryView.sort} {libraryView.direction}"
                     >
                         {#snippet row(track, index)}
                             <TrackRow
