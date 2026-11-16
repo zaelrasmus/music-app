@@ -9,6 +9,7 @@ import { loudnessStore } from "$lib/loudness.svelte";
 import { historyStore } from "$lib/history.svelte";
 
 import type { PlaybackState } from "$lib/bindings/PlaybackState";
+import type { PlaySource } from "$lib/bindings/PlaySource";
 import type { RepeatMode } from "$lib/bindings/RepeatMode";
 
 // Generated from the core: the shapes the coordinator actually sends.
@@ -207,14 +208,15 @@ class PlayerStore {
    * separate intention from "play this playlist", and losing them because
    * they clicked something else is the behaviour people notice.
    *
-   * `contextName` is the "Next from …" heading. `playlistId` is passed only
-   * when a playlist is what started playing; see `playlistContext`.
+   * `contextName` is the "Next from …" heading. `source` is what the history
+   * logs the plays as played from; left out, the core logs them as unknown.
+   * A playlist source is also what sets `playlistContext`.
    */
-  async playQueue(trackIds: number[], startIndex: number, contextName?: string, playlistId?: number) {
+  async playQueue(trackIds: number[], startIndex: number, contextName?: string, source?: PlaySource) {
     // Before the command, so the queue event it causes already finds it.
     this.playlistContext =
-      playlistId !== undefined && contextName !== undefined ? { id: playlistId, name: contextName } : null;
-    await this.run(playback.playQueue(trackIds, startIndex, contextName ?? null));
+      source?.kind === "playlist" && contextName !== undefined ? { id: source.id, name: contextName } : null;
+    await this.run(playback.playQueue(trackIds, startIndex, contextName ?? null, source ?? null));
   }
 
   /** Queues `trackId` to play right after the current track. */

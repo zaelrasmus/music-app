@@ -16,6 +16,7 @@
     import LoaderIcon from "@lucide/svelte/icons/loader-circle";
     import { player } from "$lib/player.svelte";
     import type { Track } from "$lib/tracks.svelte";
+    import type { PlaySource } from "$lib/bindings/PlaySource";
     import { metadataEditor } from "$lib/metadata.svelte";
     import { tagStore } from "$lib/tags.svelte";
     import { libraryView } from "$lib/library-view.svelte";
@@ -63,6 +64,8 @@
         index: number;
         /** Shown as "Next from …" in the queue panel. */
         contextName?: string;
+        /** What the history logs the play as played from; left out, the core logs it as unknown. */
+        source?: PlaySource;
         /** Overrides the default "play this list from here". */
         onPlay?: () => void;
         reorder?: Reorder;
@@ -92,6 +95,7 @@
         queueIds = [],
         index,
         contextName = "your library",
+        source,
         onPlay,
         reorder,
         extra,
@@ -161,7 +165,7 @@
         } else if (onPlay) {
             onPlay();
         } else {
-            void player.playQueue(queueIds, index, contextName);
+            void player.playQueue(queueIds, index, contextName, source);
         }
     }
 

@@ -146,6 +146,7 @@
             ids,
             Math.floor(Math.random() * total),
             "your library",
+            { kind: "library" },
         );
     }
 
@@ -190,7 +191,7 @@
                 formatLibraryTotal(totalSecs),
                 anyStreamed && total > 0 ? `${offline} playable offline` : null,
             ]}
-            onPlay={() => player.playQueue(ids, 0, "your library")}
+            onPlay={() => player.playQueue(ids, 0, "your library", { kind: "library" })}
             onShuffle={shuffleAll}
             toolbar={libraryView.tagFiltering ? filters : undefined}
         >
@@ -287,6 +288,7 @@
                                             <TrackRow
                                                 {track}
                                                 queueIds={ids}
+                                                source={{ kind: "library" }}
                                                 index={groupOffsets[groupIndex] + trackIndex}
                                                 selectable={ids}
                                                 showTags={libraryView.showTags}
@@ -325,6 +327,7 @@
                             <TrackRow
                                 {track}
                                 queueIds={ids}
+                                source={{ kind: "library" }}
                                 {index}
                                 selectable={ids}
                                 showTags={libraryView.showTags}

@@ -603,7 +603,7 @@ class PlaylistStore {
       shown.map((t) => t.id),
       startIndex,
       this.open.playlist.name,
-      playlistId,
+      { kind: "playlist", id: playlistId },
     );
 
     // Counted here rather than inferred from track history: playing a song
@@ -628,7 +628,7 @@ class PlaylistStore {
         detail.tracks.map((t) => t.id),
         0,
         detail.playlist.name,
-        playlistId,
+        { kind: "playlist", id: playlistId },
       );
     } catch (e) {
       toast.error(String(e));
