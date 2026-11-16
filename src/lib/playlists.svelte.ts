@@ -476,6 +476,18 @@ class PlaylistStore {
     }
   }
 
+  /** Trimmed by the core; empty clears it. */
+  async describe(playlistId: number, description: string) {
+    try {
+      await playlists.setPlaylistDescription(playlistId, description);
+      await this.refreshOpen();
+      return true;
+    } catch (e) {
+      toast.error(String(e));
+      return false;
+    }
+  }
+
   /**
    * Gives the playlist artwork from a file on disk.
    *

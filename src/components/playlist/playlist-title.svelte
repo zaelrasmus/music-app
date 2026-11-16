@@ -31,7 +31,14 @@
      * A playlist made by you also keeps today's way to fill it from an artist
      * ("+ Fill from an artist", the quiet link), which makes it automatic.
      *
-     * Not here until the core stores them (P10): the description.
+     * Description (refresh S36f), under the name, muted 13px: two lines,
+     * then "more" at the end of the second opens it whole ("less" folds it
+     * back; shown only when the text is cut). A click on the text edits it
+     * in place, a field in the same type and width: Enter or leaving the
+     * field saves, Shift+Enter breaks a line, Escape cancels, saving it
+     * empty clears it. None: "Add a description" in its place. Every kind,
+     * as the lab does and as rename does; the core trims and caps it
+     * (`DESCRIPTION_MAX_CHARS`, 300, the field's `maxlength` too).
      */
     interface Props {
         playlist: Playlist;
@@ -110,6 +117,71 @@
         nameButton?.focus({ preventScroll: true });
     }
 
+    /** The core's limit (`DESCRIPTION_MAX_CHARS`). */
+    const DESCRIPTION_MAX = 300;
+
+    let describing = $state(false);
+    let descriptionDraft = $state("");
+    let descriptionField = $state<HTMLTextAreaElement | null>(null);
+    let descriptionText = $state<HTMLElement | null>(null);
+    let descriptionButton = $state<HTMLButtonElement | null>(null);
+    /** The description shown whole ("more"); cut: it overflows two lines. */
+    let descriptionOpen = $state(false);
+    let descriptionCut = $state(false);
+
+    /**
+     * The playlist being described and its text when editing began. The page
+     * is not keyed per playlist, so by the time the edit ends `playlist` may
+     * be another one: the draft belongs to the playlist it was opened on.
+     */
+    let describingId: number | null = null;
+    let describingFrom = "";
+
+    async function startDescribe() {
+        descriptionDraft = playlist.description ?? "";
+        describingId = playlist.id;
+        describingFrom = descriptionDraft;
+        describing = true;
+        await tick();
+        descriptionField?.focus({ preventScroll: true });
+        descriptionField?.setSelectionRange(descriptionDraft.length, descriptionDraft.length);
+    }
+
+    async function endDescribe(save: boolean) {
+        if (!describing) return;
+        describing = false;
+        const id = describingId;
+        describingId = null;
+        const description = descriptionDraft.trim();
+        if (save && id !== null && description !== describingFrom.trim()) {
+            await playlistStore.describe(id, description);
+        }
+        await tick();
+        descriptionButton?.focus({ preventScroll: true });
+    }
+
+    // Another playlist opened mid-edit: the draft was for the old one, so it
+    // is dropped rather than saved to whichever playlist is showing now.
+    $effect(() => {
+        if (describing && describingId !== null && playlist.id !== describingId) {
+            void endDescribe(false);
+        }
+    });
+
+    /** Cut: measured while folded (the text's own height against its two-line box), on every change of text or width. */
+    $effect(() => {
+        const node = descriptionText;
+        if (!node) return;
+        void playlist.description;
+        const measure = () => {
+            if (!descriptionOpen) descriptionCut = node.scrollHeight > node.clientHeight + 1;
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(node);
+        return () => observer.disconnect();
+    });
+
     /** Automatic: the first six artists, the rest behind "+N". */
     const ARTIST_CHIPS = 6;
     let allArtists = $state(false);
@@ -166,6 +238,63 @@
     />
 {/snippet}
 
+{#snippet description()}
+    {#if describing}
+        <textarea
+            bind:this={descriptionField}
+            bind:value={descriptionDraft}
+            class="description description-field"
+            aria-label="Playlist description"
+            placeholder="Add a description"
+            maxlength={DESCRIPTION_MAX}
+            rows="2"
+            onkeydown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void endDescribe(true);
+                } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void endDescribe(false);
+                }
+            }}
+            onblur={() => void endDescribe(true)}
+        ></textarea>
+    {:else if playlist.description}
+        <div class="description-row">
+            <button
+                bind:this={descriptionButton}
+                type="button"
+                class="description description-button"
+                class:open={descriptionOpen}
+                title="Click to edit the description"
+                onclick={startDescribe}
+            >
+                <span bind:this={descriptionText} class="description-text">{playlist.description}</span>
+            </button>
+            {#if descriptionCut || descriptionOpen}
+                <button
+                    type="button"
+                    class="description-more"
+                    aria-expanded={descriptionOpen}
+                    onclick={() => (descriptionOpen = !descriptionOpen)}
+                >
+                    {descriptionOpen ? "less" : "more"}
+                </button>
+            {/if}
+        </div>
+    {:else}
+        <button
+            bind:this={descriptionButton}
+            type="button"
+            class="description description-button description-empty"
+            onclick={startDescribe}
+        >
+            Add a description
+        </button>
+    {/if}
+{/snippet}
+
 <div class="title-row" style:--cover="{COVER_SIZE}px">
     <CoverArt
         seed={`playlist::${playlist.name}`}
@@ -175,7 +304,7 @@
         glyph={false}
     />
     <div class="flex min-w-0 flex-1 flex-col">
-        <div class="text-block" class:scrim class:editing={renaming}>
+        <div class="text-block" class:scrim class:editing={renaming || describing}>
             <span class="kind">{kindLabel}</span>
             {#if renaming}
                 <input
@@ -214,6 +343,7 @@
             {#if renameError}
                 <p id="playlist-rename-error" class="text-destructive text-[12px]">{renameError}</p>
             {:else}
+                {@render description()}
                 <p class="text-muted-foreground mt-1 truncate text-[13px]">{meta}</p>
             {/if}
             <div class="mt-3" bind:this={lastLine}>
@@ -351,6 +481,90 @@
 
     .name-field[aria-invalid="true"] {
         box-shadow: inset 0 -2px 0 var(--destructive);
+    }
+
+    /* The description: muted 13px, two lines; the field takes the same box, so editing moves nothing but what grows. */
+    .description {
+        display: block;
+        width: 100%;
+        max-width: 44rem;
+        margin-top: 4px;
+        font-size: 13px;
+        line-height: 20px;
+        color: var(--muted-foreground);
+        text-align: left;
+    }
+
+    .description-row {
+        display: flex;
+        max-width: 44rem;
+        align-items: flex-end;
+        gap: 8px;
+    }
+
+    .description-row .description {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .description-button {
+        border-radius: 4px;
+        cursor: text;
+    }
+
+    .description-button:hover .description-text,
+    .description-empty:hover {
+        color: var(--foreground);
+    }
+
+    .description-button:focus-visible,
+    .description-more:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 2px var(--ring);
+    }
+
+    /* A line the user broke (Shift+Enter) stays broken. */
+    .description-text {
+        display: -webkit-box;
+        overflow: hidden;
+        white-space: pre-line;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+    }
+
+    .open .description-text {
+        display: block;
+        -webkit-line-clamp: unset;
+        line-clamp: unset;
+    }
+
+    .description-more {
+        flex-shrink: 0;
+        border-radius: 4px;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 20px;
+        color: var(--foreground);
+    }
+
+    .description-more:hover {
+        text-decoration: underline;
+    }
+
+    .description-field {
+        field-sizing: content;
+        min-height: 40px;
+        resize: none;
+        border-radius: 0;
+        background: transparent;
+        color: var(--foreground);
+        outline: none;
+        box-shadow: inset 0 -1px 0 color-mix(in oklch, var(--foreground) 40%, transparent);
+    }
+
+    .description-field::placeholder {
+        color: var(--muted-foreground);
     }
 
     /* Chips like the tag filters' (`TagChip` md), without a colour: an artist is not a tag. */

@@ -749,7 +749,22 @@ Level / Intensity if D1 says so.
       missing playlist, deleting the first / last pin, and the cascade of
       a pinned playlist; Android has no pins (its FFI drops the fields).
       Evidence: core 799, shell 23, check 0 errors; not run (T36).
-- [ ] T33 (S15 W2.2) Descriptions. Route: worker, then a review.
+- [x] T33 (S15 W2.2) Descriptions. Route: worker mwjgh9im-3-hait, then
+      review mwjh2i17-4-t1ma ("safe to commit"). Migration
+      `0030_playlist_descriptions.sql`: `ALTER TABLE playlists ADD COLUMN
+      description TEXT;`. `set_playlist_description`: trimmed, empty is
+      NULL, at most 300 characters (counted as characters), a missing
+      playlist is an error and a refusal keeps the old value. Shown under
+      the name for every kind (the lab does not split them), two lines
+      then more / less, edited in place (Enter saves, Shift+Enter breaks a
+      line, Escape cancels), "Add a description" when empty. The
+      reviewer's should-fix (a save could reach another playlist opened
+      mid-edit) fixed by the parent: the draft keeps the playlist it was
+      opened on, and another playlist opening drops it. Notes: a failed
+      save drops the draft; `maxlength` counts UTF-16 units; no test reads
+      the exported manifest. Exports do not carry descriptions (the format
+      is unchanged): asked the user. Evidence: core 803, shell 23, check
+      0 errors; not run (T36).
 - [ ] T34 (S15 W2.3) Per-play history. Route: worker, then a review.
 - [ ] T35 (S15 W2.4) The fullscreen heart as "In your library". Route:
       worker.
