@@ -1,17 +1,19 @@
 <script lang="ts">
-    import { sidebar, type PlaylistOrder } from "$lib/sidebar.svelte";
+    import { sidebar, type PlaylistOrder, type PlaylistShow } from "$lib/sidebar.svelte";
+    import { playlistStore } from "$lib/playlists.svelte";
     import CheckIcon from "@lucide/svelte/icons/check";
     import { tick } from "svelte";
 
     /**
-     * The expanded sidebar's list menu, under its Playlists heading: how to
-     * sort the playlists (the core's playlist orders) and whether to group
-     * them by kind. The same two settings as Settings → Appearance → Sidebar.
-     * One level, no submenus.
+     * The expanded sidebar's list menu, under its section heading: what to
+     * show (pinned or all playlists), how to sort it (the core's playlist
+     * orders, plus pin order for the pinned list) and, for all playlists,
+     * whether to group them by kind. The same settings as Settings →
+     * Appearance → Sidebar. One level, no submenus.
      *
-     * Ported from the design lab (`design/src/screens/desktop/sidebar/PlaylistListMenu.svelte`)
-     * without its Show group (pinned or all) and pin order, which wait for
-     * pins in the core.
+     * Ported from the design lab (`design/src/screens/desktop/sidebar/PlaylistListMenu.svelte`).
+     * With nothing pinned the list shows all, so Pinned is checked only once
+     * there is a pin, and until then it says why it does nothing.
      *
      * A menu of radio and checkbox items: arrows move, Home and End jump,
      * Enter or Space choose and leave it open so the list can be watched
@@ -34,12 +36,22 @@
         onclose: (returnFocus: boolean) => void;
     } = $props();
 
-    const orders: { value: PlaylistOrder; label: string }[] = [
+    const shows: { value: PlaylistShow; label: string }[] = [
+        { value: "pinned", label: "Pinned" },
+        { value: "all", label: "All playlists" },
+    ];
+
+    const hasPins = $derived(playlistStore.playlists.some((playlist) => playlist.pinned));
+    const show = $derived(sidebar.effectiveShow(hasPins));
+
+    /** The core's `PlaylistSort`, in its order; pin order only while showing pins. */
+    const orders = $derived<{ value: PlaylistOrder; label: string }[]>([
+        ...(show === "pinned" ? [{ value: "pins" as const, label: "Pin order" }] : []),
         { value: "recent", label: "Recently played" },
         { value: "plays", label: "Most played" },
         { value: "name", label: "Name" },
         { value: "created", label: "Date created" },
-    ];
+    ]);
 
     let menu = $state<HTMLElement | null>(null);
 
@@ -47,7 +59,7 @@
         return menu ? [...menu.querySelectorAll<HTMLElement>("[data-menu-item]")] : [];
     }
 
-    /** For the sidebar: focus the checked order (opened by click or key). */
+    /** For the sidebar: focus the checked "Show" item (opened by click or key). */
     export async function focusFirst() {
         await tick();
         (menu?.querySelector<HTMLElement>("[data-menu-item][aria-checked=true]") ?? items()[0])?.focus();
@@ -121,10 +133,34 @@
     inert={!open}
     {onkeydown}
 >
+    <div role="group" aria-label="Show">
+        {@render label("Show")}
+        {#each shows as option (option.value)}
+            {@const checked = show === option.value}
+            {@const unavailable = option.value === "pinned" && !hasPins}
+            <button
+                type="button"
+                data-menu-item
+                role="menuitemradio"
+                aria-checked={checked}
+                aria-disabled={unavailable}
+                title={unavailable ? "Pin a playlist to keep it here" : undefined}
+                tabindex="-1"
+                class="{itemClass} {unavailable ? 'text-muted-foreground' : ''}"
+                onclick={() => !unavailable && sidebar.setPlaylistShow(option.value)}
+            >
+                {@render mark(checked)}
+                {option.label}
+            </button>
+        {/each}
+    </div>
+
+    <div class="bg-border mx-1 my-1 h-px" role="separator"></div>
+
     <div role="group" aria-label="Sort by">
         {@render label("Sort by")}
         {#each orders as option (option.value)}
-            {@const checked = sidebar.playlistOrder === option.value}
+            {@const checked = sidebar.effectiveOrder(hasPins) === option.value}
             <button
                 type="button"
                 data-menu-item
@@ -140,21 +176,23 @@
         {/each}
     </div>
 
-    <div class="bg-border mx-1 my-1 h-px" role="separator"></div>
+    {#if show === "all"}
+        <div class="bg-border mx-1 my-1 h-px" role="separator"></div>
 
-    <div role="group" aria-label="Group">
-        {@render label("Group")}
-        <button
-            type="button"
-            data-menu-item
-            role="menuitemcheckbox"
-            aria-checked={sidebar.grouped}
-            tabindex="-1"
-            class={itemClass}
-            onclick={() => sidebar.setGrouped(!sidebar.grouped)}
-        >
-            {@render mark(sidebar.grouped)}
-            Group by type
-        </button>
-    </div>
+        <div role="group" aria-label="Group">
+            {@render label("Group")}
+            <button
+                type="button"
+                data-menu-item
+                role="menuitemcheckbox"
+                aria-checked={sidebar.grouped}
+                tabindex="-1"
+                class={itemClass}
+                onclick={() => sidebar.setGrouped(!sidebar.grouped)}
+            >
+                {@render mark(sidebar.grouped)}
+                Group by type
+            </button>
+        </div>
+    {/if}
 </div>

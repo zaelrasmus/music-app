@@ -501,6 +501,32 @@ class PlaylistStore {
     }
   }
 
+  /**
+   * Pins it to the sidebar, after the other pins, or takes it out. Both are
+   * idempotent in the core, so a stale menu cannot move or break anything.
+   * A ⋯ menu passes the name, to say what happened (the sidebar may be out
+   * of sight); the flyout's toggle does not, its row moves where it is seen.
+   */
+  async setPinned(playlistId: number, pinned: boolean, name?: string) {
+    try {
+      if (pinned) await playlists.pinPlaylist(playlistId);
+      else await playlists.unpinPlaylist(playlistId);
+      if (name !== undefined) {
+        toast.success(pinned ? `Pinned “${name}” to the sidebar` : `Unpinned “${name}”`);
+      }
+      await this.refreshOpen();
+    } catch (e) {
+      toast.error(String(e));
+    }
+  }
+
+  /** The sidebar's pins, in pin order. */
+  get pinned() {
+    return this.playlists
+      .filter((playlist) => playlist.pinned)
+      .sort((a, b) => (a.pinPosition ?? 0) - (b.pinPosition ?? 0));
+  }
+
   async remove(playlistId: number) {
     try {
       await playlists.deletePlaylist(playlistId);

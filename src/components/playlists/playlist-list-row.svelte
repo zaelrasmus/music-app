@@ -5,8 +5,9 @@
     import { formatLibraryTotal } from "$components/library/total";
     import { ago, daysSince } from "$components/library/when";
     import PlaylistMenu from "./playlist-menu.svelte";
-    import { drawsAsArtist, type Playlist } from "$lib/playlists.svelte";
+    import { drawsAsArtist, playlistStore, type Playlist } from "$lib/playlists.svelte";
     import { KIND_LABELS, playlistKind } from "$lib/sidebar.svelte";
+    import PinIcon from "@lucide/svelte/icons/pin";
 
     /**
      * One playlist in the index's list (refresh S38c), ported from the lab's
@@ -16,7 +17,9 @@
      * artist), songs, duration, last played, then ⋯ in the end slot. Same
      * behaviour as a card: the row is one button that opens the playlist
      * (`data-nav`, Enter opens, Space plays), Play over the cover under the
-     * pointer (the playing playlist's bars there at rest), ⋯, Rename in place.
+     * pointer (the playing playlist's bars there at rest), ⋯ (Rename, Pin to
+     * sidebar / Unpin, Delete), Rename in place, a small pin after a pinned
+     * one's name.
      *
      * A value the core does not have leaves its cell empty, the column kept so
      * the rows still line up: no known length, or never put on since the core
@@ -63,7 +66,7 @@
         class="open"
         data-nav
         data-id={playlist.id}
-        aria-label="{playlist.name}, {kind}, {songs}"
+        aria-label="{playlist.name}, {kind}, {songs}{playlist.pinned ? ', pinned' : ''}"
         onclick={onopen}
     ></button>
 
@@ -92,7 +95,10 @@
                 oncancel={(via) => onrenameend(via === "key")}
             />
         {:else}
-            <span class="name" title={playlist.name}>{playlist.name}</span>
+            <span class="name-line">
+                <span class="name" title={playlist.name}>{playlist.name}</span>
+                {#if playlist.pinned}<PinIcon class="pin" aria-hidden="true" />{/if}
+            </span>
         {/if}
         <span class="kind" aria-hidden="true">{kind}</span>
     </span>
@@ -101,7 +107,13 @@
     <span class="cell played" aria-hidden="true">{played ?? ""}</span>
 
     <span class="more">
-        <PlaylistMenu name={playlist.name} onrename={onrenamestart} {ondelete} />
+        <PlaylistMenu
+            name={playlist.name}
+            pinned={playlist.pinned}
+            onrename={onrenamestart}
+            onpin={() => playlistStore.setPinned(playlist.id, !playlist.pinned, playlist.name)}
+            {ondelete}
+        />
     </span>
 </div>
 </div>
@@ -189,6 +201,21 @@
 
     .from .name {
         font-weight: 500;
+    }
+
+    .name-line {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .name-cell :global(.pin) {
+        width: 12px;
+        height: 12px;
+        flex-shrink: 0;
+        rotate: 45deg;
+        color: var(--muted-foreground);
     }
 
     .kind {

@@ -26,14 +26,23 @@ export type SidebarDirection = "continuity" | "calm";
 const DIRECTIONS: SidebarDirection[] = ["continuity", "calm"];
 
 /**
- * How the expanded sidebar orders its playlists: the core's playlist orders,
- * each in the direction it reads first. Pin order waits for pins in the core.
+ * What the expanded sidebar lists under the nav: the pinned playlists, or
+ * every playlist (the pinned ones first). The rail always shows the pins.
  */
-export type PlaylistOrder = "recent" | "plays" | "name" | "created";
+export type PlaylistShow = "pinned" | "all";
 
-export const PLAYLIST_ORDERS: PlaylistOrder[] = ["recent", "plays", "name", "created"];
+export const PLAYLIST_SHOWS: PlaylistShow[] = ["pinned", "all"];
 
-const CORE_ORDERS: Record<PlaylistOrder, { sort: PlaylistSort; direction: "asc" | "desc" }> = {
+/**
+ * How the expanded sidebar orders its playlists: the core's playlist orders,
+ * each in the direction it reads first, plus the order they were pinned in
+ * (showing pinned only).
+ */
+export type PlaylistOrder = "pins" | "recent" | "plays" | "name" | "created";
+
+export const PLAYLIST_ORDERS: PlaylistOrder[] = ["pins", "recent", "plays", "name", "created"];
+
+const CORE_ORDERS: Record<Exclude<PlaylistOrder, "pins">, { sort: PlaylistSort; direction: "asc" | "desc" }> = {
   recent: { sort: "lastPlayed", direction: "desc" },
   plays: { sort: "mostPlayed", direction: "desc" },
   name: { sort: "name", direction: "asc" },
@@ -97,8 +106,11 @@ class SidebarStore {
   lastVisible = $state<"expanded" | "icons">("expanded");
 
   direction = $state<SidebarDirection>("continuity");
-  playlistOrder = $state<PlaylistOrder>("recent");
-  /** Sections by kind in the expanded list. */
+  /** The chosen list, as saved; `effectiveShow` is the one that applies. */
+  playlistShow = $state<PlaylistShow>("pinned");
+  /** The chosen order, as saved; `effectiveOrder` is the one that applies. */
+  playlistOrder = $state<PlaylistOrder>("pins");
+  /** Sections by kind in the expanded list, showing all only. */
   grouped = $state(false);
 
   /**
@@ -118,12 +130,28 @@ class SidebarStore {
     return this.width;
   }
 
+  /**
+   * Pinned with nothing pinned would be an empty list, so it shows all
+   * until the first pin; the choice itself is kept.
+   */
+  effectiveShow(hasPins: boolean): PlaylistShow {
+    return this.playlistShow === "pinned" && !hasPins ? "all" : this.playlistShow;
+  }
+
+  /** Pin order exists only for the pinned list; all playlists fall back to recently played. */
+  effectiveOrder(hasPins: boolean): PlaylistOrder {
+    return this.effectiveShow(hasPins) === "all" && this.playlistOrder === "pins"
+      ? "recent"
+      : this.playlistOrder;
+  }
+
   async restore() {
-    const [mode, width, direction, order, grouped] = await Promise.all([
+    const [mode, width, direction, show, order, grouped] = await Promise.all([
       readSetting<SidebarMode>("sidebarMode", "expanded"),
       readSetting<number>("sidebarWidth", DEFAULT_WIDTH),
       readSetting<SidebarDirection>("sidebarDirection", "continuity"),
-      readSetting<PlaylistOrder>("sidebarPlaylistOrder", "recent"),
+      readSetting<PlaylistShow>("sidebarPlaylistShow", "pinned"),
+      readSetting<PlaylistOrder>("sidebarPlaylistOrder", "pins"),
       readSetting<boolean>("sidebarPlaylistGroup", false),
     ]);
 
@@ -133,7 +161,8 @@ class SidebarStore {
     if (this.mode !== "hidden") this.lastVisible = this.mode;
     this.width = clamp(Number.isFinite(width) ? width : DEFAULT_WIDTH);
     this.direction = DIRECTIONS.includes(direction) ? direction : "continuity";
-    this.playlistOrder = PLAYLIST_ORDERS.includes(order) ? order : "recent";
+    this.playlistShow = PLAYLIST_SHOWS.includes(show) ? show : "pinned";
+    this.playlistOrder = PLAYLIST_ORDERS.includes(order) ? order : "pins";
     this.grouped = grouped === true;
   }
 
@@ -148,6 +177,11 @@ class SidebarStore {
     void writeSetting("sidebarDirection", direction);
   }
 
+  setPlaylistShow(show: PlaylistShow) {
+    this.playlistShow = show;
+    void writeSetting("sidebarPlaylistShow", show);
+  }
+
   setPlaylistOrder(order: PlaylistOrder) {
     this.playlistOrder = order;
     void writeSetting("sidebarPlaylistOrder", order);
@@ -159,13 +193,15 @@ class SidebarStore {
   }
 
   /**
-   * Asks the core for the order. Recently and most played are the core's to
-   * know, so every order goes the same way rather than half of them locally.
-   * A failure keeps the order it had: it is a hint, not content.
+   * Asks the core for `order`. Recently and most played are the core's to
+   * know, so every order goes the same way rather than half of them locally;
+   * pin order is on each playlist already. A failure keeps the order it had:
+   * it is a hint, not content.
    */
-  async loadOrder() {
+  async loadOrder(order: PlaylistOrder) {
+    if (order === "pins") return;
     const request = ++this.#orderRequest;
-    const { sort, direction } = CORE_ORDERS[this.playlistOrder];
+    const { sort, direction } = CORE_ORDERS[order];
     try {
       const listed = await listPlaylists(sort, direction);
       if (request === this.#orderRequest) this.orderedIds = listed.map((p) => p.id);
@@ -175,20 +211,33 @@ class SidebarStore {
   }
 
   /**
-   * `playlists` in `playlistOrder`, grouped by kind when asked: kinds in
-   * `PLAYLIST_KINDS` order, empty ones left out. Ungrouped is one section
-   * with no kind. A playlist the order does not know yet goes last.
+   * What a list shows, in order: the pinned playlists first (in pin order or
+   * `order`), then, showing all, the rest by `order`. Grouped (all only), the
+   * same within each kind, kinds in `PLAYLIST_KINDS` order and empty ones
+   * left out; ungrouped is one section with no kind. A playlist the core's
+   * order does not know yet goes last.
    */
-  sections(playlists: Playlist[], grouped: boolean): { kind: PlaylistKind | null; items: Playlist[] }[] {
+  sections(
+    playlists: Playlist[],
+    show: PlaylistShow,
+    order: PlaylistOrder,
+    grouped: boolean,
+  ): { kind: PlaylistKind | null; items: Playlist[] }[] {
     const rank = new Map(this.orderedIds.map((id, index) => [id, index]));
-    const sorted = [...playlists].sort(
-      (a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || a.id - b.id,
+    const sorted = [...playlists].sort((a, b) =>
+      order === "pins"
+        ? (a.pinPosition ?? Infinity) - (b.pinPosition ?? Infinity) || a.id - b.id
+        : (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || a.id - b.id,
     );
-    if (!grouped) return [{ kind: null, items: sorted }];
+    const section = (subset: (playlist: Playlist) => boolean) => [
+      ...sorted.filter((playlist) => playlist.pinned && subset(playlist)),
+      ...(show === "all" ? sorted.filter((playlist) => !playlist.pinned && subset(playlist)) : []),
+    ];
+    if (show === "pinned" || !grouped) return [{ kind: null, items: section(() => true) }];
     return PLAYLIST_KINDS.map((kind) => ({
       kind,
-      items: sorted.filter((playlist) => playlistKind(playlist) === kind),
-    })).filter((section) => section.items.length > 0);
+      items: section((playlist) => playlistKind(playlist) === kind),
+    })).filter((group) => group.items.length > 0);
   }
 
   /** Cycles expanded → icons → hidden → expanded. */

@@ -731,7 +731,24 @@ Level / Intensity if D1 says so.
       `tags-popover.svelte`, `api/library.ts`, `library_query.rs`).
       Evidence: core 795 passed, shell 23, check 0 errors; not run (T31).
 - [x] T31 Tryout: wave 1. "everything good" (L27).
-- [ ] T32 (S15 W2.1) Pins. Route: worker, then a read-only review.
+- [x] T32 (S15 W2.1) Pins. Route: worker mwjfbi8n-1-lmus, then review
+      mwjgc1c6-2-ov4e (verdict "safe to commit", nothing blocking).
+      Migration `0029_playlist_pins.sql`: `ALTER TABLE playlists ADD COLUMN
+      pin_position INTEGER;` (NULL = unpinned, 0..n-1 dense; no UNIQUE,
+      as `playlist_tracks.position`). Pin appends, unpin and delete close
+      the gap, each in one transaction; no reorder (the lab has none).
+      Sidebar: Show Pinned / All (key `sidebarPlaylistShow`, All while no
+      pin exists), Pin order (the new default sort for users who never
+      chose one), pins first with marks under All, the rail's covers,
+      the flyout's Pinned group with toggles; Appearance gains "Show
+      playlists" (not asked; mirrors Sort and Group). ⋯ menus: Pin to
+      sidebar / Unpin. RED / GREEN: playlists 29, the 0029 migration
+      test. Review notes (not blocking): `BEGIN IMMEDIATE` would avoid a
+      spurious SQLITE_BUSY on concurrent pin/delete (as
+      `reorder_playlist_track` today); cheap tests missing for unpinning a
+      missing playlist, deleting the first / last pin, and the cascade of
+      a pinned playlist; Android has no pins (its FFI drops the fields).
+      Evidence: core 799, shell 23, check 0 errors; not run (T36).
 - [ ] T33 (S15 W2.2) Descriptions. Route: worker, then a review.
 - [ ] T34 (S15 W2.3) Per-play history. Route: worker, then a review.
 - [ ] T35 (S15 W2.4) The fullscreen heart as "In your library". Route:

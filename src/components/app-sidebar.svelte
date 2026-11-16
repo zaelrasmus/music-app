@@ -8,6 +8,7 @@
         MIN_WIDTH,
         MAX_WIDTH,
         type PlaylistOrder,
+        type PlaylistShow,
     } from "$lib/sidebar.svelte";
     import { drawsAsArtist, playlistStore } from "$lib/playlists.svelte";
     import { cacheStore, formatBytes } from "$lib/cache.svelte";
@@ -26,6 +27,7 @@
     import SettingsIcon from "@lucide/svelte/icons/settings";
     import HardDriveIcon from "@lucide/svelte/icons/hard-drive";
     import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
+    import PinIcon from "@lucide/svelte/icons/pin";
     import { onMount, untrack, type Component } from "svelte";
 
     /**
@@ -44,10 +46,15 @@
      * the same anatomy (`SidebarRow`), and the content held at the expanded
      * width while the container animates, so there is no swap of trees.
      *
-     * Playlists: every one, in a region that scrolls on its own (the nav never
-     * scrolls away). Expanded, the section heading is a menu: sort them, group
-     * them by kind. The rail's Playlists icon opens a flyout with every
-     * playlist on hover, and a click still goes to Playlists.
+     * Playlists: in a region that scrolls on its own (the nav never scrolls
+     * away), however many there are (refresh S5: "limiting the pinned
+     * playlist dont work, we can just to make it scrollable"). Expanded, the
+     * section heading is a menu: the pinned ones or all of them (pinned first,
+     * marked), sort them, group all of them by kind. Pinned with nothing
+     * pinned lists all, so the list is never empty. Top's rail shows the pins
+     * as covers in pin order, whatever the menu says. The rail's Playlists
+     * icon opens a flyout with every playlist on hover, the pinned ones first
+     * with pin toggles, and a click still goes to Playlists.
      *
      * Foot: Settings, in the nav's row style; Ctrl+, opens it in every mode,
      * hidden included. The cache meter shows above it only when the cache is
@@ -58,8 +65,6 @@
      * Rhythm (refresh S26): the playing source's row (Library, or the playing
      * playlist, expanded or as a rail cover) shows the rhythm backdrop while
      * hovered (`SidebarRow`); the label and count stay clear of it.
-     *
-     * Left for later: pins (the core has none yet).
      */
 
     type Item = {
@@ -106,31 +111,38 @@
         void playlistStore.openPlaylist(playlistId);
     }
 
+    const hasPins = $derived(playlistStore.playlists.some((playlist) => playlist.pinned));
+
     // The core sorts: a reload of the playlists (a new one, a play under
-    // "Recently played") or a new order asks again.
+    // "Recently played") or a new order asks again. Pin order needs no asking.
     $effect(() => {
         void playlistStore.playlists;
-        void sidebar.playlistOrder;
-        untrack(() => void sidebar.loadOrder());
+        const order = sidebar.effectiveOrder(hasPins);
+        untrack(() => void sidebar.loadOrder(order));
     });
 
     // --- What the playlist region lists ------------------------------------
     //
-    // Expanded follows the order and the grouping; the rail has no room for
-    // the kind headings, so Top's rail lists them ungrouped. A change of list
-    // crossfades: out, swap, in.
+    // Expanded follows the menu; Top's rail shows the pins in pin order
+    // whatever the menu says. A change of list (a menu choice, the first pin,
+    // or Top collapsing to the rail) crossfades: out, swap, in. Pins changing
+    // inside the same list update in place.
 
-    type ListSpec = { order: PlaylistOrder; grouped: boolean };
+    type ListSpec = { show: PlaylistShow; order: PlaylistOrder; grouped: boolean };
 
-    const menuSpec = $derived<ListSpec>({ order: sidebar.playlistOrder, grouped: sidebar.grouped });
+    const menuSpec = $derived<ListSpec>({
+        show: sidebar.effectiveShow(hasPins),
+        order: sidebar.effectiveOrder(hasPins),
+        grouped: sidebar.grouped,
+    });
     const wanted = $derived<ListSpec>(
         // Centered's rail hides the region, so it keeps the expanded list: nothing to swap.
         sidebar.direction === "continuity" &&
             (sidebar.mode === "icons" || (sidebar.mode === "hidden" && sidebar.lastVisible === "icons"))
-            ? { order: menuSpec.order, grouped: false }
+            ? { show: "pinned", order: "pins", grouped: false }
             : menuSpec,
     );
-    const specKey = (spec: ListSpec) => `${spec.order} ${spec.grouped}`;
+    const specKey = (spec: ListSpec) => `${spec.show} ${spec.order} ${spec.show === "all" && spec.grouped}`;
 
     let shown = $state<ListSpec>(untrack(() => wanted));
     let swapping = $state(false);
@@ -158,7 +170,10 @@
         });
     });
 
-    const sections = $derived(sidebar.sections(playlistStore.playlists, shown.grouped));
+    const sections = $derived(sidebar.sections(playlistStore.playlists, shown.show, shown.order, shown.grouped));
+    const listedCount = $derived(sections.reduce((n, section) => n + section.items.length, 0));
+    /** Pin marks only where unpinned rows sit beside the pinned ones. */
+    const markPins = $derived(shown.show === "all");
 
     // --- The foot -----------------------------------------------------------
 
@@ -582,7 +597,7 @@
                                 onclick={() => (menuOpen ? closeMenu(false) : openMenu())}
                                 onkeydown={headingKey}
                             >
-                                Playlists
+                                {menuSpec.show === "all" ? "Playlists" : "Pinned"}
                                 <ChevronDownIcon
                                     class="size-3 transition-[opacity,rotate] duration-quick ease-standard group-hover/heading:opacity-100 group-focus-visible/heading:opacity-100 {menuOpen
                                         ? 'rotate-180 opacity-100'
@@ -596,7 +611,7 @@
                             class="bg-border absolute top-1/2 h-px"
                             style:left={rail ? "2px" : `${ruleLeft}px`}
                             style:width={rail ? "36px" : `${contentWidth - ruleLeft}px`}
-                            style:opacity={rail && playlistStore.playlists.length === 0 ? 0 : 1}
+                            style:opacity={rail && !hasPins ? 0 : 1}
                             style:transition="left {widthMs}ms var(--ease-standard), width {widthMs}ms var(--ease-standard), opacity {fadeMs}ms var(--ease-standard)"
                         ></span>
                     </div>
@@ -625,12 +640,15 @@
                                     </h3>
                                 {/if}
                                 <ul class="flex flex-col gap-0.5">
-                                    {#each section.items as playlist (playlist.id)}
+                                    {#each section.items as playlist, index (playlist.id)}
                                         {@const current = openPlaylist === playlist.id}
                                         {@const artist = drawsAsArtist(playlist)}
-                                        <li>
+                                        {@const marked = markPins && playlist.pinned}
+                                        {@const firstUnpinned =
+                                            markPins && !playlist.pinned && index > 0 && section.items[index - 1].pinned}
+                                        <li class={firstUnpinned ? "mt-1.5" : ""}>
                                             <SidebarRow
-                                                label={playlist.name}
+                                                label={marked ? `${playlist.name}, pinned` : playlist.name}
                                                 {current}
                                                 fill={false}
                                                 {rail}
@@ -666,6 +684,12 @@
                                                 >
                                                     {playlist.name}
                                                 </span>
+                                                {#if marked}
+                                                    <PinIcon
+                                                        class="text-muted-foreground/80 size-3 shrink-0 fill-current"
+                                                        stroke-width={1.8}
+                                                    />
+                                                {/if}
                                                 <span class="text-muted-foreground shrink-0 text-[11px] tabular-nums" data-rhythm-quiet>
                                                     {playlist.trackCount}
                                                 </span>
@@ -675,7 +699,7 @@
                                 </ul>
                             {/each}
 
-                            {#if playlistStore.playlists.length === 0}
+                            {#if listedCount === 0}
                                 <!-- Expanded only: an empty rail says nothing. -->
                                 <p
                                     class="text-muted-foreground px-1 text-[11px] leading-5 whitespace-nowrap"

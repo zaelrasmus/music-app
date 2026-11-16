@@ -3,33 +3,44 @@
     import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
 
     /**
-     * A card's or row's ⋯ (refresh S38b): Rename (in place) and Delete
-     * playlist. Delete is at once, as on the playlist page and as the list
-     * did before: the core cannot undo it. Pin to sidebar waits for pins in
-     * the core (P10). The card or row styles the pill.
+     * A card's or row's ⋯ (refresh S38b): Rename (in place), Pin to sidebar /
+     * Unpin and Delete playlist. Delete is at once, as on the playlist page
+     * and as the list did before: the core cannot undo it. The card or row
+     * styles the pill.
      */
     interface Props {
         name: string;
+        pinned: boolean;
         onrename: () => void;
+        onpin: () => void;
         ondelete: () => void;
     }
 
-    let { name, onrename, ondelete }: Props = $props();
+    let { name, pinned, onrename, onpin, ondelete }: Props = $props();
 
     const onselect = (value: string) => {
         if (value === "rename") onrename();
+        else if (value === "pin") onpin();
         else if (value === "delete") ondelete();
     };
 
-    const groups = [
-        { kind: "action" as const, label: "Playlist", options: [{ value: "rename", label: "Rename" }], onselect },
+    const groups = $derived([
+        {
+            kind: "action" as const,
+            label: "Playlist",
+            options: [
+                { value: "rename", label: "Rename" },
+                { value: "pin", label: pinned ? "Unpin from sidebar" : "Pin to sidebar" },
+            ],
+            onselect,
+        },
         {
             kind: "action" as const,
             label: "Delete",
             options: [{ value: "delete", label: "Delete playlist", danger: true }],
             onselect,
         },
-    ];
+    ]);
 </script>
 
 <ChoiceMenu label="More for {name}" {groups} width={184} square>

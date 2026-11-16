@@ -2,17 +2,19 @@
     import CoverArt from "$components/cover-art.svelte";
     import { drawsAsArtist, playlistStore, type Playlist } from "$lib/playlists.svelte";
     import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
+    import PinIcon from "@lucide/svelte/icons/pin";
     import SearchIcon from "@lucide/svelte/icons/search";
     import { tick, untrack } from "svelte";
 
     /**
      * Every playlist, beside the rail, opened from its Playlists icon: a search,
-     * then the playlists by name. It overlays the view rather than pushing it,
-     * sits next to its trigger, and stays inside the sidebar's height (the
-     * window between title bar and player bar).
+     * the pinned ones (in pin order), then the other playlists by name. Each
+     * appears once (refresh S5: "only once"); a pin toggle moves it between
+     * the groups and changes the sidebar live. It overlays the view rather
+     * than pushing it, sits next to its trigger, and stays inside the
+     * sidebar's height (the window between title bar and player bar).
      *
-     * Ported from the design lab (`design/src/screens/desktop/sidebar/PlaylistFlyout.svelte`)
-     * without its pinned group and pin toggles, which wait for pins in the core.
+     * Ported from the design lab (`design/src/screens/desktop/sidebar/PlaylistFlyout.svelte`).
      *
      * Always mounted, so it can fade out in place; closed, it is hidden, inert
      * and ignores the pointer. Opening, hover intent and closing belong to the
@@ -73,11 +75,26 @@
     });
 
     const needle = $derived(query.trim().toLowerCase());
-    const shown = $derived(
-        [...playlistStore.playlists]
+    const matches = (p: Playlist) => needle === "" || p.name.toLowerCase().includes(needle);
+    const pinned = $derived(playlistStore.pinned);
+    const pinnedShown = $derived(pinned.filter(matches));
+    const othersShown = $derived(
+        playlistStore.playlists
+            .filter((p) => !p.pinned)
             .sort((a, b) => a.name.localeCompare(b.name))
-            .filter((p) => needle === "" || p.name.toLowerCase().includes(needle)),
+            .filter(matches),
     );
+
+    /** Pin or unpin, and keep the focus on the toggle as its row changes group. */
+    async function togglePin(playlist: Playlist, event: MouseEvent) {
+        const hadFocus = document.activeElement === event.currentTarget;
+        await playlistStore.setPinned(playlist.id, !playlist.pinned);
+        if (!hadFocus) return;
+        await tick();
+        const toggle = panel?.querySelector<HTMLElement>(`[data-pin-toggle="${playlist.id}"]`);
+        toggle?.focus();
+        toggle?.scrollIntoView({ block: "nearest" });
+    }
 
     const left = $derived(edge + GAP);
     const maxHeight = $derived(Math.max(160, Math.min(520, bounds - 2 * GAP)));
@@ -105,7 +122,7 @@
         return !!node && !!root?.contains(node);
     }
 
-    /** Arrows move between rows, and from the search into the list. */
+    /** Arrows move between rows (and from the search into the list); Tab still reaches the pin toggles. */
     function onkeydown(event: KeyboardEvent) {
         if (!panel || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
         const rows = [...panel.querySelectorAll<HTMLElement>("[data-flyout-row]")];
@@ -113,7 +130,8 @@
         const active = document.activeElement as HTMLElement | null;
         const inSearch = active === input;
         if (inSearch && (event.key === "Home" || event.key === "End")) return;
-        const at = active ? rows.indexOf(active) : -1;
+        const row = active?.closest<HTMLElement>("[data-flyout-item]")?.querySelector<HTMLElement>("[data-flyout-row]");
+        const at = row ? rows.indexOf(row) : -1;
         let next: HTMLElement | null = null;
         if (event.key === "Home") next = rows[0];
         else if (event.key === "End") next = rows[rows.length - 1];
@@ -134,13 +152,17 @@
 
 {#snippet row(playlist: Playlist)}
     {@const isCurrent = current === playlist.id}
-    <li>
+    {@const isPinned = playlist.pinned}
+    <li
+        data-flyout-item
+        class="group/row flex items-center rounded-md transition-colors duration-quick ease-standard focus-within:bg-foreground/[0.05] hover:bg-foreground/[0.05]"
+    >
         <button
             type="button"
             data-flyout-row
-            class="flex w-full min-w-0 items-center gap-2.5 rounded-md py-1.5 pr-2 pl-2 text-left transition-colors duration-quick ease-standard hover:bg-foreground/[0.05] focus-visible:bg-foreground/[0.05] focus-visible:outline-none {isCurrent
+            class="flex min-w-0 flex-1 items-center gap-2.5 rounded-md py-1.5 pl-2 text-left focus-visible:outline-none {isCurrent
                 ? 'text-foreground'
-                : 'text-muted-foreground hover:text-foreground focus-visible:text-foreground'}"
+                : 'text-muted-foreground group-focus-within/row:text-foreground group-hover/row:text-foreground'}"
             onclick={() => onpick(playlist.id)}
         >
             <CoverArt
@@ -153,7 +175,24 @@
             <span class="min-w-0 flex-1 truncate text-[13px] {isCurrent ? 'font-medium' : ''}">{playlist.name}</span>
             <span class="text-muted-foreground shrink-0 text-[11px] tabular-nums">{playlist.trackCount}</span>
         </button>
+        <button
+            type="button"
+            class="focus-visible:ring-ring/50 mr-1 ml-1 grid size-7 shrink-0 place-items-center rounded-md transition-[opacity,color] duration-quick ease-standard hover:bg-foreground/[0.06] focus-visible:opacity-100 focus-visible:ring-1 focus-visible:outline-none {isPinned
+                ? 'text-foreground'
+                : 'text-muted-foreground hover:text-foreground opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100'}"
+            aria-label={isPinned ? `Unpin ${playlist.name}` : `Pin ${playlist.name}`}
+            aria-pressed={isPinned}
+            title={isPinned ? "Unpin" : "Pin to the sidebar"}
+            data-pin-toggle={playlist.id}
+            onclick={(event) => togglePin(playlist, event)}
+        >
+            <PinIcon class="size-3.5 {isPinned ? 'fill-current' : ''}" stroke-width={1.8} />
+        </button>
     </li>
+{/snippet}
+
+{#snippet heading(text: string)}
+    <h3 class="text-muted-foreground px-2 pt-2.5 pb-1 text-[10px] font-semibold tracking-[0.08em] uppercase">{text}</h3>
 {/snippet}
 
 <div class="contents" bind:this={root}>
@@ -225,14 +264,29 @@
         <div bind:this={list} class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5 [scrollbar-width:thin]">
             {#if playlistStore.playlists.length === 0}
                 <p class="text-muted-foreground px-2 py-3 text-[12px]">No playlists yet.</p>
-            {:else if shown.length === 0}
+            {:else if pinnedShown.length === 0 && othersShown.length === 0}
                 <p class="text-muted-foreground px-2 py-3 text-[12px]">No playlists match “{query.trim()}”.</p>
             {:else}
-                <ul class="flex flex-col">
-                    {#each shown as playlist (playlist.id)}
-                        {@render row(playlist)}
-                    {/each}
-                </ul>
+                <!-- A group without matches loses its header. -->
+                {#if pinnedShown.length > 0}
+                    {@render heading("Pinned")}
+                    <ul class="flex flex-col">
+                        {#each pinnedShown as playlist (playlist.id)}
+                            {@render row(playlist)}
+                        {/each}
+                    </ul>
+                {:else if pinned.length === 0 && needle === ""}
+                    <p class="text-muted-foreground px-2 pt-2.5 pb-1 text-[12px]">Pin a playlist to keep it in the sidebar.</p>
+                {/if}
+
+                {#if othersShown.length > 0}
+                    {@render heading("Other playlists")}
+                    <ul class="flex flex-col">
+                        {#each othersShown as playlist (playlist.id)}
+                            {@render row(playlist)}
+                        {/each}
+                    </ul>
+                {/if}
             {/if}
         </div>
 

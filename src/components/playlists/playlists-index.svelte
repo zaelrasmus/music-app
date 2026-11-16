@@ -41,10 +41,11 @@
      * List (S38c): library-like rows. A card or row opens the playlist's
      * page; its Play plays it from the top without opening it
      * (`playlistStore.playPlaylist`), or pauses and resumes the playing one;
-     * ⋯ has Rename (in place) and Delete (at once: the core has no undo, and
-     * the list never asked before). The playing playlist is the one the
-     * sidebar marks: it started the queue, and the queue still carries its
-     * name. Pins are not shown until the core stores them (P10).
+     * ⋯ has Rename (in place), Pin to sidebar / Unpin (the sidebar shows it
+     * at once) and Delete (at once: the core has no undo, and the list never
+     * asked before). A pinned playlist carries a small pin. The playing
+     * playlist is the one the sidebar marks: it started the queue, and the
+     * queue still carries its name.
      *
      * New playlist (S38d): a card first in the grid (a row first in the list)
      * with its name field focused, no dialog (it replaces the old prompt).

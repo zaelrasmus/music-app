@@ -19,6 +19,8 @@
     import ImageIcon from "@lucide/svelte/icons/image";
     import ImageOffIcon from "@lucide/svelte/icons/image-off";
     import PencilIcon from "@lucide/svelte/icons/pencil";
+    import PinIcon from "@lucide/svelte/icons/pin";
+    import PinOffIcon from "@lucide/svelte/icons/pin-off";
     import Trash2Icon from "@lucide/svelte/icons/trash-2";
 
     /**
@@ -30,10 +32,10 @@
      * remembered), and ⋯.
      *
      * ⋯ holds what the core does to a playlist: Rename (in place, in the
-     * title), a cover of your own or back to the generated one, Download for
-     * offline, Export, Add N to library (only when some songs are not in it)
-     * and Delete playlist (at once, as before: the core has no undo for it).
-     * Pin to sidebar is not here until the core stores pins (P10).
+     * title), a cover of your own or back to the generated one, Pin to
+     * sidebar / Unpin, Download for offline, Export, Add N to library (only
+     * when some songs are not in it) and Delete playlist (at once, as before:
+     * the core has no undo for it).
      */
     interface Props {
         playlist: Playlist;
@@ -160,6 +162,15 @@
                 Use generated art
             </DropdownMenu.Item>
         {/if}
+        <DropdownMenu.Item onSelect={() => playlistStore.setPinned(playlist.id, !playlist.pinned, playlist.name)}>
+            {#if playlist.pinned}
+                <PinOffIcon />
+                Unpin from sidebar
+            {:else}
+                <PinIcon />
+                Pin to sidebar
+            {/if}
+        </DropdownMenu.Item>
         <DropdownMenu.Separator />
         <!-- Tracks already on this device are skipped rather than refused. -->
         <DropdownMenu.Item onSelect={() => downloads.queuePlaylist(playlist.id)}>

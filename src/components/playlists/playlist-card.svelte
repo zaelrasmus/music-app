@@ -3,8 +3,9 @@
     import CoverPlay from "./cover-play.svelte";
     import NameField from "./name-field.svelte";
     import PlaylistMenu from "./playlist-menu.svelte";
-    import { drawsAsArtist, type Playlist } from "$lib/playlists.svelte";
+    import { drawsAsArtist, playlistStore, type Playlist } from "$lib/playlists.svelte";
     import { KIND_LABELS, playlistKind } from "$lib/sidebar.svelte";
+    import PinIcon from "@lucide/svelte/icons/pin";
 
     /**
      * One playlist in the index's grid (refresh S38b), ported from the lab's
@@ -21,7 +22,8 @@
      * Enter opens, Space plays (the index handles both). Over the cover,
      * under the pointer or with focus: Play on the bottom-right corner
      * (`cover-play.svelte`) and ⋯ on the top-right. The playlist playing
-     * shows the playing bars where Play appears.
+     * shows the playing bars where Play appears; a pinned one has a small pin
+     * before its line. ⋯: Rename, Pin to sidebar / Unpin, Delete.
      *
      * Rename swaps the name for a field in the same type (`name-field.svelte`).
      */
@@ -54,7 +56,7 @@
         class="open"
         data-nav
         data-id={playlist.id}
-        aria-label="{playlist.name}, {line}"
+        aria-label="{playlist.name}, {line}{playlist.pinned ? ', pinned' : ''}"
         onclick={onopen}
     ></button>
 
@@ -68,7 +70,13 @@
         />
         <CoverPlay name={playlist.name} count={playlist.trackCount} {from} {playing} variant="grid" {onplay} />
         <div class="more">
-            <PlaylistMenu name={playlist.name} onrename={onrenamestart} {ondelete} />
+            <PlaylistMenu
+                name={playlist.name}
+                pinned={playlist.pinned}
+                onrename={onrenamestart}
+                onpin={() => playlistStore.setPinned(playlist.id, !playlist.pinned, playlist.name)}
+                {ondelete}
+            />
         </div>
     </div>
 
@@ -88,7 +96,9 @@
         {:else}
             <span class="name" title={playlist.name}>{playlist.name}</span>
         {/if}
-        <span class="line">{line}</span>
+        <span class="line">
+            {#if playlist.pinned}<PinIcon class="pin" aria-label="Pinned" />{/if}<span class="truncate">{line}</span>
+        </span>
     </div>
 </div>
 
@@ -211,11 +221,20 @@
     }
 
     .line {
-        overflow: hidden;
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 4px;
         color: var(--muted-foreground);
         font-size: 12px;
         line-height: 16px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+    }
+
+    .line :global(.pin) {
+        width: 12px;
+        height: 12px;
+        flex-shrink: 0;
+        rotate: 45deg;
+        color: var(--foreground);
     }
 </style>
