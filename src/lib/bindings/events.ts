@@ -20,6 +20,7 @@ export const EVENTS = {
   playerProgress: "player-progress",
   playerQueue: "player-queue",
   playerEnded: "player-ended",
+  playerPlayed: "player-played",
 } as const;
 
 export type EventPayloads = {
@@ -34,4 +35,5 @@ export type EventPayloads = {
   "player-progress": PlayerProgress;
   "player-queue": QueueState;
   "player-ended": null;
+  "player-played": null;
 };

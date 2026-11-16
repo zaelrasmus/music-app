@@ -39,6 +39,8 @@ pub const PLAYER_QUEUE_EVENT: &str = "player-queue";
 /// This fires only where a track ended and there was nothing after it, which
 /// is the one moment "and now play something similar" can mean anything.
 pub const PLAYER_ENDED_EVENT: &str = "player-ended";
+/// A play counted and is in the history. No payload: a list of plays reloads.
+pub const PLAYER_PLAYED_EVENT: &str = "player-played";
 
 /// The event name and JSON payload an [`AppEvent`] goes out as.
 ///
@@ -118,6 +120,10 @@ impl<R: Runtime> PlayerEvents for TauriPlayerEvents<R> {
 
     fn ended(&self) {
         let _ = self.0.emit(PLAYER_ENDED_EVENT, ());
+    }
+
+    fn played(&self) {
+        let _ = self.0.emit(PLAYER_PLAYED_EVENT, ());
     }
 
     /// Silent when the download state is not managed yet: this is an
@@ -243,6 +249,8 @@ mod tests {
             player(PLAYER_QUEUE_EVENT, Player::queue),
             // Takes no payload to read: `ended` emits `()`.
             Contract { name: PLAYER_ENDED_EVENT, payload: "null" },
+            // Likewise `played`.
+            Contract { name: PLAYER_PLAYED_EVENT, payload: "null" },
         ]
     }
 
@@ -294,7 +302,7 @@ mod tests {
         let mut names: Vec<_> = contract().iter().map(|event| event.name).collect();
         names.sort();
         names.dedup();
-        assert_eq!(names.len(), 11);
+        assert_eq!(names.len(), 12);
     }
 
     /// The committed `events.ts` must match the constants above. Run with

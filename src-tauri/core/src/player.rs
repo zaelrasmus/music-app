@@ -8,6 +8,7 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 use crate::engine::{self, AudioEngine, EngineEvent, SUPERSEDED};
 use crate::audio_cache::AudioCache;
+use crate::history::{self, PlaySource, PlayedFrom};
 use crate::playable::{get_playable_source, PlayableSource, PlayableTrack};
 use crate::providers::Provider;
 use crate::preferences::Preferences;
@@ -331,6 +332,15 @@ pub enum PlayerCommand {
         /// Shown as "Next from …". `None` leaves the heading generic.
         context_name: Option<String>,
     },
+    /// `PlayQueue`, saying what is being played, for the history. Its own
+    /// variant so every caller that has nothing to say stays as it was; those
+    /// plays are logged as unknown.
+    PlayQueueFrom {
+        track_ids: Vec<i64>,
+        start_index: usize,
+        context_name: Option<String>,
+        source: PlaySource,
+    },
     /// Queue to the front — plays after the current track.
     PlayNext(i64),
     /// Queue to the back.
@@ -451,6 +461,12 @@ pub trait PlayerEvents: Send + Sync + Clone + 'static {
     /// coordinator deliberately has none -- and because a test that wants to
     /// know whether caching was announced should be able to see it.
     fn caching(&self, track_id: i64, title: Option<String>);
+    /// A play counted and is in the history, so a list of plays can reload.
+    ///
+    /// Said after the write, never before, so a reload finds the row. Does
+    /// nothing by default: a shell with no history to show need not care,
+    /// but a wrapper must pass it on.
+    fn played(&self) {}
 }
 
 /// Managed Tauri state. Holds the channel to the coordinator and the
@@ -647,6 +663,9 @@ struct Coordinator<E: PlayerEvents> {
     /// Whether this play has already been recorded, so a long listen counts
     /// once rather than on every tick.
     recorded_play: bool,
+    /// What the caller said the current context is, for the history. Set
+    /// with the context and cleared by every one started without it.
+    context_source: Option<PlaySource>,
     /// Whether the current decode began at the very start of the track.
     ///
     /// Only such a decode writes a cache copy, so a track that was seeked in
@@ -768,6 +787,7 @@ fn start<E: PlayerEvents>(
             keep_abandoned: false,
             last_position: Duration::ZERO,
             recorded_play: false,
+            context_source: None,
             covered_from_zero: true,
             fetching: Arc::new(Mutex::new(std::collections::HashSet::new())),
             stalled: false,
@@ -922,6 +942,19 @@ impl<E: PlayerEvents> Coordinator<E> {
                 // user interposed are a separate intention from "play this
                 // playlist".
                 self.consider_offline_copy();
+                self.context_source = None;
+                let target = self.queue.set_context(track_ids, start_index, context_name);
+                self.start(target);
+            }
+
+            PlayerCommand::PlayQueueFrom {
+                track_ids,
+                start_index,
+                context_name,
+                source,
+            } => {
+                self.consider_offline_copy();
+                self.context_source = Some(source);
                 let target = self.queue.set_context(track_ids, start_index, context_name);
                 self.start(target);
             }
@@ -2077,6 +2110,7 @@ impl<E: PlayerEvents> Coordinator<E> {
 
         let position = resume_position(position_secs, duration);
 
+        self.context_source = None;
         self.queue
             .set_context(vec![track_id], 0, Some("where you left off".to_string()));
         self.resume_at =
@@ -2091,7 +2125,8 @@ impl<E: PlayerEvents> Coordinator<E> {
         self.emit_progress(Duration::from_secs_f64(position));
     }
 
-    /// Notes that the current track was really listened to.
+    /// Notes that the current track was really listened to: its count, its
+    /// last played, and a row in the history, in one write.
     ///
     /// Fire-and-forget: a history entry is not worth making anyone wait for,
     /// and losing one to a failed write costs nothing that matters.
@@ -2104,15 +2139,25 @@ impl<E: PlayerEvents> Coordinator<E> {
         };
         self.recorded_play = true;
 
-        let pool = self.pool.clone();
-        crate::runtime::spawn(async move {
-            let _ = sqlx::query(
-                "UPDATE tracks SET last_played = unixepoch(), \
-                 play_count = play_count + 1 WHERE id = ?",
+        // Where it came from is read now, while the queue still holds it. If
+        // the queue has already moved past the loaded track, what it says
+        // belongs to another one.
+        let from = if self.queue.current() == Some(track_id) {
+            PlayedFrom::of(
+                self.context_source,
+                self.queue.current_is_manual(),
+                self.queue.context_name(),
             )
-            .bind(track_id)
-            .execute(&pool)
-            .await;
+        } else {
+            PlayedFrom::of(None, false, None)
+        };
+
+        let pool = self.pool.clone();
+        let events = self.events.clone();
+        crate::runtime::spawn(async move {
+            if history::record(&pool, track_id, &from).await.is_ok() {
+                events.played();
+            }
         });
     }
 
@@ -3026,6 +3071,22 @@ pub async fn play_queue(
         track_ids,
         start_index,
         context_name,
+    })
+}
+
+/// [`play_queue`], saying what is played for the history.
+pub async fn play_queue_from(
+    player: &PlayerHandle,
+    track_ids: Vec<i64>,
+    start_index: usize,
+    context_name: Option<String>,
+    source: PlaySource,
+) -> Result<(), String> {
+    player.send(PlayerCommand::PlayQueueFrom {
+        track_ids,
+        start_index,
+        context_name,
+        source,
     })
 }
 

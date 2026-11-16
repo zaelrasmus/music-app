@@ -1,4 +1,5 @@
 import type { OutputStatus } from "$lib/bindings/OutputStatus";
+import type { PlaySource } from "$lib/bindings/PlaySource";
 import type { RadioStatus } from "$lib/bindings/RadioStatus";
 import type { RepeatMode } from "$lib/bindings/RepeatMode";
 import type { Settings } from "$lib/bindings/Settings";
@@ -7,9 +8,16 @@ import { call } from "./ipc";
 
 // --- the queue -------------------------------------------------------------
 
-/** Plays `trackIds` from `startIndex` as a new context. The manual queue stays. */
-export const playQueue = (trackIds: number[], startIndex: number, contextName: string | null) =>
-  call("play_queue", { trackIds, startIndex, contextName });
+/**
+ * Plays `trackIds` from `startIndex` as a new context. The manual queue stays.
+ * `source` is what the history logs its plays as; without it, unknown.
+ */
+export const playQueue = (
+  trackIds: number[],
+  startIndex: number,
+  contextName: string | null,
+  source: PlaySource | null = null,
+) => call("play_queue", { trackIds, startIndex, contextName, source });
 export const playNext = (trackId: number) => call("play_next", { trackId });
 export const addToQueue = (trackId: number) => call("add_to_queue", { trackId });
 export const removeFromQueue = (entryId: number) => call("remove_from_queue", { entryId });

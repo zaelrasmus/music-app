@@ -29,6 +29,7 @@ pub mod media_controls;
 mod netease;
 pub mod now_playing;
 pub mod paths;
+pub mod history;
 pub mod library;
 pub mod loudness;
 mod lrclib;

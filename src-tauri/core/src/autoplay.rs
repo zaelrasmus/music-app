@@ -446,10 +446,11 @@ impl Radio {
         };
         // A context, not queue entries: it replaces a playlist that has
         // already finished, and leaves the manual queue to the listener.
-        self.send(PlayerCommand::PlayQueue {
+        self.send(PlayerCommand::PlayQueueFrom {
             track_ids: station,
             start_index: 0,
             context_name: Some(name),
+            source: crate::history::PlaySource::Radio,
         });
     }
 
@@ -504,6 +505,10 @@ impl<E: PlayerEvents> PlayerEvents for Autoplay<E> {
     fn ended(&self) {
         self.inner.ended();
         self.radio.on_ended();
+    }
+
+    fn played(&self) {
+        self.inner.played();
     }
 }
 
@@ -699,8 +704,9 @@ mod tests {
 
     fn played(command: PlayerCommand) -> (Vec<i64>, Option<String>) {
         match command {
-            PlayerCommand::PlayQueue { track_ids, start_index, context_name } => {
+            PlayerCommand::PlayQueueFrom { track_ids, start_index, context_name, source } => {
                 assert_eq!(start_index, 0);
+                assert_eq!(source, crate::history::PlaySource::Radio, "a station is logged as radio");
                 (track_ids, context_name)
             }
             other => panic!("expected the station to start, got {other:?}"),

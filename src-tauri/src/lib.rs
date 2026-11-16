@@ -403,6 +403,8 @@ pub fn run() {
             shell::commands::library::remove_library_folder,
             shell::commands::tracks::list_tracks,
             shell::commands::tracks::recently_played,
+            shell::commands::tracks::play_history,
+            shell::commands::tracks::clear_play_history,
             shell::commands::tracks::track_details,
             shell::commands::tracks::rescan_library,
             shell::commands::tracks::update_track_metadata,

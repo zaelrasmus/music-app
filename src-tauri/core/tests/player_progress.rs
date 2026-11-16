@@ -8,6 +8,7 @@
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
+use music_core::history::PlaySource;
 use music_core::player::{
     self, PlayerCommand, PlayerEvents, PlayerProgress, PlayerStatus, QueueState,
 };
@@ -73,6 +74,8 @@ struct Captured {
     /// titled "Unavailable" rather than absent. An id-only record cannot tell
     /// those apart.
     queue_desc: Mutex<Vec<(u64, Option<i64>, Option<String>)>>,
+    /// How many plays were announced as logged.
+    played: std::sync::atomic::AtomicU64,
 }
 
 /// Newtype so the impl is local (orphan rule).
@@ -119,6 +122,10 @@ impl PlayerEvents for Recorder {
     /// handover; the natural-end signal is exercised in `two_tier_queue`,
     /// which is where "what plays after what" is already being asserted.
     fn ended(&self) {}
+
+    fn played(&self) {
+        self.0.played.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
 
     fn queue(&self, queue: QueueState) {
         let seq = self
@@ -1594,6 +1601,100 @@ async fn a_play_is_recorded_only_once_it_has_been_listened_to() {
         "a track abandoned after a moment must not enter the history"
     );
     assert!(long_row.2.is_none());
+
+    let logged: Vec<i64> = sqlx::query_scalar("SELECT track_id FROM plays")
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(logged, vec![short_id], "the log follows the same rule as the count");
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Each play that counts is its own row in the history, saying where it came
+/// from, and is announced once the row is written.
+#[tokio::test]
+async fn every_counted_play_is_logged_with_its_source() {
+    let base = std::env::temp_dir().join("music-app-play-log");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
+
+    let short = base.join("short.wav");
+    write_wav_secs(&short, 1);
+    let short_id: i64 = sqlx::query_scalar(
+        "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
+         VALUES ('local', 'Short', ?, 'present', 1) RETURNING id",
+    )
+    .bind(short.to_str().unwrap())
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+
+    let recorder = Recorder::default();
+    let handle = player::spawn(recorder.clone(), db.pool.clone(), ffmpeg(), None, None, Default::default());
+
+    let commands = [
+        PlayerCommand::PlayQueueFrom {
+            track_ids: vec![short_id],
+            start_index: 0,
+            context_name: Some("YouTube search".into()),
+            source: PlaySource::Search,
+        },
+        PlayerCommand::PlayQueueFrom {
+            track_ids: vec![short_id],
+            start_index: 0,
+            context_name: Some("YouTube search".into()),
+            source: PlaySource::Search,
+        },
+        // Says nothing about itself: logged, as unknown.
+        PlayerCommand::PlayQueue {
+            track_ids: vec![short_id],
+            start_index: 0,
+            context_name: Some("recently played".into()),
+        },
+    ];
+    for command in commands {
+        handle.send(command).unwrap();
+        tokio::time::sleep(Duration::from_secs(3)).await;
+
+        if recorder
+            .0
+            .errors
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|e| e.contains("No audio output device"))
+        {
+            eprintln!("SKIP: no audio device on this machine");
+            return;
+        }
+    }
+
+    let logged: Vec<(i64, String, Option<String>)> =
+        sqlx::query_as("SELECT track_id, source, context_name FROM plays ORDER BY id")
+            .fetch_all(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        logged,
+        vec![
+            (short_id, "search".into(), Some("YouTube search".into())),
+            (short_id, "search".into(), Some("YouTube search".into())),
+            (short_id, "unknown".into(), Some("recently played".into())),
+        ],
+        "three plays of one track are three rows"
+    );
+
+    let count: i64 = sqlx::query_scalar("SELECT play_count FROM tracks WHERE id = ?")
+        .bind(short_id)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(count, 3, "the count keeps step with the log");
+    assert_eq!(recorder.0.played.load(std::sync::atomic::Ordering::Relaxed), 3);
 
     db.pool.close().await;
     let _ = std::fs::remove_dir_all(&base);

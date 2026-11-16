@@ -4,6 +4,8 @@ import type { Direction } from "$lib/bindings/Direction";
 import type { FileTags } from "$lib/bindings/FileTags";
 import type { FolderGroup } from "$lib/bindings/FolderGroup";
 import type { LibraryFolder } from "$lib/bindings/LibraryFolder";
+import type { Play } from "$lib/bindings/Play";
+import type { PlayKind } from "$lib/bindings/PlayKind";
 import type { Provider } from "$lib/bindings/Provider";
 import type { ScanSummary } from "$lib/bindings/ScanSummary";
 import type { Sort } from "$lib/bindings/Sort";
@@ -21,6 +23,19 @@ export const listTracks = () => call<Track[]>("list_tracks");
 export const trackDetails = (trackId: number) => call<Track | null>("track_details", { trackId });
 export const recentlyPlayed = (limit: number | null) =>
   call<Track[]>("recently_played", { limit });
+/**
+ * The per-play history, newest first: `limit` plays after the play `before`
+ * (its id; `null` for the newest), of one `source` and matching a title or
+ * artist when given.
+ */
+export const playHistory = (
+  limit: number,
+  before: number | null,
+  source: PlayKind | null,
+  matching: string | null,
+) => call<Play[]>("play_history", { limit, before, source, matching });
+/** Empties the history; play counts and last played stay. Returns how many plays it held. */
+export const clearPlayHistory = () => call<number>("clear_play_history");
 export const artistLink = (trackId: number) => call<ArtistLink>("artist_link", { trackId });
 export const setInLibrary = (trackId: number, inLibrary: boolean) =>
   call("set_in_library", { trackId, inLibrary });

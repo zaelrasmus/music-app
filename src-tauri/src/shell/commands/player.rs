@@ -1,16 +1,26 @@
 use tauri::State;
 
 use music_core::device_watch::ActiveOutput;
+use music_core::history::PlaySource;
 use music_core::player::{OutputStatus, PlayerHandle, RepeatMode, Sleep};
 
+/// `source` is optional, so a caller that does not say what it plays keeps
+/// working: its plays are logged as unknown.
 #[tauri::command]
 pub async fn play_queue(
     track_ids: Vec<i64>,
     start_index: usize,
     context_name: Option<String>,
+    source: Option<PlaySource>,
     player: State<'_, PlayerHandle>,
 ) -> Result<(), String> {
-    music_core::player::play_queue(&player, track_ids, start_index, context_name).await
+    match source {
+        Some(source) => {
+            music_core::player::play_queue_from(&player, track_ids, start_index, context_name, source)
+                .await
+        }
+        None => music_core::player::play_queue(&player, track_ids, start_index, context_name).await,
+    }
 }
 
 #[tauri::command]

@@ -183,6 +183,10 @@ impl<E: PlayerEvents> PlayerEvents for NowPlaying<E> {
     fn caching(&self, track_id: i64, title: Option<String>) {
         self.inner.caching(track_id, title);
     }
+
+    fn played(&self) {
+        self.inner.played();
+    }
 }
 
 /// The query that feeds the Windows media panel.

@@ -3,6 +3,7 @@ use tauri::State;
 use music_core::covers::CoverStore;
 use music_core::db::Db;
 use music_core::events::Events;
+use music_core::history::{Play, PlayKind};
 use music_core::paths::AppPaths;
 use music_core::scanner::{ScanLock, ScanSummary};
 use music_core::tracks::{ArtistLink, FileTags, Track};
@@ -25,6 +26,22 @@ pub async fn track_details(db: State<'_, Db>, track_id: i64) -> Result<Option<Tr
 #[tauri::command]
 pub async fn recently_played(db: State<'_, Db>, limit: Option<u32>) -> Result<Vec<Track>, String> {
     music_core::tracks::recently_played(&db.pool, limit).await
+}
+
+#[tauri::command]
+pub async fn play_history(
+    db: State<'_, Db>,
+    limit: u32,
+    before: Option<i64>,
+    source: Option<PlayKind>,
+    matching: Option<String>,
+) -> Result<Vec<Play>, String> {
+    music_core::history::plays(&db.pool, limit, before, source, matching.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn clear_play_history(db: State<'_, Db>) -> Result<u64, String> {
+    music_core::history::clear(&db.pool).await
 }
 
 #[tauri::command]

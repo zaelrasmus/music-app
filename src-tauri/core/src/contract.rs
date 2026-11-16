@@ -22,6 +22,7 @@ use crate::collections::{Collection, Expansion};
 use crate::covers::CoverReady;
 use crate::download_dir::{CacheMove, FolderReport, MoveReport};
 use crate::downloads::Activity;
+use crate::history::{Play, PlayKind, PlaySource};
 use crate::infer::{FolderGroup, TrackEdit, TrackProposal};
 use crate::library::LibraryFolder;
 use crate::lyrics::{Candidate, Lookup, TrackLyrics};
@@ -59,10 +60,10 @@ pub fn export_bindings(dir: &Path) -> io::Result<()> {
         FolderGroup, TrackProposal, LibraryFolder, Candidate, Lookup, TrackLyrics, OutputStatus,
         Playlist, PlaylistDetail, AddOutcome, LibraryArtist, ProviderInfo, Station, ArtistGroup,
         Track, DecoderStatus, Tag, TrackTag, ArtistLink, FileTags, ScanSummary, Status, Artist,
-        SearchResult, Settings, Resume, ExportSummary, ImportSummary,
+        SearchResult, Settings, Resume, ExportSummary, ImportSummary, Play,
         // Command arguments.
         Provider, SearchKind, TrackEdit, RepeatMode, Sleep, PlaylistSort, TagMode, Sort,
-        Direction,
+        Direction, PlaySource, PlayKind,
         // Event payloads.
         CoverReady, ScanProgress, PlayerStatus, PlayerProgress, QueueState, RadioStatus,
     );

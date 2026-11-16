@@ -292,6 +292,11 @@ impl PlayerQueue {
         self.current.map(|playing| playing.track_id)
     }
 
+    /// Whether what plays came from the manual queue rather than the context.
+    pub fn current_is_manual(&self) -> bool {
+        self.current.is_some_and(|playing| playing.origin == Origin::Manual)
+    }
+
     pub fn manual(&self) -> impl Iterator<Item = &ManualEntry> {
         self.manual.iter()
     }
