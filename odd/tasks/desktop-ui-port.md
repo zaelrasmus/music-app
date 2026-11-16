@@ -1032,3 +1032,10 @@ Level / Intensity if D1 says so.
   hit, so i need you resume the work. Also, the descriptions in exports
   for now its deferred". Descriptions in exports listed in
   `odd/later.md`.
+- L29 User (2026-11-16) on wave 3, verbatim: "The BPM keeps deffered, and
+  the EQ compare too, now the custom EQ presets and the sleep timer stay.
+  But i dont understand the scope, what you mean with that". BPM and EQ
+  Compare / headroom listed in `odd/later.md`. Wave 3 keeps custom EQ
+  presets and the sleep timer's end of queue + fade; the scope waits for
+  the user's answer after the parent explains it. The wave 2 tryout (T36)
+  was not reported on.

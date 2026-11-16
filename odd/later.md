@@ -93,6 +93,11 @@ Each item names where it came from; the full context is in that document's
   spot Off (Play / Tools) at 18 %, cover 176 px (232). The toolbar is
   clear over the cover at rest (L20). (T24, L21)
 
+- **Real BPM and EQ Compare / headroom.** User (2026-11-16): "The BPM
+  keeps deffered, and the EQ compare too". BPM needs a tempo analysis the
+  core does not have (the Sound tab's Tempo stays hidden). Compare and the
+  headroom note need a bypass and a pre-gain in the engine. (desktop-ui-port
+  wave 3, L29)
 - **Playlist descriptions in exports.** User (2026-11-16): "the
   descriptions in exports for now its deferred". Descriptions (migration
   0030) do not travel in `.musicapp` exports: `transfer.rs` exports and
