@@ -1,4 +1,5 @@
 import * as library from "$lib/api/library";
+import * as playback from "$lib/api/player";
 import * as playlists from "$lib/api/playlists";
 import * as providers from "$lib/api/providers";
 import { toast } from "svelte-sonner";
@@ -125,6 +126,20 @@ const DEBOUNCE_MS = 450;
 const RECENTS = 8;
 /** Answers kept for the session; the oldest goes first past this. */
 const CACHE_LIMIT = 60;
+
+/**
+ * Plays from the Search page, logged in the history as played from search
+ * ("Played from search" reads exactly those).
+ *
+ * The API's play with the search source, rather than `player.playQueue`, so a
+ * failure reaches the caller. It also forgets the playlist that last started
+ * playing, as `playQueue` does. Throws, so
+ * each caller reports a failure its own way.
+ */
+export async function playFromSearch(trackIds: number[], startIndex: number, contextName: string) {
+  player.playlistContext = null;
+  await playback.playQueue(trackIds, startIndex, contextName, { kind: "search" });
+}
 
 function cacheKey(source: SearchSource, kind: SearchKind, query: string) {
   return `${source}|${kind}|${query.trim().toLowerCase()}`;
@@ -505,7 +520,7 @@ class ProviderSearchStore {
       //
       // Resolving the stream takes seconds; the player reports `loading`
       // until audio actually starts.
-      await player.playQueue([trackId], 0, `${this.providerName} search`);
+      await playFromSearch([trackId], 0, `${this.providerName} search`);
     } catch (e) {
       toast.error(String(e));
     } finally {
@@ -1034,7 +1049,7 @@ class ProviderSearchStore {
     try {
       const ids = await providers.saveRemoteTracks(opened.tracks);
       opened.tracks.forEach((track, i) => this.#saved(track, ids[i]));
-      await player.playQueue(ids, startIndex, opened.collection.title);
+      await playFromSearch(ids, startIndex, opened.collection.title);
     } catch (e) {
       toast.error(String(e));
     } finally {

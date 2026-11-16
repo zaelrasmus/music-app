@@ -6,8 +6,9 @@
     import { historyStore } from "$lib/history.svelte";
     import { libraryView } from "$lib/library-view.svelte";
     import { player } from "$lib/player.svelte";
-    import { providerSearch } from "$lib/provider-search.svelte";
+    import { playFromSearch, providerSearch } from "$lib/provider-search.svelte";
     import { setInLibrary, trackStore, type Track } from "$lib/tracks.svelte";
+    import { toast } from "svelte-sonner";
     import { formatDuration, sourceMark } from "./format";
     import PlusIcon from "@lucide/svelte/icons/plus";
     import CheckIcon from "@lucide/svelte/icons/check";
@@ -20,12 +21,12 @@
      * - Recent searches: the last 8, newest first, remembered across restarts
      *   (`providerSearch.recents`); a chip runs one again on the source and
      *   kind now chosen, its × forgets it.
-     * - Played from search: the listening history's streamed songs that are
-     *   not in the library (`historyStore`, the core's recently played), one
-     *   row each, newest first, at most 8. The core records no play's origin,
-     *   so a song first streamed from an opened playlist or an import counts
-     *   too, as in the lab ("streamed, never saved"). A row plays the song;
-     *   "+" files it in the library, the ✓ stays.
+     * - Played from search: exactly the plays the core logged as played from
+     *   search (`historyStore.fromSearch`: a result, or a collection opened
+     *   from the results), one row per song, newest play first, at most 8.
+     *   A song played from a playlist or the library is not here even when
+     *   it streams. A row plays the song, again as from search; "+" files
+     *   it in the library, ✓ when it is there.
      *
      * The page's old empty state claimed that playing saves to the library;
      * nothing here does (S40j).
@@ -33,11 +34,17 @@
 
     const MAX_PLAYED = 8;
 
-    const played = $derived(
-        historyStore.tracks
-            .filter((t) => t.source !== "local" && !t.inLibrary)
-            .slice(0, MAX_PLAYED),
-    );
+    const played = $derived.by(() => {
+        const seen = new Set<number>();
+        const out: Track[] = [];
+        for (const play of historyStore.fromSearch) {
+            if (out.length === MAX_PLAYED) break;
+            if (seen.has(play.track.id)) continue;
+            seen.add(play.track.id);
+            out.push(play.track);
+        }
+        return out;
+    });
 
     /** Filed this visit: the ✓ shows at once, before the history reloads. */
     let filed = $state<number[]>([]);
@@ -45,7 +52,7 @@
 
     function play(track: Track) {
         if (player.isCurrent(track.id)) void player.togglePlayPause();
-        else void player.playQueue([track.id], 0, "Played from search");
+        else playFromSearch([track.id], 0, "Played from search").catch((e) => toast.error(String(e)));
     }
 
     async function save(track: Track) {
@@ -87,11 +94,11 @@
     {#if played.length > 0}
         <section>
             <h2 class="section-title">Played from search</h2>
-            <p class="section-hint">Streamed, not in your library. Save the ones worth keeping.</p>
+            <p class="section-hint">Songs you played from here. Save the ones worth keeping.</p>
             <ul class="played">
                 {#each played as track (track.id)}
                     {@const current = player.isCurrent(track.id)}
-                    {@const kept = filed.includes(track.id)}
+                    {@const kept = track.inLibrary || filed.includes(track.id)}
                     <li class="played-row" class:current>
                         <button
                             type="button"

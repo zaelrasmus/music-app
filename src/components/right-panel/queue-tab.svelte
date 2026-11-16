@@ -49,21 +49,17 @@
      * list. A click on a row plays from there. Nothing is optimistic: rows
      * redraw from the queue the core sends back.
      *
-     * Recently played: the newest `HISTORY_ROWS` of the history store, one
-     * row per track as the core keeps it (per-play history waits for the
-     * core, port P10), and "See all", which opens the full history page.
-     * Playing from it queues the whole history in its order, as that page
-     * does, so playback carries on into what came before.
+     * Recently played: the newest `RECENT_PLAYS` plays of the core's log
+     * (migration 0031), one row per play, repeats included, and "See all",
+     * which opens the full history page. Playing from it queues these rows in
+     * their order, so playback carries on into what came before.
      *
      * The sleep timer is the tab's fixed footer, under both views
      * (`sleep-footer.svelte`, refresh S28a): the list scrolls above it.
      *
-     * Not ported from the lab: the full grouped history with its search and
-     * Clear history (refresh S39d, which needs every play recorded).
+     * The full grouped history with its search and Clear history (refresh
+     * S39d) is the history page's, not the tab's (refresh S9's "See all").
      */
-
-    /** How many recent tracks the tab shows; the history page has the rest. */
-    const HISTORY_ROWS = 20;
 
     const views: { value: QueueView; label: string }[] = [
         { value: "next", label: "Up next" },
@@ -206,8 +202,8 @@
 
     // ---- Recently played
 
-    const recent = $derived(historyStore.tracks.slice(0, HISTORY_ROWS));
-    const historyIds = $derived(historyStore.tracks.map((t) => t.id));
+    const recent = $derived(historyStore.recent);
+    const historyIds = $derived(recent.map((p) => p.track.id));
 
     // The store reloads on every track change; this catches up with plays made elsewhere.
     $effect(() => {
@@ -432,7 +428,8 @@
             </VirtualList>
         {:else if recent.length > 0}
             <ul class="pt-1.5">
-                {#each recent as track, index (track.id)}
+                {#each recent as play, index (play.id)}
+                    {@const track = play.track}
                     {@const current = track.id === player.trackId}
                     <li>
                         {@render trackRow(

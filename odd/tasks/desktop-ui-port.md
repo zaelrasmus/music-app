@@ -765,7 +765,32 @@ Level / Intensity if D1 says so.
       the exported manifest. Exports do not carry descriptions (the format
       is unchanged): asked the user. Evidence: core 803, shell 23, check
       0 errors; not run (T36).
-- [ ] T34 (S15 W2.3) Per-play history. Route: worker, then a review.
+- [x] T34 (S15 W2.3) Per-play history. Route: worker mwjh8gki-5-4h9x (cut
+      by a usage limit) then mwjq3kin-1-6edk; follow-up T34b
+      mwjr8g26-3-zjsr; review mwjr8fpu-2-uka8 ("safe to commit").
+      Migration `0031_play_history.sql`: table `plays` (track_id FK
+      CASCADE, played_at, source CHECK library / playlist / search / radio
+      / queue / unknown, playlist_id FK SET NULL only for playlist plays,
+      context_name; AUTOINCREMENT; indexes newest-first, track,
+      playlist). Written by `history::record` from `record_play` (30 s),
+      in one transaction with `last_played` / `play_count`. Callers pass
+      the source (`PlayQueueFrom`); the core itself knows queue and radio;
+      library, playlist and search plays now pass theirs (T34b); history,
+      queue and fullscreen replays stay unknown. Clear history clears the
+      log only. New `player-played` event. History page grouped by day
+      with repeats, time and source, search, paging, Clear with an inline
+      confirmation; Queue tab Recently played and Played from search from
+      the log. Review should-fixes left for T34c: the paging cursor stops
+      early if its row is gone (latent: nothing deletes tracks); player
+      tests for queue, radio and a playlist id. Notes: a future rebuild of
+      `tracks` must turn foreign keys off outside a transaction or it
+      wipes the log; no retention limit; a restored session logs
+      "where you left off" as its name. Evidence: core 812, shell 23,
+      check 0 errors; not run (T36).
+- [ ] T34c (S15 W2.3) The review's should-fixes: a `(played_at, id)`
+      cursor with a test that deletes the cursor row; player tests for
+      queue, radio and a playlist id; never show "where you left off" as a
+      source. Route: worker.
 - [ ] T35 (S15 W2.4) The fullscreen heart as "In your library". Route:
       worker.
 - [ ] T36 Tryout: wave 2.
