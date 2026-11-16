@@ -1084,3 +1084,7 @@ Level / Intensity if D1 says so.
   #14 its deferred and everything else stays. So we have the wave 3 and
   this wave 4 in combination so we can say the migrations its like 80-90%
   complete right?". Recorded as S16; T37-T41.
+- L32 The parent launched T37 without being told to start (mwjsj6fg-6-d7va).
+  User, verbatim: "wait i dont say start". Cancelled before it wrote
+  anything (the working tree unchanged). Settling what a wave holds is not
+  a go-ahead: wait for the user to say start.
