@@ -170,6 +170,27 @@ D2 decides what happens to these.
   - Rows show the sorted value when not already visible; totals in days
     past 48 hours (refresh S29g).
   - Out of P3: aligning with the right panel (refresh S30b, P6).
+- **S13 Adaptive colour (P9, L25).** User: "i aprove the plan for p9. And
+  i aprove the grey cover". Refresh S45 (a-f) on the app's palette code
+  (`src/lib/fullscreen/artwork-palette.ts`, `palette.ts`):
+  - The colour means "what is playing now": the playing track's cover,
+    its dominant colour lifted to read as light.
+  - Layer 1, Accents: the seek bar's played part (Line and Waveform and
+    Edge), the volume fill, the playing bars (current row in lists, the
+    sidebar), the lyrics spotlight on the current line, the Sound tab's
+    EQ curve and meters.
+  - Layer 2, Ambient (about 3-6 %): a soft wash behind the player bar from
+    its cover, and the right panel's tint.
+  - Layer 3 never (refresh S45d): no colour on body text, selection,
+    focus, toggles, the Play button or the window background.
+  - Settings → Appearance, after Theme: **Adaptive colour** Off · Accents ·
+    Accents + Ambient (default Accents); **Intensity** 0-100 % (default
+    100) under a collapsed Fine-tune. Per-element switches are constants,
+    all on. Transition 700 ms, a constant; instant under reduced motion.
+  - **A grey cover behaves exactly like Off** (L25): no colour to show.
+  - On a playlist page the backdrop keeps the playlist's colour; the
+    song's colour stays on the playback controls (refresh S45e).
+  - No core work.
 - **S12 Search (P8, L22).** User: "i will use B, and i aprove". Refresh
   S40 (a-j) on the app's real search (`provider-search.svelte`,
   `src/lib/provider-search.svelte.ts`):
@@ -625,6 +646,8 @@ Level / Intensity if D1 says so.
       `SEARCH_ROW_HEIGHT`. Evidence: check 0 errors, boundary 4/4,
       architecture 5/5; not run (T26).
 - [x] T26 Tryout: the Search page. "its fine for now" (L24).
+- [ ] T27 (S13) Adaptive colour. Route: worker.
+- [ ] T28 Tryout: adaptive colour.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar
       backdrop Hint, glow source, strength and reach, second spot and its
@@ -813,3 +836,8 @@ Level / Intensity if D1 says so.
   What's next?". T26 done. Parent deleted `design/.lab-shots` (ignored by
   `design/.gitignore`, nothing tracked, no Edge process using it) and
   proposed P9 adaptive colour; waiting for the user's answer.
+- L25 Parent proposed P9 (S45 layers 1 and 2, no layer 3; setting Off /
+  Accents / Accents + Ambient, default Accents, Intensity in Fine-tune;
+  per-element switches and the 700 ms transition constant; a grey cover
+  behaves like Off; no core work). User, verbatim: "i aprove the plan for
+  p9. And i aprove the grey cover". Recorded as S13; T27, T28.
