@@ -120,7 +120,13 @@
         try {
             const trackId = await resolveTrackId();
             if (trackId === null) return;
-            if (await setInLibrary(trackId, inLibrary)) onLibraryChange?.();
+            if (await setInLibrary(trackId, inLibrary)) {
+                // The library's own list too, as the selection bar does: the
+                // fullscreen toggle and the Details tab read it for the
+                // playing track, whichever view this menu was opened from.
+                await trackStore.load();
+                onLibraryChange?.();
+            }
         } finally {
             busy = false;
         }

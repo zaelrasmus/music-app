@@ -3,6 +3,7 @@
     import { fade } from "svelte/transition";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
     import CoverArt from "$components/cover-art.svelte";
+    import LibraryToggle from "$components/fullscreen/library-toggle.svelte";
     import { coverSeed } from "$lib/cover";
     import { DURATION } from "$lib/fullscreen/motion.svelte";
     import type { NowPlaying } from "$lib/fullscreen/now-playing.svelte";
@@ -17,9 +18,11 @@
      * line wave). A palette change crossfades the border.
      *
      * The cover is `art` -- the stage's one choice of artwork, the same URL
-     * as the backdrop and the palette -- over the generated gradient. No
-     * heart: the app has no likes to store one in, and a heart that forgets
-     * is worse than none.
+     * as the backdrop and the palette -- over the generated gradient.
+     *
+     * Beside the title, where the design had a heart, the "In your library"
+     * toggle (`library-toggle.svelte`): the app keeps no likes, and a song in
+     * the library is already a song you want (port S15 W2.4).
      *
      * `overlay` is drawn on the cover (the cover-source toggle); the cover
      * is its hover group (`group/cover`).
@@ -77,14 +80,21 @@
     </div>
 
     {#if track}
-        <h2
+        <div
             data-flip="scale"
-            class="selectable max-w-full truncate leading-tight font-bold tracking-tight {centred
-                ? 'mt-[clamp(1.5rem,4.5cqh,2.75rem)] text-[clamp(1.5rem,2.3cqw,2.125rem)]'
-                : 'mt-[clamp(1.25rem,3.2cqh,2.25rem)] text-[clamp(1.375rem,1.9cqw,1.875rem)]'}"
+            class="flex max-w-full items-center gap-2 {centred
+                ? 'mt-[clamp(1.5rem,4.5cqh,2.75rem)]'
+                : 'mt-[clamp(1.25rem,3.2cqh,2.25rem)]'}"
         >
-            {track.title}
-        </h2>
+            <h2
+                class="selectable min-w-0 truncate leading-tight font-bold tracking-tight {centred
+                    ? 'text-[clamp(1.5rem,2.3cqw,2.125rem)]'
+                    : 'text-[clamp(1.375rem,1.9cqw,1.875rem)]'}"
+            >
+                {track.title}
+            </h2>
+            <LibraryToggle title={track.title} source={track.source} />
+        </div>
         <p
             data-flip
             class="selectable text-muted-foreground mt-0.5 max-w-full truncate {centred ? 'text-lg' : 'text-base'}"

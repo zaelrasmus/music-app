@@ -791,8 +791,18 @@ Level / Intensity if D1 says so.
       cursor with a test that deletes the cursor row; player tests for
       queue, radio and a playlist id; never show "where you left off" as a
       source. Route: worker.
-- [ ] T35 (S15 W2.4) The fullscreen heart as "In your library". Route:
-      worker.
+- [x] T35 (S15 W2.4) The fullscreen heart as "In your library". Route:
+      worker mwjrm7ix-5-id4x. `fullscreen/library-toggle.svelte` right of
+      the title (the heart's place in the lab's MixHero): a plus for a
+      streamed track not in the library, a check once it is; the check
+      removes it ("Remove from library", the track menu's words). Local
+      files: hidden, the slot kept so the title does not move. Uses
+      `setInLibrary` as the track menu does; state read from
+      `trackStore.tracks` by `player.trackId`; no shortcut (the design had
+      none). Parent: the track menu now reloads `trackStore` after a
+      change, as the selection bar does, so the toggle and the Details tab
+      stay right whichever view changed it. Evidence: check 0 errors; not
+      run (T36).
 - [ ] T36 Tryout: wave 2.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar

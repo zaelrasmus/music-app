@@ -11,6 +11,8 @@ export type NowPlaying = {
   durationSecs: number | null;
   coverKey: string | null;
   remoteThumbnailUrl: string | null;
+  /** "local", "youtube" or "soundcloud": a local file is always in the library. */
+  source: string;
 };
 
 /**
