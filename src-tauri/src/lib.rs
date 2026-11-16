@@ -418,6 +418,8 @@ pub fn run() {
             shell::commands::playlists::create_playlist,
             shell::commands::playlists::rename_playlist,
             shell::commands::playlists::delete_playlist,
+            shell::commands::playlists::pin_playlist,
+            shell::commands::playlists::unpin_playlist,
             shell::commands::playlists::list_playlists,
             shell::commands::playlists::get_playlist,
             shell::commands::playlists::add_tracks_to_playlist,

@@ -25,6 +25,10 @@ export const importPlaylist = (
 export const renamePlaylist = (playlistId: number, name: string) =>
   call("rename_playlist", { playlistId, name });
 export const deletePlaylist = (playlistId: number) => call("delete_playlist", { playlistId });
+/** Appends to the sidebar's pins; a playlist already pinned stays where it is. */
+export const pinPlaylist = (playlistId: number) => call("pin_playlist", { playlistId });
+/** The pins after it close up. */
+export const unpinPlaylist = (playlistId: number) => call("unpin_playlist", { playlistId });
 export const listPlaylists = (sort: PlaylistSort | null, direction: Direction | null) =>
   call<Playlist[]>("list_playlists", { sort, direction });
 export const getPlaylist = (

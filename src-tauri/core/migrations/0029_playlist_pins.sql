@@ -1,0 +1,13 @@
+-- Lets a playlist be pinned to the sidebar, kept in the order it was pinned.
+--
+-- One nullable column rather than a flag and a position: NULL is unpinned,
+-- a number is pinned at that place, so the two can never disagree. Positions
+-- count from 0 and stay dense, as `playlist_tracks.position` does: pinning
+-- appends, and unpinning or deleting a pinned playlist closes the gap
+-- (`playlists.rs`). Not UNIQUE, for the same reason that one is not: closing
+-- a gap shifts several rows in one statement.
+--
+-- Every existing playlist starts unpinned; no row is rewritten. Kept on this
+-- device only: an export does not carry it, and an import that replaces a
+-- playlist leaves its pin where it was.
+ALTER TABLE playlists ADD COLUMN pin_position INTEGER;

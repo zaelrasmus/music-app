@@ -38,4 +38,12 @@ totalDurationSecs: number | null,
  * When this list was last put on, in Unix seconds; `None` if never.
  * A play of the playlist, not of a song that happens to be in it.
  */
-lastPlayed: number | null, };
+lastPlayed: number | null, 
+/**
+ * Pinned to the sidebar. Read from `pin_position`, so the two agree.
+ */
+pinned: boolean, 
+/**
+ * Its place among the pins, from 0 and dense; `None` when not pinned.
+ */
+pinPosition: number | null, };

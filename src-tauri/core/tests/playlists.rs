@@ -1028,3 +1028,115 @@ async fn an_artist_collection_totals_what_its_rule_admits() {
     db.pool.close().await;
     let _ = std::fs::remove_dir_all(&base);
 }
+
+// --- pins --------------------------------------------------------------------
+
+/// The pinned playlists, in pin order, as the list reports them.
+async fn pinned(pool: &SqlitePool) -> Vec<(i64, i64)> {
+    let mut pins: Vec<(i64, i64)> = music_core::playlists::list_playlists(pool, None, None)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|p| p.pinned)
+        .map(|p| (p.id, p.pin_position.expect("a pinned playlist without a pin position")))
+        .collect();
+    pins.sort_by_key(|&(_, position)| position);
+    pins
+}
+
+async fn pin(pool: &SqlitePool, playlist: i64) {
+    music_core::playlists::pin_playlist(pool, playlist).await.unwrap();
+}
+
+/// A new playlist starts unpinned; pinning appends, unpinning closes the gap.
+#[tokio::test]
+async fn pinning_appends_and_unpinning_keeps_the_order_dense() {
+    let (db, base) = fixture("pins-order").await;
+    let [a, b, c] = [
+        new_playlist(&db.pool).await,
+        new_playlist(&db.pool).await,
+        new_playlist(&db.pool).await,
+    ];
+
+    let fresh = listed(&db.pool, a).await;
+    assert!(!fresh.pinned);
+    assert_eq!(fresh.pin_position, None);
+
+    pin(&db.pool, b).await;
+    pin(&db.pool, a).await;
+    pin(&db.pool, c).await;
+    assert_eq!(pinned(&db.pool).await, vec![(b, 0), (a, 1), (c, 2)]);
+
+    music_core::playlists::unpin_playlist(&db.pool, a).await.unwrap();
+    assert_eq!(pinned(&db.pool).await, vec![(b, 0), (c, 1)]);
+    let gone = listed(&db.pool, a).await;
+    assert!(!gone.pinned);
+    assert_eq!(gone.pin_position, None);
+
+    // Pinned again, it goes to the end, not back to where it was.
+    pin(&db.pool, a).await;
+    assert_eq!(pinned(&db.pool).await, vec![(b, 0), (c, 1), (a, 2)]);
+
+    // The single-playlist path agrees with the list.
+    let detail = music_core::playlists::get_playlist(&db.pool, a, None, None, None, None, None)
+        .await
+        .unwrap();
+    assert!(detail.playlist.pinned);
+    assert_eq!(detail.playlist.pin_position, Some(2));
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// A second pin or unpin is a no-op, not an error and not a move.
+#[tokio::test]
+async fn pinning_or_unpinning_twice_is_harmless() {
+    let (db, base) = fixture("pins-twice").await;
+    let a = new_playlist(&db.pool).await;
+    let b = new_playlist(&db.pool).await;
+
+    pin(&db.pool, a).await;
+    pin(&db.pool, b).await;
+    pin(&db.pool, a).await;
+    assert_eq!(pinned(&db.pool).await, vec![(a, 0), (b, 1)]);
+
+    music_core::playlists::unpin_playlist(&db.pool, b).await.unwrap();
+    music_core::playlists::unpin_playlist(&db.pool, b).await.unwrap();
+    assert_eq!(pinned(&db.pool).await, vec![(a, 0)]);
+
+    // A playlist that is gone says so, rather than pinning nothing.
+    assert!(music_core::playlists::pin_playlist(&db.pool, 9_999).await.is_err());
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Deleting a pinned playlist takes it out of the pin order and closes the gap.
+#[tokio::test]
+async fn deleting_a_pinned_playlist_keeps_the_pin_order_dense() {
+    let (db, base) = fixture("pins-delete").await;
+    let [a, b, c] = [
+        new_playlist(&db.pool).await,
+        new_playlist(&db.pool).await,
+        new_playlist(&db.pool).await,
+    ];
+    pin(&db.pool, a).await;
+    pin(&db.pool, b).await;
+    pin(&db.pool, c).await;
+
+    music_core::playlists::delete_playlist(&db.pool, b).await.unwrap();
+    assert_eq!(pinned(&db.pool).await, vec![(a, 0), (c, 1)]);
+
+    // Deleting an unpinned one leaves the pins alone.
+    let d = new_playlist(&db.pool).await;
+    music_core::playlists::delete_playlist(&db.pool, d).await.unwrap();
+    assert_eq!(pinned(&db.pool).await, vec![(a, 0), (c, 1)]);
+
+    // And the next pin lands right after the last one.
+    let e = new_playlist(&db.pool).await;
+    pin(&db.pool, e).await;
+    assert_eq!(pinned(&db.pool).await, vec![(a, 0), (c, 1), (e, 2)]);
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}

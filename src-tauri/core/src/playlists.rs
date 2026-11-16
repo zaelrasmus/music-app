@@ -34,6 +34,10 @@ pub struct Playlist {
     /// When this list was last put on, in Unix seconds; `None` if never.
     /// A play of the playlist, not of a song that happens to be in it.
     pub last_played: Option<i64>,
+    /// Pinned to the sidebar. Read from `pin_position`, so the two agree.
+    pub pinned: bool,
+    /// Its place among the pins, from 0 and dense; `None` when not pinned.
+    pub pin_position: Option<i64>,
 }
 
 /// One name that counts as a playlist's artist.
@@ -158,6 +162,9 @@ macro_rules! member_aggregate {
         )
     };
 }
+
+/// The pin, as `Playlist` reads it: `pinned` derived from the position.
+const PIN_COLUMNS: &str = "p.pin_position IS NOT NULL AS pinned, p.pin_position";
 
 /// How many tracks a playlist really holds.
 const MEMBER_COUNT: &str = member_aggregate!("COUNT(*)", "track_count");
@@ -298,15 +305,63 @@ pub async fn rename_playlist(
 }
 
 pub async fn delete_playlist(pool: &SqlitePool, playlist_id: i64) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let pin = pin_position_of(&mut tx, playlist_id).await?;
+
     // playlist_tracks rows go with it via ON DELETE CASCADE; the tracks
     // themselves are untouched.
     sqlx::query("DELETE FROM playlists WHERE id = ?")
         .bind(playlist_id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await
         .map_err(|e| e.to_string())?;
 
-    Ok(())
+    if let Some(position) = pin {
+        close_pin_gap(&mut tx, position).await?;
+    }
+
+    tx.commit().await.map_err(|e| e.to_string())
+}
+
+/// Pins a playlist to the sidebar, after the pins already there.
+///
+/// Pinning one that is already pinned leaves it where it is: a second click
+/// from a stale menu should not move it to the end.
+pub async fn pin_playlist(pool: &SqlitePool, playlist_id: i64) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    ensure_playlist_exists(&mut tx, playlist_id).await?;
+
+    sqlx::query(
+        "UPDATE playlists
+         SET pin_position = (SELECT COALESCE(MAX(pin_position), -1) + 1 FROM playlists)
+         WHERE id = ? AND pin_position IS NULL",
+    )
+    .bind(playlist_id)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    tx.commit().await.map_err(|e| e.to_string())
+}
+
+/// Takes a playlist out of the sidebar's pins; the rest close up behind it.
+///
+/// Not pinned, or gone, is already the goal, so neither is an error.
+pub async fn unpin_playlist(pool: &SqlitePool, playlist_id: i64) -> Result<(), String> {
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+
+    let Some(position) = pin_position_of(&mut tx, playlist_id).await? else {
+        return tx.commit().await.map_err(|e| e.to_string());
+    };
+
+    sqlx::query("UPDATE playlists SET pin_position = NULL WHERE id = ?")
+        .bind(playlist_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+
+    close_pin_gap(&mut tx, position).await?;
+    tx.commit().await.map_err(|e| e.to_string())
 }
 
 pub async fn list_playlists(
@@ -323,7 +378,7 @@ pub async fn list_playlists(
 
     let mut query: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
         "SELECT p.id, p.name, p.cover_key, p.created_at, p.source, p.source_url, p.last_played,
-                {MEMBER_COUNT}, {MEMBER_DURATION}
+                {PIN_COLUMNS}, {MEMBER_COUNT}, {MEMBER_DURATION}
          FROM playlists p{order}"
     ));
 
@@ -680,7 +735,7 @@ pub async fn reorder_playlist_track(
 async fn load_playlist(pool: &sqlx::SqlitePool, playlist_id: i64) -> Result<Playlist, String> {
     let mut query: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
         "SELECT p.id, p.name, p.cover_key, p.created_at, p.source, p.source_url, p.last_played,
-                {MEMBER_COUNT}, {MEMBER_DURATION}
+                {PIN_COLUMNS}, {MEMBER_COUNT}, {MEMBER_DURATION}
          FROM playlists p
          WHERE p.id = "
     ));
@@ -795,6 +850,30 @@ async fn ensure_playlist_exists(
     exists
         .map(|_| ())
         .ok_or_else(|| "That playlist no longer exists.".to_string())
+}
+
+/// Where a playlist sits among the pins; `None` if it is not pinned or gone.
+async fn pin_position_of(
+    tx: &mut SqliteConnection,
+    playlist_id: i64,
+) -> Result<Option<i64>, String> {
+    let found: Option<Option<i64>> =
+        sqlx::query_scalar("SELECT pin_position FROM playlists WHERE id = ?")
+            .bind(playlist_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| e.to_string())?;
+    Ok(found.flatten())
+}
+
+/// Shifts the pins after `position` up one, so pin positions stay dense.
+async fn close_pin_gap(tx: &mut SqliteConnection, position: i64) -> Result<(), String> {
+    sqlx::query("UPDATE playlists SET pin_position = pin_position - 1 WHERE pin_position > ?")
+        .bind(position)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 async fn position_of(

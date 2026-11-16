@@ -38,6 +38,16 @@ pub async fn delete_playlist(db: State<'_, Db>, playlist_id: i64) -> Result<(), 
 }
 
 #[tauri::command]
+pub async fn pin_playlist(db: State<'_, Db>, playlist_id: i64) -> Result<(), String> {
+    music_core::playlists::pin_playlist(&db.pool, playlist_id).await
+}
+
+#[tauri::command]
+pub async fn unpin_playlist(db: State<'_, Db>, playlist_id: i64) -> Result<(), String> {
+    music_core::playlists::unpin_playlist(&db.pool, playlist_id).await
+}
+
+#[tauri::command]
 pub async fn list_playlists(
     db: State<'_, Db>,
     sort: Option<PlaylistSort>,
