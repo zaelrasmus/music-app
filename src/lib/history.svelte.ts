@@ -104,7 +104,7 @@ class HistoryStore {
     this.#loadingMore = true;
     const generation = this.#generation;
     try {
-      const page = await library.playHistory(PAGE, last.id, null, this.matching || null);
+      const page = await library.playHistory(PAGE, last, null, this.matching || null);
       if (generation !== this.#generation) return;
       this.plays = [...this.plays, ...page];
       this.exhausted = page.length < PAGE;

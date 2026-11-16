@@ -157,3 +157,71 @@ async fn when_a_playlist_runs_out_its_station_plays_next() {
             .collect::<Vec<_>>()
     );
 }
+
+/// A station's play, heard to its end, is in the log as radio: the source the
+/// radio sends with the station reaches the row the player writes.
+#[tokio::test]
+async fn a_station_play_is_logged_as_radio() {
+    let dir = std::env::temp_dir().join("music-app-autoplay-log");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let pool = music_core::db::init(&dir).await.unwrap().pool;
+    let last = track(&pool, &dir, "Last of the playlist", 400).await;
+    // Short, so the station's play counts by reaching its end.
+    let suggested = track(&pool, &dir, "Suggested", 1000).await;
+
+    let preferences = Preferences::load(pool.clone()).await;
+    preferences.set(Setting::AutoplayRadio(true));
+    let radio = Radio::new(
+        Arc::new(Fixed { track_ids: vec![suggested], asked: Arc::default() }),
+        preferences.clone(),
+        None,
+    );
+
+    let recorder = Recorder::default();
+    let handle = player::spawn_with_preferences(
+        radio.wrap(recorder.clone()),
+        pool.clone(),
+        music_core::sidecar::staged_for_tests(music_core::sidecar::Tool::Ffmpeg),
+        None,
+        None,
+        Default::default(),
+        preferences,
+    );
+    radio.attach(handle.clone());
+
+    handle
+        .send(PlayerCommand::PlayQueue {
+            track_ids: vec![last],
+            start_index: 0,
+            context_name: Some("My playlist".into()),
+        })
+        .unwrap();
+
+    let radio_plays = || async {
+        sqlx::query_as::<_, (i64, String, Option<String>)>(
+            "SELECT track_id, source, context_name FROM plays WHERE source = 'radio'",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+    };
+    for _ in 0..800 {
+        if recorder.errors.lock().unwrap().iter().any(|e| e.contains("No audio output device")) {
+            eprintln!("SKIP: no audio device on this machine");
+            return;
+        }
+        let logged = radio_plays().await;
+        if !logged.is_empty() {
+            assert_eq!(logged, vec![(suggested, "radio".into(), Some("Radio · Seed Song".into()))]);
+            eprintln!("RAN: a station play is logged as radio");
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let all: Vec<(i64, String)> = sqlx::query_as("SELECT track_id, source FROM plays")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    panic!("the station's play was never logged as radio; logged: {all:?}");
+}

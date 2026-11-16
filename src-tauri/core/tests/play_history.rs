@@ -46,6 +46,12 @@ fn from(source: Option<PlaySource>, queued: bool, name: Option<&str>) -> PlayedF
     PlayedFrom::of(source, queued, name)
 }
 
+/// The page cursor after `page`: where its last play sits.
+fn cursor(page: &[history::Play]) -> (i64, i64) {
+    let last = page.last().unwrap();
+    (last.played_at, last.id)
+}
+
 async fn count(pool: &SqlitePool) -> i64 {
     sqlx::query_scalar("SELECT COUNT(*) FROM plays").fetch_one(pool).await.unwrap()
 }
@@ -205,14 +211,14 @@ async fn pages_read_newest_first_and_continue_after_the_last_row() {
     let ids: Vec<i64> = first.iter().map(|p| p.id).collect();
     assert_eq!(ids, vec![4, 3]);
 
-    let second = history::plays(pool, 2, Some(3), None, None).await.unwrap();
+    let second = history::plays(pool, 2, Some(cursor(&first)), None, None).await.unwrap();
     let ids: Vec<i64> = second.iter().map(|p| p.id).collect();
     assert_eq!(ids, vec![2, 1]);
 
-    let last = history::plays(pool, 2, Some(1), None, None).await.unwrap();
+    let last = history::plays(pool, 2, Some(cursor(&second)), None, None).await.unwrap();
     let ids: Vec<i64> = last.iter().map(|p| p.id).collect();
     assert_eq!(ids, vec![5], "the oldest play comes last though written last");
-    assert!(history::plays(pool, 2, Some(5), None, None).await.unwrap().is_empty());
+    assert!(history::plays(pool, 2, Some(cursor(&last)), None, None).await.unwrap().is_empty());
 
     // Two plays in one second: the newer id first.
     sqlx::query("UPDATE plays SET played_at = 2000 WHERE id IN (1, 2)")
@@ -222,6 +228,35 @@ async fn pages_read_newest_first_and_continue_after_the_last_row() {
     let top = history::plays(pool, 2, None, None, None).await.unwrap();
     let ids: Vec<i64> = top.iter().map(|p| p.id).collect();
     assert_eq!(ids, vec![2, 1]);
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(base);
+}
+
+/// The cursor is where the last row shown sat, not the row itself: a row gone
+/// since the page was read (its track deleted, the cascade taking its plays)
+/// must not end the history early.
+#[tokio::test]
+async fn a_page_continues_after_its_cursor_row_is_gone() {
+    let (db, base) = fixture("gone-cursor").await;
+    let pool = &db.pool;
+    let played = from(Some(PlaySource::Library), false, None);
+    for title in ["One", "Two", "Three", "Four"] {
+        let song = track(pool, title).await;
+        history::record(pool, song, &played).await.unwrap();
+    }
+    sqlx::query("UPDATE plays SET played_at = 1000 + id * 10").execute(pool).await.unwrap();
+
+    let first = history::plays(pool, 2, None, None, None).await.unwrap();
+    let titles: Vec<&str> = first.iter().map(|p| p.track.title.as_str()).collect();
+    assert_eq!(titles, vec!["Four", "Three"]);
+    let gone = first.last().unwrap().track.id;
+
+    sqlx::query("DELETE FROM tracks WHERE id = ?").bind(gone).execute(pool).await.unwrap();
+
+    let next = history::plays(pool, 2, Some(cursor(&first)), None, None).await.unwrap();
+    let titles: Vec<&str> = next.iter().map(|p| p.track.title.as_str()).collect();
+    assert_eq!(titles, vec!["Two", "One"], "the next page is still there");
 
     db.pool.close().await;
     let _ = std::fs::remove_dir_all(base);

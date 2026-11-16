@@ -24,16 +24,24 @@ export const trackDetails = (trackId: number) => call<Track | null>("track_detai
 export const recentlyPlayed = (limit: number | null) =>
   call<Track[]>("recently_played", { limit });
 /**
- * The per-play history, newest first: `limit` plays after the play `before`
- * (its id; `null` for the newest), of one `source` and matching a title or
- * artist when given.
+ * The per-play history, newest first: `limit` plays older than `before` (the
+ * last play the caller holds; `null` for the newest), of one `source` and
+ * matching a title or artist when given. The cursor is the play's time and id,
+ * so a play gone since it was read still marks where the next page starts.
  */
 export const playHistory = (
   limit: number,
-  before: number | null,
+  before: Pick<Play, "playedAt" | "id"> | null,
   source: PlayKind | null,
   matching: string | null,
-) => call<Play[]>("play_history", { limit, before, source, matching });
+) =>
+  call<Play[]>("play_history", {
+    limit,
+    beforePlayedAt: before?.playedAt ?? null,
+    beforeId: before?.id ?? null,
+    source,
+    matching,
+  });
 /** Empties the history; play counts and last played stay. Returns how many plays it held. */
 export const clearPlayHistory = () => call<number>("clear_play_history");
 export const artistLink = (trackId: number) => call<ArtistLink>("artist_link", { trackId });

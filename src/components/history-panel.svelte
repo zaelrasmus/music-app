@@ -8,6 +8,7 @@
     import { ROW_HEIGHT } from "$lib/virtual.svelte";
     import { historyStore, type Play } from "$lib/history.svelte";
     import { cacheStore } from "$lib/cache.svelte";
+    import { playlistStore } from "$lib/playlists.svelte";
     import { player } from "$lib/player.svelte";
     import { formatTotal } from "$lib/duration";
     import HistoryIcon from "@lucide/svelte/icons/history";
@@ -48,7 +49,15 @@
         });
     }
 
-    /** The source mark: what the core logged, else the name the queue played it under. */
+    /**
+     * The source mark: the kind the core logged, in its own words, and a
+     * playlist by its name (as it is now, else as it was when it played).
+     *
+     * Not the queue's name otherwise: the core names contexts that are not
+     * sources ("where you left off" after a restored session, "recently
+     * played"), and those read as where a play came from when they are not.
+     * An unknown play shows nothing, unless its name is a playlist's.
+     */
     function from(play: Play): string | null {
         switch (play.source) {
             case "library":
@@ -58,11 +67,13 @@
             case "queue":
                 return "Queue";
             case "search":
-                return play.contextName ?? "Search";
-            case "playlist":
-                return play.contextName ?? "A playlist";
+                return "Search";
+            case "playlist": {
+                const now = playlistStore.playlists.find((p) => p.id === play.playlistId);
+                return now?.name ?? play.contextName ?? "A playlist";
+            }
             default:
-                return play.contextName;
+                return playlistStore.playlists.find((p) => p.name === play.contextName)?.name ?? null;
         }
     }
 

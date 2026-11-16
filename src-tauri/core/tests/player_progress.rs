@@ -1700,6 +1700,96 @@ async fn every_counted_play_is_logged_with_its_source() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// A playlist play keeps the playlist's id, and a track queued by hand while
+/// the playlist plays is logged as queued, not as the playlist's: it plays
+/// inside the playlist without coming from it.
+#[tokio::test]
+async fn a_track_queued_inside_a_playlist_is_logged_as_queue() {
+    let base = std::env::temp_dir().join("music-app-play-log-queue");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
+
+    let short = base.join("short.wav");
+    write_wav_secs(&short, 1);
+    let short_id: i64 = sqlx::query_scalar(
+        "INSERT INTO tracks (source, title, local_path, state, duration_secs)          VALUES ('local', 'Short', ?, 'present', 1) RETURNING id",
+    )
+    .bind(short.to_str().unwrap())
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    // Long, and left after a moment: never logged, it only holds the
+    // playlist's place while the queued track plays.
+    let long = base.join("long.wav");
+    write_wav_secs(&long, 120);
+    let long_id: i64 = sqlx::query_scalar(
+        "INSERT INTO tracks (source, title, local_path, state, duration_secs)          VALUES ('local', 'Long', ?, 'present', 120) RETURNING id",
+    )
+    .bind(long.to_str().unwrap())
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    let mix: i64 = sqlx::query_scalar("INSERT INTO playlists (name) VALUES ('Mix') RETURNING id")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+
+    let recorder = Recorder::default();
+    let handle = player::spawn(recorder.clone(), db.pool.clone(), ffmpeg(), None, None, Default::default());
+
+    // The short one plays through, then the long one starts.
+    handle
+        .send(PlayerCommand::PlayQueueFrom {
+            track_ids: vec![short_id, long_id],
+            start_index: 0,
+            context_name: Some("Mix".into()),
+            source: PlaySource::Playlist { id: mix },
+        })
+        .unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    if recorder
+        .0
+        .errors
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|e| e.contains("No audio output device"))
+    {
+        eprintln!("SKIP: no audio device on this machine");
+        return;
+    }
+
+    // Queued by hand while the playlist plays, and skipped to.
+    handle.send(PlayerCommand::PlayNext(short_id)).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    handle.send(PlayerCommand::Next).unwrap();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    handle.send(PlayerCommand::Stop).unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    let logged: Vec<(i64, String, Option<i64>, Option<String>)> = sqlx::query_as(
+        "SELECT track_id, source, playlist_id, context_name FROM plays ORDER BY id",
+    )
+    .fetch_all(&db.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        logged,
+        vec![
+            (short_id, "playlist".into(), Some(mix), Some("Mix".into())),
+            (short_id, "queue".into(), None, None),
+        ],
+        "the playlist's play keeps its id; the queued one is the queue's"
+    );
+    eprintln!("RAN: a track queued inside a playlist is logged as queue");
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// Leaving a streamed track part-way through must announce the cache fill.
 ///
 /// The announcement itself is cosmetic -- a grey line in the activity panel --

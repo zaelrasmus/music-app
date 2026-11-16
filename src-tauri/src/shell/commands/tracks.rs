@@ -28,14 +28,18 @@ pub async fn recently_played(db: State<'_, Db>, limit: Option<u32>) -> Result<Ve
     music_core::tracks::recently_played(&db.pool, limit).await
 }
 
+/// `before_played_at` and `before_id` are the last play the page holds, both
+/// or neither.
 #[tauri::command]
 pub async fn play_history(
     db: State<'_, Db>,
     limit: u32,
-    before: Option<i64>,
+    before_played_at: Option<i64>,
+    before_id: Option<i64>,
     source: Option<PlayKind>,
     matching: Option<String>,
 ) -> Result<Vec<Play>, String> {
+    let before = before_played_at.zip(before_id);
     music_core::history::plays(&db.pool, limit, before, source, matching.as_deref()).await
 }
 

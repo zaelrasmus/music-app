@@ -145,21 +145,25 @@ pub async fn record(pool: &SqlitePool, track_id: i64, from: &PlayedFrom) -> Resu
     tx.commit().await.map_err(|e| e.to_string())
 }
 
-/// Plays newest first, `limit` at a time, after the play `before` when given.
+/// Plays newest first, `limit` at a time, older than `before` when given: the
+/// `(played_at, id)` of the last play the caller holds.
 ///
 /// A cursor rather than an offset: plays keep arriving while the page is open,
-/// and an offset would then repeat rows at every page boundary. `source` keeps
+/// and an offset would then repeat rows at every page boundary. The pair
+/// itself rather than the play's id, so a row gone since the page was read
+/// (its track deleted) still marks where the next page starts. `source` keeps
 /// one kind only; `matching` keeps plays whose title or artist contains it
 /// (ASCII case folded, as SQLite's `lower` does).
 pub async fn plays(
     pool: &SqlitePool,
     limit: u32,
-    before: Option<i64>,
+    before: Option<(i64, i64)>,
     source: Option<PlayKind>,
     matching: Option<&str>,
 ) -> Result<Vec<Play>, String> {
     let limit = limit.clamp(1, 500);
     let matching = matching.map(str::trim).filter(|text| !text.is_empty());
+    let (before_at, before_id) = before.unzip();
 
     let rows = sqlx::query(
         "SELECT p.id AS play_id, p.played_at, p.source AS play_source, p.playlist_id,
@@ -169,15 +173,15 @@ pub async fn plays(
                 t.last_played, t.play_count
            FROM plays p
            JOIN tracks t ON t.id = p.track_id
-          WHERE (?1 IS NULL OR (p.played_at, p.id) <
-                                (SELECT played_at, id FROM plays WHERE id = ?1))
-            AND (?2 IS NULL OR p.source = ?2)
-            AND (?3 IS NULL OR instr(lower(t.title), lower(?3)) > 0
-                            OR instr(lower(coalesce(t.artist, '')), lower(?3)) > 0)
+          WHERE (?1 IS NULL OR (p.played_at, p.id) < (?1, ?2))
+            AND (?3 IS NULL OR p.source = ?3)
+            AND (?4 IS NULL OR instr(lower(t.title), lower(?4)) > 0
+                            OR instr(lower(coalesce(t.artist, '')), lower(?4)) > 0)
           ORDER BY p.played_at DESC, p.id DESC
-          LIMIT ?4",
+          LIMIT ?5",
     )
-    .bind(before)
+    .bind(before_at)
+    .bind(before_id)
     .bind(source.map(PlayKind::as_str))
     .bind(matching)
     .bind(limit)

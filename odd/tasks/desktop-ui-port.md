@@ -787,10 +787,18 @@ Level / Intensity if D1 says so.
       wipes the log; no retention limit; a restored session logs
       "where you left off" as its name. Evidence: core 812, shell 23,
       check 0 errors; not run (T36).
-- [ ] T34c (S15 W2.3) The review's should-fixes: a `(played_at, id)`
+- [x] T34c (S15 W2.3) The review's should-fixes: a `(played_at, id)`
       cursor with a test that deletes the cursor row; player tests for
       queue, radio and a playlist id; never show "where you left off" as a
-      source. Route: worker.
+      source. Route: worker mwjrm769-4-6hjn. Cursor: RED (empty next page
+      once the cursor row was gone), GREEN play_history 8. Player tests
+      for existing behaviour (GREEN only: their code is outside the
+      worker's files), confirmed run by a printed marker, no audio skip.
+      History labels: Library, Search, Radio, Queue, the playlist's name;
+      unknown shows nothing unless its name is a playlist's. The Queue
+      tab still heads a restored queue "Next from where you left off" (its
+      own context, unchanged). Evidence: core 815, shell 23, check 0
+      errors.
 - [x] T35 (S15 W2.4) The fullscreen heart as "In your library". Route:
       worker mwjrm7ix-5-id4x. `fullscreen/library-toggle.svelte` right of
       the title (the heart's place in the lab's MixHero): a plus for a
