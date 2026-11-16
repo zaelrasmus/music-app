@@ -10,6 +10,7 @@
     import LetterRail from "$components/library/letter-rail.svelte";
     import ActiveFilters from "$components/library/active-filters.svelte";
     import { formatLibraryTotal } from "$components/library/total";
+    import { sortDetail } from "$components/library/when";
     import { ROW_HEIGHT } from "$lib/virtual.svelte";
     import { directional, letterOf, libraryView } from "$lib/library-view.svelte";
     import { library } from "$lib/library.svelte";
@@ -66,6 +67,11 @@
     });
 
     const present = $derived(new Set(firsts.keys()));
+
+    /** The View menu's Sort detail (refresh S29g): the row as it is without a sorted value. */
+    function detailOf(track: (typeof shown)[number]) {
+        return libraryView.showDetail ? sortDetail(track, libraryView.sort) : null;
+    }
 
     const railShown = $derived(
         libraryView.letterRail && libraryView.letterField !== null && total > 30,
@@ -284,6 +290,7 @@
                                                 index={groupOffsets[groupIndex] + trackIndex}
                                                 selectable={ids}
                                                 showTags={libraryView.showTags}
+                                                detail={detailOf(track)}
                                             />
                                         </li>
                                     {/each}
@@ -321,6 +328,7 @@
                                 {index}
                                 selectable={ids}
                                 showTags={libraryView.showTags}
+                                detail={detailOf(track)}
                             />
                         {/snippet}
                     </VirtualList>

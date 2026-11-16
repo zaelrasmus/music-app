@@ -71,9 +71,8 @@
 
     /**
      * The layout, then what rows carry (refresh S30c, S29h): density is a
-     * matter of taste, so each stays one click away. No "Sort detail": rows
-     * have no date added, last played or play count to show until the core
-     * sends them (P10).
+     * matter of taste, so each stays one click away. Sort detail is the
+     * sorted date or count beside the duration (refresh S29g).
      */
     const viewGroups = $derived([
         {
@@ -88,6 +87,12 @@
             options: [
                 { value: "tags", label: "Tags", checked: libraryView.showTags },
                 {
+                    value: "detail",
+                    label: "Sort detail",
+                    checked: libraryView.showDetail,
+                    hint: "The sorted value (date added, last played, plays) when the row does not already show it.",
+                },
+                {
                     value: "rail",
                     label: "Letter rail",
                     checked: libraryView.letterRail,
@@ -96,6 +101,7 @@
             ],
             ontoggle: (v: string) => {
                 if (v === "tags") libraryView.toggleShowTags();
+                else if (v === "detail") libraryView.toggleShowDetail();
                 else libraryView.toggleLetterRail();
             },
         },

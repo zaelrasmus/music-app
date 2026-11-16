@@ -2,6 +2,7 @@
     import * as library from "$lib/api/library";
     import ArtistLink from "$components/artist-link.svelte";
     import CoverArt from "$components/cover-art.svelte";
+    import { ago, daysSince, playedAgo } from "$components/library/when";
     import { coverSeed } from "$lib/cover";
     import { player } from "$lib/player.svelte";
     import { queueStore } from "$lib/queue.svelte";
@@ -13,11 +14,11 @@
      * (port S10, L17). Not the "Fill in missing details" review, which stays
      * a page reached from Settings.
      *
-     * Only the fields the core sends today: album, length, and where the
-     * track comes from (with whether it is kept, for a streamed one). The
-     * lab's year, format, plays and date added are not sent yet, so they do
-     * not render (port rule 5, P10); a field the track lacks is left out
-     * rather than shown empty. No colour (refresh S15): the source is words,
+     * Only the fields the core sends: album, length, plays, date added, last
+     * played, and where the track comes from (with whether it is kept, for a
+     * streamed one). The lab's year and format are not stored by the core,
+     * so they do not render (port rule 5); a field the track lacks is left
+     * out rather than shown empty. No colour (refresh S15): the source is words,
      * not the coloured badge the rows use.
      *
      * The same identity rule as the player bar's `nowPlaying`:
@@ -113,6 +114,19 @@
             {#if track.durationSecs !== null && track.durationSecs > 0}
                 <dt class="text-muted-foreground">Length</dt>
                 <dd class="tabular-nums">{formatTime(track.durationSecs)}</dd>
+            {/if}
+            {#if row}
+                <dt class="text-muted-foreground">Plays</dt>
+                <dd class="tabular-nums">{row.playCount === 0 ? "Never" : row.playCount}</dd>
+                <!-- A streamed track nobody kept was never added: its date is when it was first seen. -->
+                {#if row.inLibrary}
+                    <dt class="text-muted-foreground">Added</dt>
+                    <dd>{ago(daysSince(row.dateAdded))}</dd>
+                {/if}
+                {#if row.lastPlayed !== null}
+                    <dt class="text-muted-foreground">Last played</dt>
+                    <dd>{playedAgo(row.lastPlayed)}</dd>
+                {/if}
             {/if}
             <dt class="text-muted-foreground">Source</dt>
             <dd>{origin}</dd>

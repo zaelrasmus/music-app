@@ -83,6 +83,8 @@
          * number at rest, the drag handle under the pointer, in one slot.
          */
         number?: number;
+        /** The sorted value when it is not on the row already (refresh S29g). */
+        detail?: { text: string; title: string } | null;
     }
 
     let {
@@ -96,6 +98,7 @@
         selectable,
         showTags = true,
         number,
+        detail = null,
     }: Props = $props();
 
     const selected = $derived(!!selectable && selection.has(track.id));
@@ -483,6 +486,16 @@
                 </div>
             {/if}
 
+            <!-- One 7rem column, so the values line up down the list. -->
+            {#if detail}
+                <span
+                    class="text-muted-foreground ml-3 w-28 shrink-0 truncate text-right text-xs tabular-nums"
+                    title={detail.title}
+                >
+                    {detail.text}
+                </span>
+            {/if}
+
             <!--
               One slot, two things.
 
@@ -493,7 +506,7 @@
               when the pointer arrives, which is the whole point of pinning the
               width.
             -->
-            <span class="ml-8 grid h-8 w-12 shrink-0 items-center justify-items-end">
+            <span class="{detail ? 'ml-2' : 'ml-8'} grid h-8 w-12 shrink-0 items-center justify-items-end">
                 <!--
                   Both children share one grid cell, so they sit exactly on top
                   of each other and neither can push the other around.

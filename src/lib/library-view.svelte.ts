@@ -80,6 +80,8 @@ class LibraryViewStore {
 
   /** What rows carry (refresh S30c, the View menu's "Show in rows"). */
   showTags = $state(true);
+  /** The sorted value beside the duration, when the row does not show it already (refresh S29g). */
+  showDetail = $state(true);
   /** The A–Z rail beside an alphabetical list (refresh S29h). */
   letterRail = $state(true);
 
@@ -165,17 +167,19 @@ class LibraryViewStore {
    * default rather than reaching the query.
    */
   async restore() {
-    const [sort, direction, layout, showTags, letterRail] = await Promise.all([
+    const [sort, direction, layout, showTags, showDetail, letterRail] = await Promise.all([
       readSetting<Sort>("librarySort", "auto"),
       readSetting<Direction>("librarySortDirection", "asc"),
       readSetting<LibraryLayout>("libraryLayout", "flat"),
       readSetting<boolean>("libraryShowTags", true),
+      readSetting<boolean>("libraryShowDetail", true),
       readSetting<boolean>("libraryLetterRail", true),
     ]);
     this.sort = SORTS.includes(sort) ? sort : "auto";
     this.direction = DIRECTIONS.includes(direction) ? direction : "asc";
     this.layout = LAYOUTS.includes(layout) ? layout : "flat";
     this.showTags = typeof showTags === "boolean" ? showTags : true;
+    this.showDetail = typeof showDetail === "boolean" ? showDetail : true;
     this.letterRail = typeof letterRail === "boolean" ? letterRail : true;
     await this.refresh();
   }
@@ -207,6 +211,11 @@ class LibraryViewStore {
   toggleShowTags() {
     this.showTags = !this.showTags;
     void writeSetting("libraryShowTags", this.showTags);
+  }
+
+  toggleShowDetail() {
+    this.showDetail = !this.showDetail;
+    void writeSetting("libraryShowDetail", this.showDetail);
   }
 
   toggleLetterRail() {
