@@ -93,6 +93,13 @@ Each item names where it came from; the full context is in that document's
   spot Off (Play / Tools) at 18 %, cover 176 px (232). The toolbar is
   clear over the cover at rest (L20). (T24, L21)
 
+- **Playlist descriptions in exports.** User (2026-11-16): "the
+  descriptions in exports for now its deferred". Descriptions (migration
+  0030) do not travel in `.musicapp` exports: `transfer.rs` exports and
+  imports an explicit column list. Adding them changes a format Android
+  also reads, and old exports must keep importing. Replacing a playlist
+  already keeps its description. (desktop-ui-port T33, L28)
+
 ## Project-wide, found along the way
 
 - **Flaky integration tests.** `core/tests/player_progress.rs` fails 1-4

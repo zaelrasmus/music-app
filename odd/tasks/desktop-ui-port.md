@@ -984,3 +984,8 @@ Level / Intensity if D1 says so.
   recommended dropping likes and turning the heart into "In your
   library". User, verbatim: "i aprove the per-play history and the likes
   turns instead \"In your library\". So you can start". Recorded as S15.
+- L28 T34's first worker was cut by a usage limit before writing
+  anything; resumed as mwjq3kin-1-6edk. User, verbatim: "the limit was
+  hit, so i need you resume the work. Also, the descriptions in exports
+  for now its deferred". Descriptions in exports listed in
+  `odd/later.md`.
