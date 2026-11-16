@@ -170,6 +170,31 @@ D2 decides what happens to these.
   - Rows show the sorted value when not already visible; totals in days
     past 48 hours (refresh S29g).
   - Out of P3: aligning with the right panel (refresh S30b, P6).
+- **S16 Waves 3 and 4 (P10, L29-L31).** User: "Ok, this is my decision.
+  #14 its deferred and everything else stays." Deferred to
+  `odd/later.md`: real BPM, EQ Compare / headroom (L29), playlist sync
+  (#14, L31). Each feature its own commit, tests first, a read-only review
+  for a migration (S14).
+  - **W3.1 Sleep timer:** end of queue and the fade-out before stopping
+    (and +5 min, as the lab: refresh S28, T30; design/src/data/sleep.svelte.ts
+    for the choices and the 30 s fade), in the Queue tab's footer and the
+    player bar's moon (T15b).
+  - **W3.2 Custom EQ presets:** save the current curve under a name,
+    apply, rename, delete; beside the 7 built-in presets in the Sound tab
+    (T19). Stored in the core.
+  - **W3.3 Scope:** the core sends a short window of raw samples with the
+    visualizer frame; the Sound tab draws the waveform live (refresh S24;
+    the lab's SoundScope), on the shared visualizer hub while the tab
+    shows. Decorative; the user chose to keep it (L30).
+  - **W4.1 Undo for deleting a playlist:** deferred like tags: the
+    playlist leaves the screen at once, a toast offers Undo, the real
+    delete runs when the toast closes. Frontend only, no migration.
+  - **W4.2 A real 30 s preview flag:** the SoundCloud provider marks a
+    preview from the API's policy instead of guessing from a 30 s length
+    (T25); the search row's mark and tooltip use it.
+  - **W4.3 The blurred backdrop on an opened search result:** the cover
+    colour code accepts an image address, not only a library playlist
+    (T25). Frontend only.
 - **S15 Wave 2 (P10, L27).** User: "i aprove the per-play history and the
   likes turns instead \"In your library\". So you can start". Each
   feature: its own migration (next after `0028`) and its own commit, Rust
@@ -811,7 +836,15 @@ Level / Intensity if D1 says so.
       change, as the selection bar does, so the toggle and the Details tab
       stay right whichever view changed it. Evidence: check 0 errors; not
       run (T36).
-- [ ] T36 Tryout: wave 2.
+- [ ] T36 Tryout: wave 2 (not reported on yet).
+- [ ] T37 (S16 W3.1) Sleep timer: end of queue, fade, +5 min. Route:
+      worker.
+- [ ] T38 (S16 W3.2) Custom EQ presets. Route: worker, then a review if
+      it adds a migration.
+- [ ] T39 (S16 W3.3) Scope. Route: worker.
+- [ ] T40 (S16 W4.1-W4.3) Delete undo, preview flag, search backdrop.
+      Route: worker.
+- [ ] T41 Tryout: waves 3 and 4.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar
       backdrop Hint, glow source, strength and reach, second spot and its
@@ -1044,3 +1077,10 @@ Level / Intensity if D1 says so.
   verbatim: "ok, i decide scope stays too. And before we continue, you can
   tell me the wave 4?". Wave 3 = custom EQ presets, sleep end of queue +
   fade, scope.
+- L31 Parent explained wave 4 (#14 sync: high risk, needs a design;
+  #15 delete undo the way tags do, no migration; #16 a real preview flag
+  from SoundCloud's policy; #17 the search result's backdrop) and
+  recommended deferring #14. User, verbatim: "Ok, this is my decision.
+  #14 its deferred and everything else stays. So we have the wave 3 and
+  this wave 4 in combination so we can say the migrations its like 80-90%
+  complete right?". Recorded as S16; T37-T41.

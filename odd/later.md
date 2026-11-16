@@ -93,6 +93,12 @@ Each item names where it came from; the full context is in that document's
   spot Off (Play / Tools) at 18 %, cover 176 px (232). The toolbar is
   clear over the cover at rest (L20). (T24, L21)
 
+- **Sync for imported playlists.** User (2026-11-16): "#14 its
+  deferred". Refreshing an imported playlist against its source rewrites
+  its contents, so it needs a design first: what happens to songs the
+  user reordered or removed, automatic or on a button. (`sync_id`,
+  migration 0028, is unrelated: it identifies a playlist across devices in
+  exports.) (desktop-ui-port wave 4, L31)
 - **Real BPM and EQ Compare / headroom.** User (2026-11-16): "The BPM
   keeps deffered, and the EQ compare too". BPM needs a tempo analysis the
   core does not have (the Sound tab's Tempo stays hidden). Compare and the
