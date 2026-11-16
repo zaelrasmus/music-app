@@ -94,6 +94,30 @@ pub async fn assign(pool: &SqlitePool, track_id: i64, name: &str) -> Result<Tag,
     load_tag(pool, tag_id).await
 }
 
+/// Creates a tag on its own, with no track yet (the Tags popover's "Create").
+///
+/// The same rules as [`assign`]: a name already taken -- by case or by
+/// surrounding space -- hands back that tag, spelling untouched, rather than
+/// refusing. Creating is "make sure this tag exists", and the tag existing is
+/// the answer either way.
+pub async fn create(pool: &SqlitePool, name: &str) -> Result<Tag, String> {
+    let (display, key) = clean_tag_name(name)?;
+
+    // The same get-or-create as `assign`, for the same race.
+    let tag_id: i64 = sqlx::query_scalar(
+        "INSERT INTO tags (name, name_key) VALUES (?, ?)
+         ON CONFLICT (name_key) DO UPDATE SET name = name
+         RETURNING id",
+    )
+    .bind(&display)
+    .bind(&key)
+    .fetch_one(pool)
+    .await
+    .map_err(|e| e.to_string())?;
+
+    load_tag(pool, tag_id).await
+}
+
 pub async fn remove_from_track(pool: &SqlitePool, track_id: i64, tag_id: i64) -> Result<(), String> {
     sqlx::query("DELETE FROM track_tags WHERE track_id = ? AND tag_id = ?")
         .bind(track_id)

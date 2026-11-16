@@ -8,6 +8,12 @@ pub async fn assign_tag(db: State<'_, Db>, track_id: i64, name: String) -> Resul
     music_core::tags::assign(&db.pool, track_id, &name).await
 }
 
+/// A tag with no track yet; a name already taken returns that tag.
+#[tauri::command]
+pub async fn create_tag(db: State<'_, Db>, name: String) -> Result<Tag, String> {
+    music_core::tags::create(&db.pool, &name).await
+}
+
 #[tauri::command]
 pub async fn remove_tag_from_track(
     db: State<'_, Db>,

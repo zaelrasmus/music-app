@@ -3,4 +3,4 @@
 /**
  * How multiple selected tags combine.
  */
-export type TagMode = "all" | "any";
+export type TagMode = "all" | "any" | "exact";

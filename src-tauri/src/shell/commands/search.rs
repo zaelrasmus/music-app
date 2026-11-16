@@ -1,9 +1,11 @@
 use tauri::State;
 
 use music_core::db::Db;
-use music_core::search::{ArtistGroup, Direction, Sort, TagMode};
+use music_core::search::{ArtistGroup, Direction, Sort, TagFilter, TagMode};
 use music_core::tracks::Track;
 
+/// `exclude_tag_ids` and `untagged` may be left out: nothing excluded, not Untagged.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn query_library(
     db: State<'_, Db>,
@@ -12,8 +14,16 @@ pub async fn query_library(
     mode: Option<TagMode>,
     sort: Option<Sort>,
     direction: Option<Direction>,
+    exclude_tag_ids: Option<Vec<i64>>,
+    untagged: Option<bool>,
 ) -> Result<Vec<Track>, String> {
-    music_core::search::query(&db.pool, search.as_deref(), &tag_ids, mode, sort, direction).await
+    let filter = TagFilter {
+        include: tag_ids,
+        exclude: exclude_tag_ids.unwrap_or_default(),
+        untagged: untagged.unwrap_or(false),
+        mode: mode.unwrap_or_default(),
+    };
+    music_core::search::query_filtered(&db.pool, search.as_deref(), &filter, sort, direction).await
 }
 
 #[tauri::command]

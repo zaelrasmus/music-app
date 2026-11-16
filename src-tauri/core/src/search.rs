@@ -12,6 +12,23 @@ pub enum TagMode {
     All,
     /// Tracks carrying any of them.
     Any,
+    /// Tracks carrying every selected tag and no other. The library's query
+    /// only; a playlist's filter refuses it.
+    Exact,
+}
+
+/// The library's whole tag filter (refresh S29d): included tags combined by
+/// `mode`, tags left out, and Untagged.
+#[derive(Debug, Clone, Default)]
+pub struct TagFilter {
+    pub include: Vec<i64>,
+    /// Any one of these on a track leaves it out, whatever the mode.
+    pub exclude: Vec<i64>,
+    /// Only tracks with no tag at all. Included and excluded tags then have
+    /// nothing to say: the popover clears the included ones, and a track with
+    /// no tag carries none to leave out.
+    pub untagged: bool,
+    pub mode: TagMode,
 }
 
 /// What the library list is ordered by.
@@ -137,10 +154,10 @@ pub(crate) fn to_fts_expression(input: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" AND "))
 }
 
-/// The library view's one query: optional text search, optional tag filter.
+/// The library view's one query: optional text search, optional included tags.
 ///
-/// Both filters are applied in SQL rather than intersected in Rust, so the
-/// database does the set logic and only matching rows cross the boundary.
+/// The entry point every caller had before tags could be left out; the same
+/// query as [`query_filtered`] with nothing excluded and no Untagged.
 pub async fn query(
     pool: &SqlitePool,
     search: Option<&str>,
@@ -149,7 +166,28 @@ pub async fn query(
     sort: Option<Sort>,
     direction: Option<Direction>,
 ) -> Result<Vec<Track>, String> {
-    let mode = mode.unwrap_or_default();
+    let filter = TagFilter {
+        include: tag_ids.to_vec(),
+        mode: mode.unwrap_or_default(),
+        ..TagFilter::default()
+    };
+    query_filtered(pool, search, &filter, sort, direction).await
+}
+
+/// The library view's one query: optional text search, optional tag filter.
+///
+/// Both filters are applied in SQL rather than intersected in Rust, so the
+/// database does the set logic and only matching rows cross the boundary.
+pub async fn query_filtered(
+    pool: &SqlitePool,
+    search: Option<&str>,
+    filter: &TagFilter,
+    sort: Option<Sort>,
+    direction: Option<Direction>,
+) -> Result<Vec<Track>, String> {
+    let mode = filter.mode;
+    // Untagged leaves nothing for an included tag to match.
+    let tag_ids: &[i64] = if filter.untagged { &[] } else { &filter.include };
     let sort = sort.unwrap_or_default();
     let direction = direction.unwrap_or_default();
     let expression = search.and_then(to_fts_expression);
@@ -190,14 +228,31 @@ pub async fn query(
         query.push(")");
     }
 
+    if filter.untagged {
+        query.push(" AND NOT EXISTS (SELECT 1 FROM track_tags u WHERE u.track_id = t.id)");
+    } else if !filter.exclude.is_empty() {
+        query.push(" AND NOT EXISTS (SELECT 1 FROM track_tags x WHERE x.track_id = t.id AND x.tag_id IN (");
+        let mut list = query.separated(", ");
+        for id in &filter.exclude {
+            list.push_bind(id);
+        }
+        query.push("))");
+    }
+
     if !tag_ids.is_empty() {
         query.push(" GROUP BY t.id");
 
-        if mode == TagMode::All {
+        if mode != TagMode::Any {
             // Relational division: a row survives only if it matched every
             // selected tag.
             query
                 .push(" HAVING COUNT(DISTINCT tt.tag_id) = ")
+                .push_bind(tag_ids.len() as i64);
+        }
+        if mode == TagMode::Exact {
+            // ...and carries no tag besides them.
+            query
+                .push(" AND (SELECT COUNT(*) FROM track_tags e WHERE e.track_id = t.id) = ")
                 .push_bind(tag_ids.len() as i64);
         }
     }

@@ -376,6 +376,10 @@ pub async fn playlist_tracks(
 
     let tag_ids = tag_ids.unwrap_or_default();
     let mode = mode.unwrap_or_default();
+    // The library's query knows Exact; this one would read it as Any.
+    if mode == TagMode::Exact {
+        return Err("A playlist's tags match Any or All.".to_string());
+    }
     let expression = search.as_deref().and_then(to_fts_expression);
 
     // Typed, but nothing searchable survived sanitising.

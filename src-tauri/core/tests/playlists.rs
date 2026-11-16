@@ -448,6 +448,31 @@ async fn tag_filtering_a_playlist_preserves_its_order() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// Exact is the library's mode only: a playlist refuses it rather than
+/// reading it as Any.
+#[tokio::test]
+async fn a_playlist_refuses_the_exact_match() {
+    let (db, base) = fixture("filter-exact").await;
+    let tracks = seed_tracks(&db.pool, 1).await;
+    let playlist = new_playlist(&db.pool).await;
+    add(&db.pool, playlist, &tracks).await;
+
+    let outcome = music_core::playlists::playlist_tracks(
+        &db.pool,
+        playlist,
+        None,
+        Some(vec![1]),
+        Some(music_core::search::TagMode::Exact),
+        None,
+        None,
+    )
+    .await;
+    assert!(outcome.is_err(), "got {outcome:?}");
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 // --- artist rules ------------------------------------------------------
 //
 // A playlist with a rule is not enumerated anywhere: membership is decided at

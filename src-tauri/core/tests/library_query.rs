@@ -296,3 +296,172 @@ async fn deleting_a_tag_keeps_the_tracks() {
     db.pool.close().await;
     let _ = std::fs::remove_dir_all(&base);
 }
+
+// --- creating a tag on its own -------------------------------------------
+
+/// The same rules as assigning one: trimmed, folded for uniqueness, and a
+/// name already taken hands back that tag rather than a second one.
+#[tokio::test]
+async fn a_tag_can_be_created_without_a_song() {
+    let (db, base) = fixture("tag-create").await;
+
+    let created = music_core::tags::create(&db.pool, "  Late Night ").await.unwrap();
+    assert_eq!(created.name, "Late Night", "surrounding space is trimmed");
+    assert_eq!(created.track_count, 0, "no song carries it yet");
+
+    let again = music_core::tags::create(&db.pool, "LATE NIGHT").await.unwrap();
+    assert_eq!(again.id, created.id, "a taken name returns that tag");
+    assert_eq!(again.name, "Late Night", "and keeps the spelling it was made with");
+
+    assert!(music_core::tags::create(&db.pool, "   ").await.is_err(), "a blank name");
+    assert!(
+        music_core::tags::create(&db.pool, &"x".repeat(61)).await.is_err(),
+        "a name past the limit"
+    );
+
+    let listed = music_core::tags::list(&db.pool).await.unwrap();
+    assert_eq!(listed.len(), 1);
+
+    // Assigning by the same name afterwards finds it rather than making another.
+    let track = add_track(&db.pool, "Song", None, None).await;
+    let assigned = music_core::tags::assign(&db.pool, track, "late night").await.unwrap();
+    assert_eq!(assigned.id, created.id);
+    assert_eq!(assigned.track_count, 1);
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+// --- the library query's tag filter ----------------------------------------
+
+/// Tags Chill, Spanish and Live over six songs; `Gone` is not in the library.
+async fn tag_fixture(name: &str) -> (music_core::db::Db, std::path::PathBuf, [i64; 3]) {
+    let (db, base) = fixture(name).await;
+    let chill = add_tag(&db.pool, "Chill").await;
+    let spanish = add_tag(&db.pool, "Spanish").await;
+    let live = add_tag(&db.pool, "Live").await;
+
+    for (title, tags) in [
+        ("ChillSpanish", vec![chill, spanish]),
+        ("Chill", vec![chill]),
+        ("Spanish", vec![spanish]),
+        ("ChillLive", vec![chill, live]),
+        ("Bare", vec![]),
+        ("Gone", vec![chill]),
+    ] {
+        let track = add_track(&db.pool, title, None, None).await;
+        for tag in tags {
+            tag_track(&db.pool, track, tag).await;
+        }
+    }
+    sqlx::query("UPDATE tracks SET in_library = 0 WHERE title = 'Gone'")
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    (db, base, [chill, spanish, live])
+}
+
+fn titles(tracks: Vec<music_core::tracks::Track>) -> Vec<String> {
+    tracks.into_iter().map(|t| t.title).collect()
+}
+
+async fn by_query(pool: &SqlitePool, tags: &[i64], mode: music_core::search::TagMode) -> Vec<String> {
+    let sort = Some(music_core::search::Sort::Title);
+    titles(music_core::search::query(pool, None, tags, Some(mode), sort, None).await.unwrap())
+}
+
+/// Pins today's include + Any / All, so the new filters stay additive.
+#[tokio::test]
+async fn including_tags_with_any_or_all_is_unchanged() {
+    use music_core::search::TagMode;
+    let (db, base, [chill, spanish, _]) = tag_fixture("tags-include").await;
+
+    assert_eq!(
+        by_query(&db.pool, &[], TagMode::All).await,
+        ["Bare", "Chill", "ChillLive", "ChillSpanish", "Spanish"],
+        "no tags: the whole library, nothing outside it"
+    );
+    assert_eq!(by_query(&db.pool, &[chill], TagMode::All).await, ["Chill", "ChillLive", "ChillSpanish"]);
+    assert_eq!(by_query(&db.pool, &[chill, spanish], TagMode::All).await, ["ChillSpanish"]);
+    assert_eq!(
+        by_query(&db.pool, &[chill, spanish], TagMode::Any).await,
+        ["Chill", "ChillLive", "ChillSpanish", "Spanish"]
+    );
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+async fn by_filter(pool: &SqlitePool, search: Option<&str>, filter: music_core::search::TagFilter) -> Vec<String> {
+    let sort = Some(music_core::search::Sort::Title);
+    titles(music_core::search::query_filtered(pool, search, &filter, sort, None).await.unwrap())
+}
+
+/// Leaving a tag out drops every song carrying it, whatever else it carries
+/// and whatever the match.
+#[tokio::test]
+async fn an_excluded_tag_leaves_its_songs_out() {
+    use music_core::search::{TagFilter, TagMode};
+    let (db, base, [chill, spanish, live]) = tag_fixture("tags-exclude").await;
+
+    let only_out = TagFilter { exclude: vec![live], ..Default::default() };
+    assert_eq!(
+        by_filter(&db.pool, None, only_out).await,
+        ["Bare", "Chill", "ChillSpanish", "Spanish"],
+        "nothing included: the library minus the excluded"
+    );
+
+    let any = TagFilter { include: vec![chill, spanish], exclude: vec![live], mode: TagMode::Any, ..Default::default() };
+    assert_eq!(by_filter(&db.pool, None, any).await, ["Chill", "ChillSpanish", "Spanish"]);
+
+    let all = TagFilter { include: vec![chill], exclude: vec![spanish, live], mode: TagMode::All, ..Default::default() };
+    assert_eq!(by_filter(&db.pool, None, all).await, ["Chill"], "several excluded: any one of them is enough");
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Untagged is songs with no tag at all. Included tags cannot narrow it (the
+/// popover clears them), so it wins; an excluded tag changes nothing.
+#[tokio::test]
+async fn untagged_is_the_songs_with_no_tag() {
+    use music_core::search::TagFilter;
+    let (db, base, [chill, _, live]) = tag_fixture("tags-untagged").await;
+
+    let untagged = || TagFilter { untagged: true, ..Default::default() };
+    assert_eq!(by_filter(&db.pool, None, untagged()).await, ["Bare"]);
+    assert_eq!(
+        by_filter(&db.pool, None, TagFilter { include: vec![chill], ..untagged() }).await,
+        ["Bare"],
+        "included tags give way to Untagged"
+    );
+    assert_eq!(by_filter(&db.pool, None, TagFilter { exclude: vec![live], ..untagged() }).await, ["Bare"]);
+    assert!(by_filter(&db.pool, Some("chill"), untagged()).await.is_empty(), "the text search still narrows it");
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Exact: every included tag and no other.
+#[tokio::test]
+async fn exact_is_every_included_tag_and_no_other() {
+    use music_core::search::{TagFilter, TagMode};
+    let (db, base, [chill, spanish, live]) = tag_fixture("tags-exact").await;
+
+    let exact = |include: Vec<i64>| TagFilter { include, mode: TagMode::Exact, ..Default::default() };
+    assert_eq!(by_filter(&db.pool, None, exact(vec![chill])).await, ["Chill"]);
+    assert_eq!(by_filter(&db.pool, None, exact(vec![chill, spanish])).await, ["ChillSpanish"]);
+    assert!(by_filter(&db.pool, None, exact(vec![spanish, live])).await.is_empty());
+    assert_eq!(
+        by_filter(&db.pool, None, exact(vec![])).await,
+        ["Bare", "Chill", "ChillLive", "ChillSpanish", "Spanish"],
+        "nothing included: no tag filter, as with Any and All"
+    );
+
+    // The older entry point takes the new mode too.
+    assert_eq!(by_query(&db.pool, &[chill], TagMode::Exact).await, ["Chill"]);
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}

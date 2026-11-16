@@ -429,6 +429,7 @@ pub fn run() {
             shell::commands::playlists::add_playlist_to_library,
             shell::commands::playlists::mark_playlist_played,
             shell::commands::tags::assign_tag,
+            shell::commands::tags::create_tag,
             shell::commands::tags::remove_tag_from_track,
             shell::commands::tags::list_tags,
             shell::commands::tags::list_track_tags,
