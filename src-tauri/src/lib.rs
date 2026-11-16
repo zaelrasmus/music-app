@@ -417,6 +417,7 @@ pub fn run() {
             shell::commands::tracks::set_many_artists,
             shell::commands::playlists::create_playlist,
             shell::commands::playlists::rename_playlist,
+            shell::commands::playlists::set_playlist_description,
             shell::commands::playlists::delete_playlist,
             shell::commands::playlists::pin_playlist,
             shell::commands::playlists::unpin_playlist,

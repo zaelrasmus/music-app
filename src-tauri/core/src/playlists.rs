@@ -38,6 +38,9 @@ pub struct Playlist {
     pub pinned: bool,
     /// Its place among the pins, from 0 and dense; `None` when not pinned.
     pub pin_position: Option<i64>,
+    /// A few lines of the user's own, shown under the name. Trimmed, never
+    /// empty: `None` is no description.
+    pub description: Option<String>,
 }
 
 /// One name that counts as a playlist's artist.
@@ -304,6 +307,40 @@ pub async fn rename_playlist(
     Ok(())
 }
 
+/// The longest description kept, in characters after trimming. Spotify's
+/// limit, which is also about what the header's two folded lines show at
+/// the widest column before "more" is needed.
+pub const DESCRIPTION_MAX_CHARS: usize = 300;
+
+/// Sets a playlist's description, trimmed; empty or only spaces clears it.
+pub async fn set_playlist_description(
+    pool: &SqlitePool,
+    playlist_id: i64,
+    description: String,
+) -> Result<(), String> {
+    let description = description.trim();
+    if description.chars().count() > DESCRIPTION_MAX_CHARS {
+        return Err(format!(
+            "A description can be at most {DESCRIPTION_MAX_CHARS} characters."
+        ));
+    }
+    let description = (!description.is_empty()).then_some(description);
+
+    let affected = sqlx::query("UPDATE playlists SET description = ? WHERE id = ?")
+        .bind(description)
+        .bind(playlist_id)
+        .execute(pool)
+        .await
+        .map_err(|e| e.to_string())?
+        .rows_affected();
+
+    if affected == 0 {
+        return Err("That playlist no longer exists.".to_string());
+    }
+
+    Ok(())
+}
+
 pub async fn delete_playlist(pool: &SqlitePool, playlist_id: i64) -> Result<(), String> {
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     let pin = pin_position_of(&mut tx, playlist_id).await?;
@@ -378,7 +415,7 @@ pub async fn list_playlists(
 
     let mut query: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
         "SELECT p.id, p.name, p.cover_key, p.created_at, p.source, p.source_url, p.last_played,
-                {PIN_COLUMNS}, {MEMBER_COUNT}, {MEMBER_DURATION}
+                p.description, {PIN_COLUMNS}, {MEMBER_COUNT}, {MEMBER_DURATION}
          FROM playlists p{order}"
     ));
 
@@ -735,7 +772,7 @@ pub async fn reorder_playlist_track(
 async fn load_playlist(pool: &sqlx::SqlitePool, playlist_id: i64) -> Result<Playlist, String> {
     let mut query: QueryBuilder<Sqlite> = QueryBuilder::new(format!(
         "SELECT p.id, p.name, p.cover_key, p.created_at, p.source, p.source_url, p.last_played,
-                {PIN_COLUMNS}, {MEMBER_COUNT}, {MEMBER_DURATION}
+                p.description, {PIN_COLUMNS}, {MEMBER_COUNT}, {MEMBER_DURATION}
          FROM playlists p
          WHERE p.id = "
     ));

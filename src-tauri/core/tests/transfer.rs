@@ -644,6 +644,50 @@ async fn the_same_sync_id_is_replaced_and_the_same_name_is_left_alone() {
     assert_eq!(chills, 2);
 }
 
+/// A description stays on this device, as a pin does: the file carries none,
+/// so replacing a playlist keeps the one it had, and a new one arrives without.
+#[tokio::test]
+async fn replacing_a_playlist_keeps_its_description() {
+    let from = fixture("describe-from").await;
+    let to = fixture("describe-to").await;
+
+    let a = remote(&from.pool, "youtube", YT_A, "Someone", true).await;
+    let kept = playlist(&from.pool, "Kept").await;
+    add(&from.pool, kept, &[a]).await;
+    let fresh = playlist(&from.pool, "Fresh").await;
+    for id in [kept, fresh] {
+        music_core::playlists::set_playlist_description(&from.pool, id, "From the file".into())
+            .await
+            .unwrap();
+    }
+
+    let stale = playlist(&to.pool, "Old Name").await;
+    sqlx::query("UPDATE playlists SET sync_id = ? WHERE id = ?")
+        .bind(sync_id(&from.pool, kept).await)
+        .bind(stale)
+        .execute(&to.pool)
+        .await
+        .unwrap();
+    music_core::playlists::set_playlist_description(&to.pool, stale, "Mine".into())
+        .await
+        .unwrap();
+
+    let path = from.base.join("library.musicapp");
+    export_library(&from.pool, &from.covers, &path).await.unwrap();
+    let summary = import_file(&to.pool, &to.covers, &path).await.unwrap();
+    assert_eq!(summary.playlists_replaced, 1);
+    assert_eq!(summary.playlists_created, 1);
+
+    let description = |id: i64| {
+        sqlx::query_scalar::<_, Option<String>>("SELECT description FROM playlists WHERE id = ?")
+            .bind(id)
+            .fetch_one(&to.pool)
+    };
+    assert_eq!(description(stale).await.unwrap().as_deref(), Some("Mine"));
+    let created = playlist_by_sync_id(&to.pool, &sync_id(&from.pool, fresh).await).await;
+    assert_eq!(description(created).await.unwrap(), None);
+}
+
 /// S4, S8: the file's text wins, but it never takes a track out of the library.
 #[tokio::test]
 async fn import_never_lowers_in_library_and_the_files_title_wins() {

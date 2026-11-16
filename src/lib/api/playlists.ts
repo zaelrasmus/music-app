@@ -24,6 +24,9 @@ export const importPlaylist = (
 ) => call<Playlist>("import_playlist", { name, source, sourceUrl, trackIds });
 export const renamePlaylist = (playlistId: number, name: string) =>
   call("rename_playlist", { playlistId, name });
+/** Trimmed; empty clears it. Longer than 300 characters is refused. */
+export const setPlaylistDescription = (playlistId: number, description: string) =>
+  call("set_playlist_description", { playlistId, description });
 export const deletePlaylist = (playlistId: number) => call("delete_playlist", { playlistId });
 /** Appends to the sidebar's pins; a playlist already pinned stays where it is. */
 export const pinPlaylist = (playlistId: number) => call("pin_playlist", { playlistId });

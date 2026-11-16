@@ -596,6 +596,95 @@ mod tests {
         assert_eq!(new_pin, None);
     }
 
+    /// 0030 on a library that already has playlists: none gains a
+    /// description, and nothing else about it changes, its pin included.
+    #[tokio::test]
+    async fn existing_playlists_have_no_description_and_stay_intact_after_0030() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .expect("in-memory database");
+
+        let mut earlier: Vec<String> = std::fs::read_dir("./migrations")
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+            .filter(|name| name.as_str() < "0030")
+            .collect();
+        earlier.sort();
+        for file in earlier {
+            let sql = std::fs::read_to_string(format!("./migrations/{file}")).unwrap();
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+                .execute(&pool)
+                .await
+                .unwrap_or_else(|e| panic!("applying {file}: {e}"));
+        }
+
+        sqlx::raw_sql(
+            "INSERT INTO playlists (name, cover_key, created_at, source, source_url, last_played, play_count, pin_position)
+             VALUES ('Chill', 'k1', 100, NULL, NULL, 500, 3, 0),
+                    ('Imported', NULL, 200, 'youtube', 'https://www.youtube.com/playlist?list=x', NULL, 0, NULL);
+             INSERT INTO tracks (source, title, local_path, state)
+             VALUES ('local', 'Kept', 'D:/music/kept.mp3', 'present');
+             INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (1, 1, 0);",
+        )
+        .execute(&pool)
+        .await
+        .expect("seeding pre-migration rows");
+
+        type Row = (
+            i64,
+            String,
+            Option<String>,
+            i64,
+            Option<String>,
+            Option<String>,
+            Option<i64>,
+            i64,
+            String,
+            Option<i64>,
+        );
+        let read = "SELECT id, name, cover_key, created_at, source, source_url, last_played, play_count, sync_id,
+                           pin_position
+                    FROM playlists ORDER BY id";
+        let before: Vec<Row> = sqlx::query_as(read).fetch_all(&pool).await.unwrap();
+
+        let sql = std::fs::read_to_string("./migrations/0030_playlist_descriptions.sql").unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&pool)
+            .await
+            .expect("0030 should apply to a populated database");
+
+        let after: Vec<Row> = sqlx::query_as(read).fetch_all(&pool).await.unwrap();
+        assert_eq!(before, after, "0030 changed an existing playlist");
+
+        let descriptions: Vec<Option<String>> =
+            sqlx::query_scalar("SELECT description FROM playlists ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(descriptions, vec![None, None], "an existing playlist came out described");
+
+        let members: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM playlist_tracks")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(members, 1, "0030 touched a playlist's tracks");
+
+        // A playlist made afterwards, by an insert that knows nothing of
+        // descriptions, has none either.
+        sqlx::query("INSERT INTO playlists (name) VALUES ('After')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let new_description: Option<String> =
+            sqlx::query_scalar("SELECT description FROM playlists WHERE name = 'After'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(new_description, None);
+    }
+
     /// Migration files are checksummed byte for byte, and an existing library
     /// refuses to open when an applied one no longer matches. Git on Windows
     /// rewrites line endings on checkout (`core.autocrlf`), which turned every

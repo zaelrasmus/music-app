@@ -46,4 +46,9 @@ pinned: boolean,
 /**
  * Its place among the pins, from 0 and dense; `None` when not pinned.
  */
-pinPosition: number | null, };
+pinPosition: number | null, 
+/**
+ * A few lines of the user's own, shown under the name. Trimmed, never
+ * empty: `None` is no description.
+ */
+description: string | null, };

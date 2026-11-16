@@ -1140,3 +1140,75 @@ async fn deleting_a_pinned_playlist_keeps_the_pin_order_dense() {
     db.pool.close().await;
     let _ = std::fs::remove_dir_all(&base);
 }
+
+// --- descriptions ------------------------------------------------------------
+
+async fn describe(pool: &SqlitePool, playlist: i64, text: &str) -> Result<(), String> {
+    music_core::playlists::set_playlist_description(pool, playlist, text.to_string()).await
+}
+
+/// A description is kept trimmed; empty or only spaces clears it.
+#[tokio::test]
+async fn a_description_is_trimmed_and_an_empty_one_clears_it() {
+    let (db, base) = fixture("describe-set").await;
+    let a = new_playlist(&db.pool).await;
+    let b = new_playlist(&db.pool).await;
+
+    assert_eq!(listed(&db.pool, a).await.description, None);
+
+    describe(&db.pool, a, "  Songs for the night drive.\nNo skips.  ").await.unwrap();
+    assert_eq!(
+        listed(&db.pool, a).await.description.as_deref(),
+        Some("Songs for the night drive.\nNo skips.")
+    );
+    // Only the one asked for.
+    assert_eq!(listed(&db.pool, b).await.description, None);
+
+    // The single-playlist path agrees with the list.
+    let detail = music_core::playlists::get_playlist(&db.pool, a, None, None, None, None, None)
+        .await
+        .unwrap();
+    assert_eq!(detail.playlist.description, listed(&db.pool, a).await.description);
+
+    describe(&db.pool, a, " \n\t ").await.unwrap();
+    assert_eq!(listed(&db.pool, a).await.description, None);
+    describe(&db.pool, b, "Kept").await.unwrap();
+    describe(&db.pool, b, "").await.unwrap();
+    assert_eq!(listed(&db.pool, b).await.description, None);
+
+    // Stored as NULL, not as an empty string.
+    let stored: Option<String> = sqlx::query_scalar("SELECT description FROM playlists WHERE id = ?")
+        .bind(a)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, None);
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Too long is refused and leaves the old one; a gone playlist says so.
+#[tokio::test]
+async fn a_description_too_long_or_for_a_missing_playlist_is_refused() {
+    let (db, base) = fixture("describe-refuse").await;
+    let a = new_playlist(&db.pool).await;
+    describe(&db.pool, a, "Before").await.unwrap();
+
+    // The limit counts characters, not bytes, and only after trimming.
+    let at_limit = "é".repeat(music_core::playlists::DESCRIPTION_MAX_CHARS);
+    describe(&db.pool, a, &format!("  {at_limit}  ")).await.unwrap();
+    assert_eq!(listed(&db.pool, a).await.description.as_deref(), Some(at_limit.as_str()));
+
+    let too_long = "a".repeat(music_core::playlists::DESCRIPTION_MAX_CHARS + 1);
+    let error = describe(&db.pool, a, &too_long).await.unwrap_err();
+    assert!(error.contains("300"), "{error}");
+    assert_eq!(listed(&db.pool, a).await.description.as_deref(), Some(at_limit.as_str()));
+
+    assert!(describe(&db.pool, 9_999, "Anything").await.is_err());
+    // Clearing a gone playlist is an error too, not a silent no-op.
+    assert!(describe(&db.pool, 9_999, "").await.is_err());
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
