@@ -4,9 +4,16 @@
         equalizer,
         GAIN_STEP_DB,
         MAX_GAIN_DB,
+        PRESET_NAME_MAX,
         PRESETS,
+        type EqPreset,
         type Preset,
     } from "$lib/equalizer.svelte";
+    import { tick } from "svelte";
+    import * as DropdownMenu from "$components/ui/dropdown-menu";
+    import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
+    import PencilIcon from "@lucide/svelte/icons/pencil";
+    import Trash2Icon from "@lucide/svelte/icons/trash-2";
     import { adaptive } from "$lib/adaptive.svelte";
     import { reducedMotion } from "$lib/fullscreen/motion.svelte";
     import SoundSpectrum from "$components/right-panel/sound/sound-spectrum.svelte";
@@ -34,8 +41,18 @@
      * Preset chips preview before they apply: hover or focus draws the
      * preset as a dashed ghost over the curve; a click applies it.
      *
-     * Not here until the core has them (port rule 5, P10): saved custom
-     * presets, "Compare" (a bypass) and the headroom note (a pre-gain).
+     * Saved presets (port S16 W3.2, stored in the core) follow the built-ins
+     * with the same chip, plus a small ⋯ (or right-click) for Rename and
+     * Delete; Delete has Undo through the toast, deferred as tags' is. "Save
+     * as preset…" shows while the curve is "Custom"; it and Rename open one
+     * name field in the actions row, below the graph (Enter saves, Escape
+     * cancels, leaving it saves a name, as the playlist rename does), so the
+     * chips may wrap but the graph never moves. The core keeps the rules
+     * (trimmed, not empty, 24 characters, unique, not a built-in's name) and
+     * its refusal shows in that row.
+     *
+     * Not here until the core has them (port rule 5, P10): "Compare" (a
+     * bypass) and the headroom note (a pre-gain).
      * Loudness normalisation keeps its own Settings section.
      *
      * Off, the curve and chips go muted but stay editable: shaping a curve
@@ -58,6 +75,16 @@
     /** The band hovered, focused or dragged, for the readout. */
     let hot = $state<number | null>(null);
     let dragging = $state<{ band: number; y: number; gain: number } | null>(null);
+
+    /** The saved preset whose ⋯ menu is open, from its button or a right-click. */
+    let menuFor = $state<number | null>(null);
+    /** The name field: a new preset from the current curve, or renaming a saved one. */
+    let naming = $state<{ renaming: EqPreset | null } | null>(null);
+    let draft = $state("");
+    let nameError = $state<string | null>(null);
+    let nameBusy = false;
+    let nameField = $state<HTMLInputElement | null>(null);
+    let section = $state<HTMLElement | null>(null);
 
     const on = $derived(equalizer.enabled);
     const gains = $derived(equalizer.gains);
@@ -153,27 +180,118 @@
     function bandUp() {
         dragging = null;
     }
+
+    async function startNaming(renaming: EqPreset | null) {
+        naming = { renaming };
+        draft = renaming?.name ?? "";
+        nameError = null;
+        await tick();
+        nameField?.focus();
+        nameField?.select();
+    }
+
+    async function endNaming(save: boolean) {
+        if (!naming || nameBusy) return;
+        const { renaming } = naming;
+        const name = draft.trim();
+        if (save && name === "") {
+            nameError = "A preset needs a name.";
+            return;
+        }
+        // Cancelled, or the same name: nothing to ask the core.
+        if (!save || name === renaming?.name) {
+            naming = null;
+            nameError = null;
+            return;
+        }
+        nameBusy = true;
+        const refused = renaming
+            ? await equalizer.renamePreset(renaming.id, name)
+            : await equalizer.savePreset(name);
+        nameBusy = false;
+        if (refused) {
+            // Kept open with the reason, so the name can be fixed rather than retyped.
+            nameError = refused;
+            return;
+        }
+        naming = null;
+        nameError = null;
+        await tick();
+        // The chip, now named, takes the focus the field had.
+        section?.querySelector<HTMLElement>(`[data-preset="${CSS.escape(name)}"]`)?.focus();
+    }
+
+    function nameKey(event: KeyboardEvent) {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            void endNaming(true);
+        } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            void endNaming(false);
+        }
+    }
 </script>
 
-{#snippet chip(preset: Preset)}
+{#snippet chip(preset: Preset, saved: EqPreset | null)}
     {@const selected = equalizer.activePreset === preset.name}
     <span class="chip" data-selected={selected}>
         <button
             type="button"
             class="chip-main focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+            data-preset={preset.name}
             aria-pressed={selected}
-            onclick={() => equalizer.applyPreset(preset)}
+            onclick={() => equalizer.applyPreset(saved ?? preset)}
             onpointerenter={() => (preview = preset)}
             onpointerleave={() => (preview = null)}
             onfocus={() => (preview = preset)}
             onblur={() => (preview = null)}
+            oncontextmenu={(event) => {
+                if (!saved) return;
+                event.preventDefault();
+                menuFor = saved.id;
+            }}
         >
             {preset.name}
         </button>
+        {#if saved}
+            <DropdownMenu.Root bind:open={() => menuFor === saved.id, (open) => (menuFor = open ? saved.id : null)}>
+                <DropdownMenu.Trigger>
+                    {#snippet child({ props })}
+                        <button
+                            {...props}
+                            type="button"
+                            class="chip-more focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+                            aria-label="More for the preset {saved.name}"
+                            title="More"
+                        >
+                            <EllipsisIcon class="size-3" />
+                        </button>
+                    {/snippet}
+                </DropdownMenu.Trigger>
+                <!-- Rename's field takes the focus; the closing menu must not hand it back to ⋯. -->
+                <DropdownMenu.Content
+                    align="start"
+                    class="w-40"
+                    onCloseAutoFocus={(event) => {
+                        if (naming) event.preventDefault();
+                    }}
+                >
+                    <DropdownMenu.Item onSelect={() => startNaming(saved)}>
+                        <PencilIcon />
+                        Rename
+                    </DropdownMenu.Item>
+                    <DropdownMenu.Item onSelect={() => equalizer.deleteLater(saved)}>
+                        <Trash2Icon />
+                        Delete
+                    </DropdownMenu.Item>
+                </DropdownMenu.Content>
+            </DropdownMenu.Root>
+        {/if}
     </span>
 {/snippet}
 
-<section aria-labelledby="{uid}-heading" style:--eq-line={on ? (adaptive.accents ? "var(--adaptive)" : "var(--foreground)") : "var(--muted-foreground)"}>
+<section bind:this={section} aria-labelledby="{uid}-heading" style:--eq-line={on ? (adaptive.accents ? "var(--adaptive)" : "var(--foreground)") : "var(--muted-foreground)"}>
     <div class="mb-3 flex items-center gap-4">
         <h3
             id="{uid}-heading"
@@ -187,7 +305,10 @@
     <!-- Off, the chips and curve recede but keep working: a curve is often shaped before it is switched on. -->
     <div class="flex flex-wrap gap-1.5" role="group" aria-label="Presets" style:opacity={on ? 1 : 0.6}>
         {#each PRESETS as preset (preset.name)}
-            {@render chip(preset)}
+            {@render chip(preset, null)}
+        {/each}
+        {#each equalizer.shownSaved as preset (preset.id)}
+            {@render chip(preset, preset)}
         {/each}
         {#if equalizer.activePreset === null}
             <!-- Not a button: "Custom" is where you are, not somewhere to go. -->
@@ -269,9 +390,36 @@
 
     <!-- Always there, disabled on a flat curve, so the row never comes and goes. -->
     <div class="actions mt-3 flex flex-wrap items-center gap-x-4">
-        <button type="button" class="action" disabled={equalizer.isFlat} onclick={() => equalizer.reset()}>
-            Reset
-        </button>
+        {#if naming}
+            <input
+                bind:this={nameField}
+                bind:value={draft}
+                class="name h-7 min-w-0 flex-1 rounded-md px-2 text-xs focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
+                maxlength={PRESET_NAME_MAX}
+                placeholder="Preset name"
+                aria-label={naming.renaming ? `New name for the preset ${naming.renaming.name}` : "Preset name"}
+                aria-invalid={nameError !== null}
+                aria-describedby="{uid}-name-hint"
+                oninput={() => (nameError = null)}
+                onkeydown={nameKey}
+                onblur={() => void endNaming(draft.trim() !== "")}
+            />
+            {#if nameError}
+                <span id="{uid}-name-hint" class="text-destructive text-[11px]">{nameError}</span>
+            {:else}
+                <span id="{uid}-name-hint" class="text-muted-foreground text-[11px]">
+                    Enter to {naming.renaming ? "rename" : "save"} · Esc to cancel
+                </span>
+            {/if}
+        {:else}
+            <button type="button" class="action" disabled={equalizer.isFlat} onclick={() => equalizer.reset()}>
+                Reset
+            </button>
+            <!-- Only on a curve no preset has: saving a built-in again would be a second Rock. -->
+            {#if equalizer.activePreset === null}
+                <button type="button" class="action" onclick={() => startNaming(null)}>Save as preset…</button>
+            {/if}
+        {/if}
     </div>
 </section>
 
@@ -305,6 +453,28 @@
         padding-inline: 10px;
         border-radius: 9999px;
         cursor: pointer;
+    }
+    /* A saved preset's ⋯ tucks the name's right padding into itself. */
+    .chip-main:has(+ .chip-more) {
+        padding-right: 4px;
+    }
+    .chip-more {
+        display: grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        margin-right: 3px;
+        border-radius: 9999px;
+        color: var(--muted-foreground);
+        cursor: pointer;
+    }
+    .chip-more:hover,
+    .chip-more[data-state="open"] {
+        color: var(--foreground);
+        background: color-mix(in oklab, var(--foreground) 10%, transparent);
+    }
+    .name {
+        background: color-mix(in oklab, var(--foreground) 6%, transparent);
     }
 
     .curve {

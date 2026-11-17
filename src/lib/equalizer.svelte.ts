@@ -1,5 +1,10 @@
 import * as playback from "$lib/api/player";
 import { coreSettings } from "$lib/settings.svelte";
+import { toast } from "svelte-sonner";
+import { SvelteSet } from "svelte/reactivity";
+
+import type { EqPreset } from "$lib/bindings/EqPreset";
+export type { EqPreset } from "$lib/bindings/EqPreset";
 
 /** How far a band may be pushed, matching `equalizer.rs`. */
 export const MAX_GAIN_DB = 12;
@@ -13,6 +18,9 @@ export type Preset = {
   gains: number[];
 };
 
+/** The core's limit for a saved preset's name (`eq_presets::NAME_MAX`), in characters. */
+export const PRESET_NAME_MAX = 24;
+
 /**
  * Curves worth having without building one by hand.
  *
@@ -23,6 +31,9 @@ export type Preset = {
  *
  * Kept gentle. A preset that adds 12 dB looks impressive in a screenshot and
  * spends the whole track being undone by the limiter.
+ *
+ * The core refuses these names for a saved preset (`eq_presets::BUILT_IN_NAMES`
+ * repeats them): keep the two lists in step.
  */
 export const PRESETS: Preset[] = [
   { name: "Flat", gains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
@@ -54,15 +65,34 @@ export function bandLabel(hz: number): string {
  * a slider is heard immediately — there is no decode restart and nothing to
  * debounce. The core saves the curve, and merges a burst of changes into one
  * write, so dragging is not a write per pixel.
+ *
+ * Curves the user saved by name (`saved`) live in the core and follow the
+ * built-ins. A saved preset is a starting point, not a link: applying one sets
+ * the gains as a built-in does, and moving a band or deleting the preset
+ * leaves the curve where it is, then "Custom".
  */
 class EqualizerStore {
   centres = $state<number[]>([]);
   gains = $state<number[]>(new Array(10).fill(0));
   enabled = $state(false);
+  saved = $state<EqPreset[]>([]);
+  /**
+   * Saved presets deleted but still undoable: drawn nowhere, kept in the core
+   * until their undo notice closes (`deleteLater`, as tags do).
+   */
+  #pending = new SvelteSet<number>();
 
-  /** Which preset the current curve matches, if any. */
+  /** The saved presets as the panel shows them: without the ones waiting to be deleted. */
+  readonly shownSaved = $derived(
+    this.#pending.size === 0 ? this.saved : this.saved.filter((p) => !this.#pending.has(p.id)),
+  );
+
+  /**
+   * Which preset the current curve matches, if any: a built-in first, then a
+   * saved one. Names are unique across both (the core refuses a built-in's).
+   */
   readonly activePreset = $derived(
-    PRESETS.find((preset) =>
+    [...PRESETS, ...this.shownSaved].find((preset) =>
       preset.gains.every((gain, i) => gain === this.gains[i]),
     )?.name ?? null,
   );
@@ -88,6 +118,15 @@ class EqualizerStore {
       );
     }
     this.enabled = saved?.equalizerEnabled ?? false;
+    await this.loadSaved();
+  }
+
+  async loadSaved() {
+    try {
+      this.saved = await playback.listEqPresets();
+    } catch {
+      // The built-ins still work; the saved ones come back on the next load.
+    }
   }
 
   private async push() {
@@ -109,9 +148,71 @@ class EqualizerStore {
     await this.push();
   }
 
-  async applyPreset(preset: Preset) {
+  /**
+   * The same for a built-in and a saved preset: the panel shows the curve at
+   * once, and the engine gets every band. A saved one is applied by the core
+   * from what it stored; if that fails (deleted meanwhile), the curve shown is
+   * pushed as any other.
+   */
+  async applyPreset(preset: Preset | EqPreset) {
     this.gains = [...preset.gains];
-    await this.push();
+    if (!("id" in preset)) return this.push();
+    try {
+      await playback.applyEqPreset(preset.id);
+    } catch {
+      await this.push();
+    }
+  }
+
+  /** Saves the current curve under `name`. Answers the core's refusal, or null once saved. */
+  async savePreset(name: string): Promise<string | null> {
+    try {
+      const preset = await playback.saveEqPreset(name, this.gains);
+      this.saved = [...this.saved, preset];
+      return null;
+    } catch (e) {
+      return String(e);
+    }
+  }
+
+  /** Renames a saved preset; its curve is untouched. Answers the core's refusal, or null. */
+  async renamePreset(id: number, name: string): Promise<string | null> {
+    try {
+      const preset = await playback.renameEqPreset(id, name);
+      this.saved = this.saved.map((p) => (p.id === id ? preset : p));
+      return null;
+    } catch (e) {
+      return String(e);
+    }
+  }
+
+  /**
+   * Deletes a saved preset with a way back, as tags are (`tagStore.deleteLater`):
+   * its chip goes at once and an undo notice says so; the delete runs only
+   * when that notice closes. Undo puts it back untouched, in its place. The
+   * curve is never touched: deleting the preset that is on leaves "Custom".
+   * A window closed meanwhile keeps the preset.
+   */
+  deleteLater(preset: EqPreset) {
+    this.#pending.add(preset.id);
+    const commit = async () => {
+      if (!this.#pending.has(preset.id)) return;
+      try {
+        await playback.deleteEqPreset(preset.id);
+        this.saved = this.saved.filter((p) => p.id !== preset.id);
+      } catch (e) {
+        // Shown again: it still exists, and hiding it until a restart would say otherwise.
+        toast.error(String(e));
+      } finally {
+        this.#pending.delete(preset.id);
+      }
+    };
+    toast(`Deleted “${preset.name}”`, {
+      description: "The curve stays as it is.",
+      action: { label: "Undo", onClick: () => this.#pending.delete(preset.id) },
+      onAutoClose: () => void commit(),
+      onDismiss: () => void commit(),
+    });
   }
 
   async reset() {

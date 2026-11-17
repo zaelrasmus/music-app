@@ -851,8 +851,25 @@ Level / Intensity if D1 says so.
       and a queue unit test. Android: maps its own `Sleep` into the core's;
       it does not get the new choices. Evidence: core 820, shell 23, check
       0 errors; not run (T41).
-- [ ] T38 (S16 W3.2) Custom EQ presets. Route: worker, then a review if
-      it adds a migration.
+- [x] T38 (S16 W3.2) Custom EQ presets. Route: worker mwk8am8y-2-hwhx,
+      then review mwk90yiz-3-j13t (cut by a usage limit) resumed as
+      mwkjzzth-1-t35x: "safe to commit". Migration `0032_eq_presets.sql`:
+      table `eq_presets` (id AUTOINCREMENT, name, name_key UNIQUE, gains as
+      a JSON array, created_at); a table rather than `settings!` so one bad
+      row costs one preset and ids stay stable. Names: trimmed, not empty,
+      at most 24 characters, unique ignoring case (Unicode), a built-in's
+      name refused, an existing name refused (the lab overwrote and
+      appended " 2"). Wrong band count refused, out-of-range clamped.
+      Apply goes through `set_equalizer_bands`; delete waits for its Undo
+      toast, the curve unchanged. Sound tab: user presets after the
+      built-ins, "Save as preset…" while Custom, rename / delete from ⋯
+      or right-click. Evidence: core 826, shell 23, check 0 errors; not run
+      (T41).
+- [ ] T38b (S16 W3.2) The review's should-fixes: a row with the wrong band
+      count must not keep its name taken; a test that the core's and the
+      frontend's built-in names match; the name of a preset waiting on its
+      Undo; gains stored as f32; `is_unique_violation`. Route: worker, in
+      parallel with T39 (disjoint files).
 - [ ] T39 (S16 W3.3) Scope. Route: worker.
 - [ ] T40 (S16 W4.1-W4.3) Delete undo, preview flag, search backdrop.
       Route: worker.
