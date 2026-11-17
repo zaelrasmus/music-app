@@ -62,6 +62,14 @@ artists: Array<Artist>,
  */
 collaboration: boolean, 
 /**
+ * Whether the provider serves only a 30-second snippet of it.
+ *
+ * True only when the provider says so: SoundCloud's `SNIP` policy, read
+ * from its API because yt-dlp's flat listing does not carry it. Never
+ * guessed from a 30-second length; every other provider says false.
+ */
+preview: boolean, 
+/**
  * Publication time in unix seconds, or `None` when the provider does not
  * say. Never guessed -- an unknown date sorts last rather than as 1970.
  */

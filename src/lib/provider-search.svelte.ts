@@ -159,20 +159,6 @@ function validRecents(raw: unknown): string[] {
   return out;
 }
 
-/**
- * SoundCloud hands back a 30-second snippet for Go+ gated uploads, and reports
- * the *snippet's* length as the duration.
- *
- * There is a definitive signal — the resolved format id ends in `_preview` —
- * but reading it costs a full per-track lookup, seconds each, which would make
- * a 15-result search unusable. So this infers from the duration instead, and
- * the badge says "likely" rather than asserting: a genuinely 30-second upload
- * would look identical here.
- */
-export function looksLikePreview(result: SearchResult) {
-  return result.provider === "soundcloud" && result.durationSecs === 30;
-}
-
 class ProviderSearchStore {
   /** Filled from the backend so the enum stays the single source of truth. */
   providers = $state<ProviderInfo[]>([]);

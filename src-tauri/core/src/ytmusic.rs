@@ -243,6 +243,7 @@ fn read_song(item: &Value) -> Option<SearchResult> {
         // Never a byline here. This endpoint names the artists individually,
         // so there is nothing hidden behind an "and 2 more".
         collaboration: false,
+        preview: false,
         artists,
         // The catalogue does not report play counts, and a zero here would be
         // shown as a real figure.

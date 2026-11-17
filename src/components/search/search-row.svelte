@@ -7,7 +7,7 @@
     import TrackMenu from "$components/track-menu.svelte";
     import * as DropdownMenu from "$components/ui/dropdown-menu";
     import { player } from "$lib/player.svelte";
-    import { looksLikePreview, providerSearch, type SearchResult } from "$lib/provider-search.svelte";
+    import { providerSearch, type SearchResult } from "$lib/provider-search.svelte";
     import { countNoun, formatCount, formatDuration, providerName } from "./format";
     import CheckIcon from "@lucide/svelte/icons/check";
     import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
@@ -27,8 +27,8 @@
      * - The source mark ("YTM", "YT", "SC") says the row streams, not yours.
      * - Views or plays, as the core sends them (`viewCount`); an empty cell
      *   when it does not, so the columns hold.
-     * - "30s preview" on a SoundCloud upload reported at 0:30
-     *   (`looksLikePreview`, an inference: the tooltip says "likely").
+     * - "30s preview" where the core says SoundCloud serves only a snippet
+     *   (`preview`, from its `SNIP` policy; never guessed from the length).
      * - "Live" in the duration's place for a live stream.
      * - "+" files it in the library (the one gesture that does, S40j), a ✓
      *   that stays once it is in (`providerSearch.isFiled`, asked of the core).
@@ -57,7 +57,6 @@
     const trackId = $derived(providerSearch.trackIdOf(result));
     const current = $derived(trackId !== null && player.isCurrent(trackId));
     const playing = $derived(current && player.state === "playing");
-    const preview = $derived(looksLikePreview(result));
     const duration = $derived(formatDuration(result.durationSecs));
     const service = $derived(providerName(result.provider));
     /** Whether Go to artist leads anywhere: a page, or several credits to choose from. */
@@ -112,11 +111,11 @@
             <span class="byline">
                 <span class="mark" aria-label={service}>{mark}</span>
                 <span class="artist">{artist}</span>
-                {#if preview}
+                {#if result.preview}
                     <!-- Worth saying before the click: this plays fine, it just stops at 0:30. -->
                     <span
                         class="preview"
-                        title="Likely a 30-second snippet: SoundCloud reports 0:30 for this upload, as it does for Go+ ones. Another upload of the same song may be full length."
+                        title="A 30-second snippet: SoundCloud plays only this much of a Go+ upload. Another upload of the same song may be full length."
                     >
                         30s preview
                     </span>

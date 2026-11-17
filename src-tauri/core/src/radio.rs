@@ -236,6 +236,7 @@ mod tests {
             is_live: false,
             artists: Vec::new(),
             collaboration: false,
+            preview: false,
         }
     }
 

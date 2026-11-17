@@ -320,22 +320,10 @@ pub async fn hydrate(tracks: &mut [SearchResult]) {
     for batch in tracks.chunks_mut(HYDRATE_BATCH) {
         let ids: Vec<&str> = batch.iter().map(|track| track.remote_id.as_str()).collect();
 
-        let url = format!(
-            "https://api-v2.soundcloud.com/tracks?ids={}&client_id={}",
-            ids.join("%2C"),
-            crate::providers::percent_encode(&client_id),
-        );
-
         // `continue`, not `return`: one refused batch used to abandon every
         // later one, so a 150-track playlist could come back with its first
         // fifty named and the rest left as "(untitled)" by an unknown artist.
-        let Ok(response) = client.get(&url).send().await else {
-            continue;
-        };
-        if !response.status().is_success() {
-            continue;
-        }
-        let Ok(details) = response.json::<Vec<TrackDetail>>().await else {
+        let Some(details) = details(&client, &client_id, &ids).await else {
             continue;
         };
 
@@ -379,8 +367,72 @@ pub async fn hydrate(tracks: &mut [SearchResult]) {
                 .artwork_url
                 .clone()
                 .or_else(|| detail.user.as_ref().and_then(|user| user.avatar_url.clone()));
+            track.preview = detail.is_preview();
         }
     }
+}
+
+/// Marks the 30-second snippets among search results, and nothing else.
+///
+/// yt-dlp's flat search reports a snippet's 30 s as its length and carries no
+/// policy (measured: none of its fields says), so the API is asked for the
+/// same ids. Not `hydrate`: the search rows are already complete, and its
+/// artwork would replace the larger thumbnail they picked.
+///
+/// Best effort, and bounded: a key still being discovered or a refused
+/// request leaves every row unmarked rather than holding the search up.
+pub async fn mark_previews(tracks: &mut [SearchResult]) {
+    if tracks.is_empty() {
+        return;
+    }
+    let _ = tokio::time::timeout(PREVIEW_WAIT, async {
+        let Ok(client) = client() else {
+            return;
+        };
+        let Ok(client_id) = cached_client_id(&client).await else {
+            return;
+        };
+
+        for batch in tracks.chunks_mut(HYDRATE_BATCH) {
+            let ids: Vec<&str> = batch.iter().map(|track| track.remote_id.as_str()).collect();
+            if let Some(details) = details(&client, &client_id, &ids).await {
+                mark_previews_from(batch, &details);
+            }
+        }
+    })
+    .await;
+}
+
+/// How long a search waits for its preview marks before showing without them.
+const PREVIEW_WAIT: Duration = Duration::from_secs(4);
+
+/// Each track the API described, marked by its own record (matched by id; the
+/// API answers in its own order). One it left out stays as it was.
+fn mark_previews_from(tracks: &mut [SearchResult], details: &[TrackDetail]) {
+    for track in tracks {
+        if let Some(detail) = details
+            .iter()
+            .find(|detail| detail.id.to_string() == track.remote_id)
+        {
+            track.preview = detail.is_preview();
+        }
+    }
+}
+
+/// The API's records for up to [`HYDRATE_BATCH`] ids, or `None` when it
+/// could not be reached or refused.
+async fn details(client: &reqwest::Client, client_id: &str, ids: &[&str]) -> Option<Vec<TrackDetail>> {
+    let url = format!(
+        "https://api-v2.soundcloud.com/tracks?ids={}&client_id={}",
+        ids.join("%2C"),
+        crate::providers::percent_encode(client_id),
+    );
+
+    let response = client.get(&url).send().await.ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    response.json::<Vec<TrackDetail>>().await.ok()
 }
 
 /// One track as the API describes it.
@@ -401,14 +453,26 @@ struct TrackDetail {
     artwork_url: Option<String>,
     #[serde(default)]
     user: Option<EntryUser>,
+    /// What SoundCloud lets this listener hear: `SNIP` for a Go+ upload served
+    /// as a 30-second snippet; `ALLOW` and `MONETIZE` play in full, `BLOCK`
+    /// not at all. Even a set's stubs carry it.
+    #[serde(default)]
+    policy: Option<String>,
 }
 
 impl TrackDetail {
+    /// Whether SoundCloud serves only a snippet. Said only on `SNIP`: a
+    /// missing or unknown policy is not a preview.
+    fn is_preview(&self) -> bool {
+        self.policy.as_deref() == Some("SNIP")
+    }
+
     /// The row this track will be, before hydration fills the gaps.
     ///
     /// A stub becomes a result with an id and nothing else, which is exactly
     /// what `hydrate` needs and what it matches on.
     fn into_result(self) -> SearchResult {
+        let preview = self.is_preview();
         let user = self.user;
 
         SearchResult {
@@ -432,6 +496,7 @@ impl TrackDetail {
             // account that posted it, and `user` above is that account.
             artists: Vec::new(),
             collaboration: false,
+            preview,
         }
     }
 }
@@ -1018,6 +1083,62 @@ mod tests {
     fn an_entry_with_no_url_is_dropped() {
         let entry: Entry = serde_json::from_str(r#"{ "title": "Nowhere" }"#).unwrap();
         assert!(entry.into_collection(SearchKind::Playlist).is_none());
+    }
+
+    fn detail(json: &str) -> TrackDetail {
+        serde_json::from_str(json).unwrap()
+    }
+
+    /// Shaped from a real Go+ upload: the API reports the snippet's 30 s as
+    /// `duration`, the song's length as `full_duration`, and says `SNIP`.
+    const SNIPPED: &str = r#"{
+        "id": 2366118086,
+        "title": "One More Time",
+        "duration": 30000,
+        "full_duration": 320357,
+        "policy": "SNIP",
+        "permalink_url": "https://soundcloud.com/daftpunkofficialmusic/one-more-time-2"
+    }"#;
+
+    #[test]
+    fn a_snipped_track_is_a_preview() {
+        assert!(detail(SNIPPED).into_result().preview);
+    }
+
+    #[test]
+    fn a_full_track_is_not_a_preview() {
+        // `MONETIZE` is a full track with ads around it, not a snippet.
+        for policy in ["ALLOW", "MONETIZE"] {
+            let json = format!(r#"{{ "id": 199428706, "duration": 322606, "policy": "{policy}" }}"#);
+            assert!(!detail(&json).into_result().preview, "{policy} plays in full");
+        }
+    }
+
+    /// Said only when the API says so: a track exactly 30 s long is not
+    /// enough, which is what the old guess went on.
+    #[test]
+    fn a_missing_policy_is_not_a_preview() {
+        assert!(!detail(r#"{ "id": 1, "duration": 30000 }"#).into_result().preview);
+    }
+
+    /// A search result learns it from the API's record of the same id; one the
+    /// API left out stays as it was.
+    #[test]
+    fn search_results_are_marked_by_id() {
+        let result = |id: &str| SearchResult {
+            remote_id: id.to_string(),
+            ..detail(r#"{ "id": 0 }"#).into_result()
+        };
+        let mut tracks = vec![result("199428706"), result("2366118086"), result("5")];
+        let details = vec![
+            detail(r#"{ "id": 199428706, "policy": "ALLOW" }"#),
+            detail(SNIPPED),
+        ];
+
+        mark_previews_from(&mut tracks, &details);
+
+        let marked: Vec<bool> = tracks.iter().map(|track| track.preview).collect();
+        assert_eq!(marked, vec![false, true, false]);
     }
 }
 

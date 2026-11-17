@@ -110,6 +110,9 @@ impl From<SearchResult> for youtube::SearchResult {
             is_live: r.is_live,
             artists: r.artists.into_iter().map(Into::into).collect(),
             collaboration: r.collaboration,
+            // Not carried to Kotlin (`playlists::SearchResult`), and nothing
+            // on the way in reads it: it only marks a desktop search row.
+            preview: false,
             uploaded_at: r.uploaded_at,
         }
     }

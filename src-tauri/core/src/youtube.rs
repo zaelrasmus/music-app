@@ -158,6 +158,13 @@ pub struct SearchResult {
     /// from "Simon and Garfunkel", which nothing in the text can do.
     #[serde(default)]
     pub collaboration: bool,
+    /// Whether the provider serves only a 30-second snippet of it.
+    ///
+    /// True only when the provider says so: SoundCloud's `SNIP` policy, read
+    /// from its API because yt-dlp's flat listing does not carry it. Never
+    /// guessed from a 30-second length; every other provider says false.
+    #[serde(default)]
+    pub preview: bool,
     /// Publication time in unix seconds, or `None` when the provider does not
     /// say. Never guessed -- an unknown date sorts last rather than as 1970.
     pub uploaded_at: Option<i64>,
@@ -443,6 +450,9 @@ impl SearchEntry {
             // `credited` pays only when someone asks.
             artists: Vec::new(),
             collaboration: is_collaboration(provider, channel.as_deref(), channel_url.as_deref()),
+            // The flat listing does not say; SoundCloud's are marked from its
+            // API afterwards (`soundcloud::mark_previews`).
+            preview: false,
             channel,
             channel_url,
         })
@@ -552,12 +562,20 @@ pub async fn search_provider(
     // involved, so it cannot become a flag or a second argument.
     let response = flat_playlist(paths, &format!("{prefix}{limit}:{query}"), None).await?;
 
-    Ok(response
+    let mut results: Vec<SearchResult> = response
         .entries
         .into_iter()
         .flatten()
         .filter_map(|entry| entry.normalize(provider))
-        .collect())
+        .collect();
+
+    // One API request for the whole page, and only on SoundCloud: the only
+    // provider that serves snippets, and the only one whose listing hides it.
+    if provider == Provider::SoundCloud {
+        crate::soundcloud::mark_previews(&mut results).await;
+    }
+
+    Ok(results)
 }
 
 /// Resolves a directly playable audio stream URL for a provider page URL.
@@ -1091,6 +1109,7 @@ mod save_tests {
             is_live: false,
             artists: Vec::new(),
             collaboration: false,
+            preview: false,
         }
     }
 
@@ -1395,6 +1414,7 @@ mod tests {
                 url: Some("https://soundcloud.com/daftpunk".to_string()),
             }],
             collaboration: false,
+            preview: false,
         };
 
         let json = serde_json::to_string(&result).unwrap();
