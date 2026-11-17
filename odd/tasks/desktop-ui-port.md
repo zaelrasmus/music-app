@@ -865,11 +865,16 @@ Level / Intensity if D1 says so.
       built-ins, "Save as preset…" while Custom, rename / delete from ⋯
       or right-click. Evidence: core 826, shell 23, check 0 errors; not run
       (T41).
-- [ ] T38b (S16 W3.2) The review's should-fixes: a row with the wrong band
+- [x] T38b (S16 W3.2) The review's should-fixes: a row with the wrong band
       count must not keep its name taken; a test that the core's and the
       frontend's built-in names match; the name of a preset waiting on its
-      Undo; gains stored as f32; `is_unique_violation`. Route: worker, in
-      parallel with T39 (disjoint files).
+      Undo; gains stored as f32; `is_unique_violation`. Route: worker
+      mwkk6c3m-2-84j4, in parallel with T39. Save and rename run in one
+      transaction and replace a row that no longer decodes; a good row
+      still refuses its name. RED / GREEN: eq_presets 7. New shell test
+      `src-tauri/tests/eq_built_ins.rs` (passes; no RED by design). A
+      pending deleted preset's delete runs before a save or rename takes
+      its name. Evidence: shell 25, check 0 errors.
 - [ ] T39 (S16 W3.3) Scope. Route: worker.
 - [ ] T40 (S16 W4.1-W4.3) Delete undo, preview flag, search backdrop.
       Route: worker.

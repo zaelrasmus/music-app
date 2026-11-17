@@ -81,7 +81,8 @@ async fn a_name_must_be_present_short_and_unique() {
     eq_presets::save(&pool, &"é".repeat(NAME_MAX), &curve(n, 0.5)).await.expect("characters");
 
     // Case-insensitive beyond ASCII, as tags are.
-    assert!(eq_presets::save(&pool, " CANCIÓN ", &curve(n, 2.0)).await.is_err(), "taken");
+    let taken = eq_presets::save(&pool, " CANCIÓN ", &curve(n, 2.0)).await.unwrap_err();
+    assert!(taken.contains("already exists"), "refused as taken: {taken}");
     // A built-in's name is the app's, whatever the case.
     for name in ["Flat", "bass boost", "VOCAL", "Treble", "Loudness", "Electronic", " rock "] {
         assert!(
@@ -140,6 +141,42 @@ async fn a_row_that_no_longer_fits_is_skipped_not_fatal() {
     assert_eq!(eq_presets::list(&pool).await.unwrap(), vec![kept]);
 }
 
+#[tokio::test]
+async fn a_row_that_no_longer_fits_does_not_keep_its_name() {
+    let pool = pool("unfit-name").await;
+    let n = bands().await;
+    sqlx::raw_sql(
+        "INSERT INTO eq_presets (name, name_key, gains) VALUES ('Three', 'three', '[1.0, 2.0, 3.0]');
+         INSERT INTO eq_presets (name, name_key, gains) VALUES ('Garbled', 'garbled', 'not json');",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Neither is listed, so neither name may be refused as taken.
+    let three = eq_presets::save(&pool, "THREE", &curve(n, 1.0)).await.expect("replaces the unfit row");
+    assert_eq!(three.name, "THREE");
+    let other = eq_presets::save(&pool, "Other", &curve(n, 2.0)).await.unwrap();
+    let renamed = eq_presets::rename(&pool, other.id, "garbled").await.expect("replaces it too");
+    assert_eq!(renamed.name, "garbled");
+    assert_eq!(eq_presets::list(&pool).await.unwrap(), vec![three.clone(), renamed]);
+
+    // A row that does fit still holds its name.
+    let taken = eq_presets::save(&pool, "three", &curve(n, 3.0)).await.unwrap_err();
+    assert!(taken.contains("already exists"), "{taken}");
+    assert_eq!(eq_presets::list(&pool).await.unwrap()[0], three, "untouched");
+}
+
+#[tokio::test]
+async fn gains_are_stored_as_the_engine_holds_them() {
+    let pool = pool("f32").await;
+    let n = bands().await;
+    // 0.1 is not an f32: the engine plays 0.1f32, so that is what is kept.
+    let saved = eq_presets::save(&pool, "Tenth", &curve(n, 0.1)).await.unwrap();
+    assert_eq!(saved.gains, curve(n, 0.1f32 as f64));
+    assert_eq!(eq_presets::list(&pool).await.unwrap(), vec![saved]);
+}
+
 #[derive(Clone, Default)]
 struct Recorder {
     states: Arc<Mutex<usize>>,
@@ -187,6 +224,9 @@ async fn applying_a_preset_sets_the_curve_and_deleting_it_leaves_the_curve() {
     let mut shape = curve(n, 0.0);
     shape[0] = 4.5;
     shape[9] = -3.0;
+    // Not an f32: the preset holds what the engine will, so applied and read
+    // back it still matches.
+    shape[5] = 0.1;
     let preset = eq_presets::save(&pool, "Shape", &shape).await.unwrap();
 
     let applied = eq_presets::apply(&pool, &handle, preset.id).await.unwrap();
@@ -195,14 +235,14 @@ async fn applying_a_preset_sets_the_curve_and_deleting_it_leaves_the_curve() {
     preferences.flush().await;
     assert_eq!(
         settings::load(&pool).await.equalizer_gains,
-        Some(shape.clone()),
+        Some(preset.gains.clone()),
         "the current curve is the preset's, saved as picking any curve is"
     );
 
     // Deleting the preset that is on leaves the curve exactly where it is.
     eq_presets::delete(&pool, preset.id).await.unwrap();
     preferences.flush().await;
-    assert_eq!(settings::load(&pool).await.equalizer_gains, Some(shape));
+    assert_eq!(settings::load(&pool).await.equalizer_gains, Some(preset.gains));
 
     assert!(
         eq_presets::apply(&pool, &handle, preset.id).await.is_err(),

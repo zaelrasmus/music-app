@@ -12,7 +12,7 @@
 //! it is, and it simply matches no preset any more.
 
 use serde::Serialize;
-use sqlx::{Row, SqlitePool};
+use sqlx::{Row, SqliteConnection, SqlitePool};
 
 use crate::equalizer::{BAND_COUNT, MAX_GAIN_DB};
 use crate::player::{self, PlayerHandle};
@@ -62,7 +62,9 @@ fn clean_name(name: &str) -> Result<(String, String), String> {
     Ok((display.to_string(), key))
 }
 
-/// One gain per band, each a number, held to the range as the live curve is.
+/// One gain per band, each a number, held to the range as the live curve is,
+/// and kept as the engine holds it (`f32`): a preset applied and read back
+/// then matches itself exactly.
 fn clean_gains(gains: &[f64]) -> Result<Vec<f64>, String> {
     if gains.len() != BAND_COUNT {
         return Err(format!(
@@ -74,7 +76,7 @@ fn clean_gains(gains: &[f64]) -> Result<Vec<f64>, String> {
         return Err("A preset's gains must all be numbers.".to_string());
     }
     let max = MAX_GAIN_DB as f64;
-    Ok(gains.iter().map(|gain| gain.clamp(-max, max)).collect())
+    Ok(gains.iter().map(|gain| gain.clamp(-max, max) as f32 as f64).collect())
 }
 
 /// A stored row as a preset, or `None` when its curve no longer fits: text
@@ -84,12 +86,67 @@ fn decode(id: i64, name: String, gains: &str, created_at: i64) -> Option<EqPrese
     (gains.len() == BAND_COUNT).then_some(EqPreset { id, name, gains, created_at })
 }
 
+fn is_taken(e: &sqlx::Error) -> bool {
+    e.as_database_error().is_some_and(|e| e.is_unique_violation())
+}
+
 fn taken(e: &sqlx::Error, display: &str) -> String {
-    if e.to_string().contains("UNIQUE") {
+    if is_taken(e) {
         format!("A preset called \"{display}\" already exists.")
     } else {
         e.to_string()
     }
+}
+
+/// Deletes the row holding `key` when its curve no longer fits, and says
+/// whether it did. Such a row is not listed, so it must not keep the name
+/// taken either: nothing shown would explain the refusal.
+async fn free_unfit(conn: &mut SqliteConnection, key: &str) -> Result<bool, sqlx::Error> {
+    let Some(row) =
+        sqlx::query("SELECT id, name, gains, created_at FROM eq_presets WHERE name_key = ?")
+            .bind(key)
+            .fetch_optional(&mut *conn)
+            .await?
+    else {
+        return Ok(false);
+    };
+    let id: i64 = row.get("id");
+    if decode(id, row.get("name"), row.get("gains"), row.get("created_at")).is_some() {
+        return Ok(false);
+    }
+    sqlx::query("DELETE FROM eq_presets WHERE id = ?").bind(id).execute(&mut *conn).await?;
+    Ok(true)
+}
+
+async fn insert(
+    conn: &mut SqliteConnection,
+    display: &str,
+    key: &str,
+    encoded: &str,
+) -> Result<(i64, i64), sqlx::Error> {
+    sqlx::query_as(
+        "INSERT INTO eq_presets (name, name_key, gains) VALUES (?, ?, ?)
+         RETURNING id, created_at",
+    )
+    .bind(display)
+    .bind(key)
+    .bind(encoded)
+    .fetch_one(conn)
+    .await
+}
+
+async fn set_name(
+    conn: &mut SqliteConnection,
+    id: i64,
+    display: &str,
+    key: &str,
+) -> Result<sqlx::sqlite::SqliteQueryResult, sqlx::Error> {
+    sqlx::query("UPDATE eq_presets SET name = ?, name_key = ? WHERE id = ?")
+        .bind(display)
+        .bind(key)
+        .bind(id)
+        .execute(conn)
+        .await
 }
 
 /// Every saved preset, oldest first, the order they were made in.
@@ -111,43 +168,46 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<EqPreset>, String> {
 
 /// Saves `gains` under a new name. A name already saved, whatever its case,
 /// is refused rather than overwritten: the user renames or deletes the old
-/// one on purpose.
+/// one on purpose. Only a row that no longer fits, and so is not listed, gives
+/// its name up.
 pub async fn save(pool: &SqlitePool, name: &str, gains: &[f64]) -> Result<EqPreset, String> {
     let (display, key) = clean_name(name)?;
     let gains = clean_gains(gains)?;
     // Plain data, so encoding cannot fail.
     let encoded = serde_json::to_string(&gains).expect("gains encode as JSON");
 
-    // The UNIQUE key decides, so two saves racing cannot both win.
-    let (id, created_at): (i64, i64) = sqlx::query_as(
-        "INSERT INTO eq_presets (name, name_key, gains) VALUES (?, ?, ?)
-         RETURNING id, created_at",
-    )
-    .bind(&display)
-    .bind(&key)
-    .bind(&encoded)
-    .fetch_one(pool)
-    .await
+    // The UNIQUE key decides, so two saves racing cannot both win. A refused
+    // statement leaves the transaction open, so an unfit row can still go.
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let (id, created_at) = match insert(&mut tx, &display, &key, &encoded).await {
+        Err(e) if is_taken(&e) && free_unfit(&mut tx, &key).await.map_err(|e| e.to_string())? => {
+            insert(&mut tx, &display, &key, &encoded).await
+        }
+        inserted => inserted,
+    }
     .map_err(|e| taken(&e, &display))?;
+    tx.commit().await.map_err(|e| e.to_string())?;
 
     Ok(EqPreset { id, name: display, gains, created_at })
 }
 
 /// Renames a preset; its curve is untouched. Changing only the casing of its
-/// own name is allowed. A refusal keeps the old name.
+/// own name is allowed. A refusal keeps the old name; a row that no longer
+/// fits gives its name up, as on [`save`].
 pub async fn rename(pool: &SqlitePool, id: i64, name: &str) -> Result<EqPreset, String> {
     let (display, key) = clean_name(name)?;
-
-    let outcome = sqlx::query("UPDATE eq_presets SET name = ?, name_key = ? WHERE id = ?")
-        .bind(&display)
-        .bind(&key)
-        .bind(id)
-        .execute(pool)
-        .await
-        .map_err(|e| taken(&e, &display))?;
+    let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
+    let outcome = match set_name(&mut tx, id, &display, &key).await {
+        Err(e) if is_taken(&e) && free_unfit(&mut tx, &key).await.map_err(|e| e.to_string())? => {
+            set_name(&mut tx, id, &display, &key).await
+        }
+        updated => updated,
+    }
+    .map_err(|e| taken(&e, &display))?;
     if outcome.rows_affected() == 0 {
         return Err("That preset no longer exists.".to_string());
     }
+    tx.commit().await.map_err(|e| e.to_string())?;
     load(pool, id).await
 }
 

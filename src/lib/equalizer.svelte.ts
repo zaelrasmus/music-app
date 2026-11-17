@@ -81,6 +81,8 @@ class EqualizerStore {
    * until their undo notice closes (`deleteLater`, as tags do).
    */
   #pending = new SvelteSet<number>();
+  /** Each pending delete's commit and the undo notice that will run it. */
+  #commits = new Map<number, { commit: () => Promise<void>; notice: string | number }>();
 
   /** The saved presets as the panel shows them: without the ones waiting to be deleted. */
   readonly shownSaved = $derived(
@@ -164,9 +166,26 @@ class EqualizerStore {
     }
   }
 
+  /**
+   * A preset waiting on its undo still holds its name in the core, though no
+   * chip shows it. Taking that name again is a choice too: the delete runs now
+   * and its notice closes. Matched as the core matches names (`name_key`).
+   */
+  private async freeName(name: string) {
+    const key = name.trim().toLowerCase();
+    const waiting = this.saved.find(
+      (p) => this.#pending.has(p.id) && p.name.trim().toLowerCase() === key,
+    );
+    const pending = waiting && this.#commits.get(waiting.id);
+    if (!pending) return;
+    await pending.commit();
+    toast.dismiss(pending.notice);
+  }
+
   /** Saves the current curve under `name`. Answers the core's refusal, or null once saved. */
   async savePreset(name: string): Promise<string | null> {
     try {
+      await this.freeName(name);
       const preset = await playback.saveEqPreset(name, this.gains);
       this.saved = [...this.saved, preset];
       return null;
@@ -178,6 +197,7 @@ class EqualizerStore {
   /** Renames a saved preset; its curve is untouched. Answers the core's refusal, or null. */
   async renamePreset(id: number, name: string): Promise<string | null> {
     try {
+      await this.freeName(name);
       const preset = await playback.renameEqPreset(id, name);
       this.saved = this.saved.map((p) => (p.id === id ? preset : p));
       return null;
@@ -196,7 +216,9 @@ class EqualizerStore {
   deleteLater(preset: EqPreset) {
     this.#pending.add(preset.id);
     const commit = async () => {
-      if (!this.#pending.has(preset.id)) return;
+      // Once: the notice closing after an early commit finds nothing to do.
+      if (this.#commits.get(preset.id)?.commit !== commit) return;
+      this.#commits.delete(preset.id);
       try {
         await playback.deleteEqPreset(preset.id);
         this.saved = this.saved.filter((p) => p.id !== preset.id);
@@ -207,12 +229,19 @@ class EqualizerStore {
         this.#pending.delete(preset.id);
       }
     };
-    toast(`Deleted “${preset.name}”`, {
+    const notice = toast(`Deleted “${preset.name}”`, {
       description: "The curve stays as it is.",
-      action: { label: "Undo", onClick: () => this.#pending.delete(preset.id) },
+      action: {
+        label: "Undo",
+        onClick: () => {
+          this.#commits.delete(preset.id);
+          this.#pending.delete(preset.id);
+        },
+      },
       onAutoClose: () => void commit(),
       onDismiss: () => void commit(),
     });
+    this.#commits.set(preset.id, { commit, notice });
   }
 
   async reset() {
