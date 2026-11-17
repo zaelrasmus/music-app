@@ -24,6 +24,12 @@ export type VisualizerFrame = {
   bass: number;
   /** 1 while audio arrives, falling to 0 after a pause. Multiply motion by it. */
   active: number;
+  /**
+   * 256 samples, -1..1, of the window the bands came from: mono, averaged
+   * down to span about 21 ms, starting on a rising zero crossing. All zeros
+   * while no audio arrives. For the Sound tab's scope.
+   */
+  waveform: number[];
 };
 
 /**

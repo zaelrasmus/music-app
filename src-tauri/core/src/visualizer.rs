@@ -33,6 +33,23 @@ pub const WINDOW: usize = 2048;
 /// Bands in a frame, low to high, log-spaced.
 pub const BANDS: usize = 64;
 
+/// Points in a frame's waveform, for the scope.
+///
+/// About one per pixel across the Sound tab's column (some 250-300 px), so
+/// the line is smooth without a point the drawing would not show, and the
+/// lab's scope drew this many. Each point is the mean of `WAVEFORM_STRIDE`
+/// samples, so the trace spans 1024 samples, 21 ms at 48 kHz: two cycles of
+/// a 100 Hz bass, twenty of a 1 kHz tone.
+pub const WAVEFORM_POINTS: usize = 256;
+const WAVEFORM_STRIDE: usize = 4;
+const WAVEFORM_SPAN: usize = WAVEFORM_POINTS * WAVEFORM_STRIDE;
+
+/// The waveform's resolution. A frame goes out as JSON, and a value rounded
+/// to a thousandth prints in at most six characters instead of eleven, which
+/// halves the waveform's share of each frame; a thousandth of half the
+/// scope's height is far under a pixel.
+const WAVEFORM_STEPS: f32 = 1000.0;
+
 /// Frames the ring holds. Twice the window, so the copy being read is never
 /// the part being written unless the reader stalls for a whole window.
 const CAPACITY: usize = WINDOW * 2;
@@ -263,6 +280,11 @@ pub struct VisualizerFrame {
     /// 1 while audio is arriving, falling to 0 when it stops. Multiply motion
     /// by it, so a pause settles the picture instead of freezing it.
     pub active: f32,
+    /// `WAVEFORM_POINTS` samples, -1..1, of the window the bands came from:
+    /// mono, averaged down, and starting on a rising zero crossing so a
+    /// steady tone stands still as on a real scope. All zeros while nothing
+    /// arrives. Not smoothed: a scope shows the signal, not a meter.
+    pub waveform: Vec<f32>,
 }
 
 impl Default for VisualizerFrame {
@@ -274,6 +296,7 @@ impl Default for VisualizerFrame {
             energy: 0.0,
             bass: 0.0,
             active: 0.0,
+            waveform: vec![0.0; WAVEFORM_POINTS],
         }
     }
 }
@@ -364,7 +387,12 @@ impl Analyser {
             right = level(&self.right);
 
             for (i, m) in self.mono.iter_mut().enumerate() {
-                *m = 0.5 * (self.left[i] + self.right[i]) * self.hann[i];
+                *m = 0.5 * (self.left[i] + self.right[i]);
+            }
+            // The scope takes the window raw, before the FFT's taper.
+            waveform(&self.mono, &mut self.frame.waveform);
+            for (m, h) in self.mono.iter_mut().zip(&self.hann) {
+                *m *= h;
             }
             self.fft.forward(&self.mono, &mut self.re, &mut self.im);
 
@@ -390,6 +418,8 @@ impl Analyser {
             for band in &mut bands {
                 *band = unit(*band, top - RANGE_DB, top).powf(BAND_CURVE);
             }
+        } else {
+            self.frame.waveform.fill(0.0);
         }
 
         let frame = &mut self.frame;
@@ -423,6 +453,29 @@ impl Default for Analyser {
 fn ballistic(current: f32, target: f32, dt: f32, up: f32, down: f32) -> f32 {
     let rate = if target > current { up } else { down };
     current + (target - current) * (dt * rate).min(1.0)
+}
+
+/// The scope's trace from a mono window: `WAVEFORM_POINTS` means of
+/// `WAVEFORM_STRIDE` samples each, clamped to -1..1 and rounded.
+///
+/// It starts on the newest rising zero crossing that leaves room for the
+/// whole span, so a steady tone is drawn in the same phase every frame and
+/// the trace is as recent as it can be. Each mean is centred on its point,
+/// so the first one sits on the crossing itself. With no crossing at all --
+/// silence, a DC offset -- it takes the newest span as it is.
+fn waveform(mono: &[f32], out: &mut [f32]) {
+    let half = WAVEFORM_STRIDE / 2;
+    let latest = mono.len() - WAVEFORM_SPAN;
+    let start = (half.max(1)..=latest)
+        .rev()
+        .find(|&s| mono[s - 1] < 0.0 && mono[s] >= 0.0)
+        .unwrap_or(latest);
+    for (k, point) in out.iter_mut().enumerate() {
+        let from = (start + k * WAVEFORM_STRIDE).saturating_sub(half);
+        let mean = mono[from..from + WAVEFORM_STRIDE].iter().sum::<f32>() / WAVEFORM_STRIDE as f32;
+        // `+ 0.0` turns a rounded -0 into 0, which prints shorter.
+        *point = (mean.clamp(-1.0, 1.0) * WAVEFORM_STEPS).round() / WAVEFORM_STEPS + 0.0;
+    }
 }
 
 /// A channel's RMS over the window, on the meter's 0..1 scale.
@@ -792,6 +845,94 @@ mod tests {
         assert!(last.left < 0.01 && last.right < 0.01, "levels stayed up: {last:?}");
         let tallest = last.bins.iter().fold(0.0f32, |m, b| m.max(*b));
         assert!(tallest < 0.01, "a band stayed at {tallest}");
+    }
+
+    /// Rising zero crossings in a waveform: how many cycles it shows.
+    fn cycles(waveform: &[f32]) -> usize {
+        waveform.windows(2).filter(|p| p[0] < 0.0 && p[1] >= 0.0).count()
+    }
+
+    fn extent(waveform: &[f32]) -> (f32, f32) {
+        waveform
+            .iter()
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &s| (lo.min(s), hi.max(s)))
+    }
+
+    /// A steady tone is drawn as itself: the fixed count of points, starting
+    /// on its rising edge, at its own height, one cycle every 48 samples (12
+    /// points), about 21 of them across the 1024 samples the trace spans.
+    #[test]
+    fn a_sine_draws_its_own_wave_from_a_rising_edge() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        push_tone(feed.tap(), 1_000.0, 0.5, 0.5, WINDOW * 2);
+        let frame = feed.frame(&mut analyser, Duration::from_millis(100));
+        let wave = &frame.waveform;
+
+        assert_eq!(wave.len(), WAVEFORM_POINTS);
+        assert!(close(wave[0], 0.0, 0.08) && wave[1] > wave[0], "starts at {:?}", &wave[..4]);
+        // A mean of four samples of a 48-sample cycle keeps 99 % of the peak.
+        let (lo, hi) = extent(wave);
+        assert!(close(hi, 0.5, 0.02) && close(lo, -0.5, 0.02), "the tone spans {lo}..{hi}");
+        for k in 0..WAVEFORM_POINTS - 12 {
+            assert!(close(wave[k], wave[k + 12], 0.01), "point {k} does not repeat: {wave:?}");
+        }
+        assert!((20..=22).contains(&cycles(wave)), "{} cycles: {wave:?}", cycles(wave));
+    }
+
+    /// Mono is the mean of the two channels, so one channel alone is drawn at
+    /// half its height, and opposite channels cancel.
+    #[test]
+    fn the_waveform_is_the_mean_of_the_channels() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        push_tone(feed.tap(), 440.0, 0.8, 0.0, WINDOW * 2);
+        let frame = feed.frame(&mut analyser, Duration::from_millis(100));
+        let (lo, hi) = extent(&frame.waveform);
+        assert!(close(hi, 0.4, 0.02) && close(lo, -0.4, 0.02), "left alone spans {lo}..{hi}");
+
+        push_tone(feed.tap(), 440.0, 0.8, -0.8, WINDOW * 2);
+        let frame = feed.frame(&mut analyser, Duration::from_millis(16));
+        assert!(frame.waveform.iter().all(|&s| s == 0.0), "opposites drew {:?}", frame.waveform);
+    }
+
+    /// Digital silence is a flat line, and so is a pause: no stale window is
+    /// left standing once the audio stops arriving.
+    #[test]
+    fn silence_and_a_pause_draw_a_flat_line() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        (0..WINDOW * 2).for_each(|_| feed.tap().push(0.0, 0.0));
+        let silent = feed.frame(&mut analyser, Duration::from_millis(100));
+        assert_eq!(silent.waveform.len(), WAVEFORM_POINTS);
+        assert!(silent.waveform.iter().all(|&s| s == 0.0), "silence drew {:?}", silent.waveform);
+
+        push_tone(feed.tap(), 1_000.0, 0.5, 0.5, WINDOW * 2);
+        let playing = feed.frame(&mut analyser, Duration::from_millis(16));
+        assert!(extent(&playing.waveform).1 > 0.4, "never drew the tone");
+        let paused = feed.frame(&mut analyser, Duration::from_millis(200));
+        assert!(paused.waveform.iter().all(|&s| s == 0.0), "a pause kept {:?}", paused.waveform);
+        assert_eq!(VisualizerFrame::default().waveform, vec![0.0; WAVEFORM_POINTS]);
+    }
+
+    /// Audio past full scale -- a hot master, a decoder's overshoot -- is
+    /// drawn clipped at the scope's edge: flat tops at exactly 1 and -1, never
+    /// beyond, and still the tone's cycles between them.
+    #[test]
+    fn a_clipped_signal_stays_inside_one() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        push_tone(feed.tap(), 1_000.0, 2.0, 2.0, WINDOW * 2);
+        let frame = feed.frame(&mut analyser, Duration::from_millis(100));
+        let wave = &frame.waveform;
+
+        assert_eq!(wave.len(), WAVEFORM_POINTS);
+        assert_eq!(extent(wave), (-1.0, 1.0), "a clipped tone left the range");
+        let tops = wave.iter().filter(|&&s| s == 1.0).count();
+        let bottoms = wave.iter().filter(|&&s| s == -1.0).count();
+        // A sine at twice full scale is past it two thirds of the time.
+        assert!(tops > WAVEFORM_POINTS / 5 && bottoms > WAVEFORM_POINTS / 5, "{tops} tops, {bottoms} bottoms");
+        assert!((20..=22).contains(&cycles(wave)), "{} cycles: {wave:?}", cycles(wave));
     }
 
     /// Polling faster than the callback writes is not a pause.

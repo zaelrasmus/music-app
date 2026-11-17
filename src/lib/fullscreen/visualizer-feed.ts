@@ -3,6 +3,9 @@ import { startVisualizer, type VisualizerFrame } from "$lib/api/visualizer";
 /** Bands in a frame. */
 export const BINS = 64;
 
+/** Points in a frame's waveform. */
+export const WAVEFORM_POINTS = 256;
+
 /** A frame older than this means the feed stopped: draw silence, not a freeze. */
 const STALE_MS = 400;
 
@@ -13,6 +16,7 @@ const SILENCE: VisualizerFrame = {
   energy: 0,
   bass: 0,
   active: 0,
+  waveform: new Array<number>(WAVEFORM_POINTS).fill(0),
 };
 
 /** Said once per session: a feed that cannot start is not worth a toast per open. */
