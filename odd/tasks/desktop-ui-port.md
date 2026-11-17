@@ -875,7 +875,20 @@ Level / Intensity if D1 says so.
       `src-tauri/tests/eq_built_ins.rs` (passes; no RED by design). A
       pending deleted preset's delete runs before a save or rename takes
       its name. Evidence: shell 25, check 0 errors.
-- [ ] T39 (S16 W3.3) Scope. Route: worker.
+- [x] T39 (S16 W3.3) Scope. Route: worker mwkk6cf5-3-mydj. The visualizer
+      frame carries `waveform`: 256 points, each the mean of 4 mono samples
+      ((L+R)/2, the FFT's window before its taper), about 21 ms at 48 kHz,
+      starting at the newest rising zero crossing so a steady tone stands
+      still, clamped to -1..1, rounded to 1/1000; zeros without audio.
+      Always sent (the session cannot say what a viewer needs): about
+      1.5-1.8 KB of JSON a frame at 30 frames a second, estimated, not
+      measured. `VisualizerFrame` is hand-typed in `api/visualizer.ts`
+      (not ts-rs). Sound tab: Scope between the Equalizer and the Meters,
+      72 px canvas, a 1.5 px line with a fading trail, Mono or the song's
+      colour under Accents, flat when paused, hidden under reduced motion.
+      RED / GREEN: visualizer unit tests 16 + 4 failing, then 20. Android
+      does not use the frame. Evidence: core 832, check 0 errors; not run
+      (T41).
 - [ ] T40 (S16 W4.1-W4.3) Delete undo, preview flag, search backdrop.
       Route: worker.
 - [ ] T41 Tryout: waves 3 and 4.
