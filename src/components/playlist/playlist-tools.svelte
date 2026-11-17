@@ -34,8 +34,8 @@
      * ⋯ holds what the core does to a playlist: Rename (in place, in the
      * title), a cover of your own or back to the generated one, Pin to
      * sidebar / Unpin, Download for offline, Export, Add N to library (only
-     * when some songs are not in it) and Delete playlist (at once, as before:
-     * the core has no undo for it).
+     * when some songs are not in it) and Delete playlist (with Undo; the page
+     * goes back to the index at once).
      */
     interface Props {
         playlist: Playlist;
@@ -105,9 +105,8 @@
         await playlistStore.setCover(playlist.id, picked);
     }
 
-    async function remove() {
-        await playlistStore.remove(playlist.id);
-        playlistStore.close();
+    function remove() {
+        playlistStore.deleteLater(playlist);
     }
 </script>
 

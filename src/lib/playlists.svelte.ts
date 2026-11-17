@@ -100,7 +100,20 @@ type AddOutcome = { added: number; skipped: number };
  * anything else. There is no playlist-specific playback path.
  */
 class PlaylistStore {
-  playlists = $state<Playlist[]>([]);
+  /** Every playlist as the core listed it, the ones waiting to be deleted included. */
+  #all = $state<Playlist[]>([]);
+  /**
+   * Playlists deleted but still undoable: drawn nowhere, kept in the core
+   * until their undo notice closes (`deleteLater`, as tags are).
+   */
+  #deleting = new SvelteSet<number>();
+  /**
+   * The playlists as every list shows them (the index, the sidebar, its
+   * flyout and pins, the add-to menus): without the ones waiting to be deleted.
+   */
+  readonly playlists = $derived(
+    this.#deleting.size === 0 ? this.#all : this.#all.filter((p) => !this.#deleting.has(p.id)),
+  );
   /** The opened playlist, or null when showing the list. */
   open = $state<PlaylistDetail | null>(null);
   loading = $state(false);
@@ -297,7 +310,7 @@ class PlaylistStore {
 
   async load() {
     try {
-      this.playlists = await playlists.listPlaylists(this.gridSort, this.gridDirection);
+      this.#all = await playlists.listPlaylists(this.gridSort, this.gridDirection);
     } catch (e) {
       toast.error(String(e));
     }
@@ -539,14 +552,47 @@ class PlaylistStore {
       .sort((a, b) => (a.pinPosition ?? 0) - (b.pinPosition ?? 0));
   }
 
-  async remove(playlistId: number) {
-    try {
-      await playlists.deletePlaylist(playlistId);
-      if (this.open?.playlist.id === playlistId) this.open = null;
-      await this.load();
-    } catch (e) {
-      toast.error(String(e));
-    }
+  /**
+   * Deletes a playlist with a way back, as tags are (`tagStore.deleteLater`):
+   * it leaves every list at once and an undo notice says so; the delete runs
+   * only when that notice closes, on its own or dismissed. Undo puts it back
+   * untouched, in its place (it never left the core). Open, the page goes
+   * back to the index; Undo does not reopen it. Names are not unique, so a
+   * new playlist may take the name meanwhile. A window closed meanwhile
+   * keeps the playlist.
+   */
+  deleteLater(playlist: Playlist) {
+    const id = playlist.id;
+    this.#deleting.add(id);
+    if (this.open?.playlist.id === id) this.close();
+    let settled = false;
+    const commit = async () => {
+      // Once: Undo, or the notice closing a second way, finds nothing to do.
+      if (settled) return;
+      settled = true;
+      try {
+        await playlists.deletePlaylist(id);
+        this.#all = this.#all.filter((p) => p.id !== id);
+      } catch (e) {
+        // Shown again: it still exists, and hiding it until a restart would say otherwise.
+        toast.error(String(e));
+      } finally {
+        this.#deleting.delete(id);
+        await this.load();
+      }
+    };
+    toast(`Deleted “${playlist.name}”`, {
+      description: "The songs themselves stay.",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          settled = true;
+          this.#deleting.delete(id);
+        },
+      },
+      onAutoClose: () => void commit(),
+      onDismiss: () => void commit(),
+    });
   }
 
   /**

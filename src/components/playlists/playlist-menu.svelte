@@ -4,9 +4,9 @@
 
     /**
      * A card's or row's ⋯ (refresh S38b): Rename (in place), Pin to sidebar /
-     * Unpin and Delete playlist. Delete is at once, as on the playlist page
-     * and as the list did before: the core cannot undo it. The card or row
-     * styles the pill.
+     * Unpin and Delete playlist. Delete has Undo, as on the playlist page:
+     * the card goes at once, the delete runs when the notice closes. The card
+     * or row styles the pill.
      */
     interface Props {
         name: string;

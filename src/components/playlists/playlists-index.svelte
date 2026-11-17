@@ -327,7 +327,7 @@
                                 renaming = null;
                                 if (refocus) void focusCard(playlist.id);
                             },
-                            ondelete: () => void playlistStore.remove(playlist.id),
+                            ondelete: () => playlistStore.deleteLater(playlist),
                         }}
                         <li>
                             {#if grid}
