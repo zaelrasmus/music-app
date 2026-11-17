@@ -116,7 +116,10 @@ Stage's rows apply except where these replace them.
 Effects of the lab sidebar's two directions (`src/screens/desktop/sidebar/`): three
 modes (expanded, icons, hidden), A "Continuity" and B "Calm centre", offered to the
 user as Settings → Appearance → "Sidebar icons": Top (A) or Centered (B). Desktop
-only; the phone app has tabs. Neither is built natively yet.
+only; the phone app has tabs. Neither is built natively yet. The app has dropped
+the hidden mode and the title bar's sidebar toggle
+(`odd/tasks/sidebar-navigation.md`, S1-S2): a native build needs the expanded
+and icons modes only, and the 0px width below does not apply to it.
 
 | Effect | gpui-ce | Compose | Fallback | Status |
 | --- | --- | --- | --- | --- |

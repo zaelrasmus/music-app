@@ -41,9 +41,9 @@ gains back and forward arrows above the sidebar. Branch `feat/sidebar-navigation
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S1, S2 | inline | |
-| T2 | S3, S4 | inline | |
-| T3 | S5 | inline | |
+| T1 | S1, S2 | inline | `2461656` |
+| T2 | S3, S4 | worker (context backstop) | `ef77f8c` |
+| T3 | S5 | inline | this commit |
 
 ## Log
 
@@ -65,3 +65,51 @@ gains back and forward arrows above the sidebar. Branch `feat/sidebar-navigation
 - **L4** User: "yeah, i approve the changes"
 - **L5** Before this feature, the earlier rail option, pin badge and
   Recently played row were committed on this branch as `aa276eb`.
+- **L6** T1 done (`2461656`): `SidebarMode` is `expanded | icons`,
+  `sidebar.toggle()` replaces `cycle()`/`reveal()`, the title bar toggle and
+  page-header's `TOGGLE_END` are gone, the edge label lives in
+  `app-sidebar.svelte` (`edgeEnter`/`edgeLeave`, `tipX`). `npm run check`: 0
+  errors (3 old warnings in track-row and virtual-list).
+- **L7** Design for T2, from exploration:
+  - S4 is real: `playlistsClick` (`src/components/app-sidebar.svelte`) calls
+    `nav.go("playlists")` without `playlistStore.close()`, and
+    `playlists-panel.svelte` renders the open playlist while
+    `playlistStore.open` is set, so the user stays on the playlist.
+  - A place is `{ view, playlist }`, with `playlist` the open playlist id only
+    while `view === "playlists"`, else null. Record a step when the place
+    changes, observed in one `$effect` (e.g. in `+layout.svelte`), not by
+    hooking `openPlaylist`: `reloadOpen`/`refreshOpen`/transfer re-open the
+    same id and must not count. `openPlaylist` sets `open` only after an
+    await, so add a synchronous intent id (set at the start of
+    `openPlaylist`, cleared by `close()` and on failure) and observe that;
+    then `nav.go("playlists")` + `openPlaylist(id)` in one tick is one step.
+  - Back/forward apply a place: `nav.go(view)`, then for `playlists` open or
+    close the playlist as needed; the observer must not record that as a
+    new step. Skip places whose playlist no longer exists. Cap the stacks
+    (about 50).
+  - Input: Alt+Left/Alt+Right in `+layout.svelte`'s `shortcut()` before the
+    `typing` guard (beside Ctrl+B); mouse buttons 3 (back) and 4 (forward)
+    on `mouseup`, with `preventDefault`. `provider-search.svelte` already
+    handles Alt+Left and button 3 on an opened artist/collection page
+    (`providerSearch.opened`, `back()`): one Back for the user. While search
+    shows an opened page, Back (keys, mouse, title bar arrow) is its
+    `back()`, otherwise the history; the two must never both fire.
+  - Title bar (`src/components/titlebar.svelte`): the arrows are the first
+    flex child, where the toggle was, `pointer-events-auto`, two 28px
+    buttons (56px) centred over the 60px rail and at the same x expanded;
+    hover pill as the old toggle's (28px tall); `aria-label`/`title`
+    "Back (Alt+←)" and "Forward (Alt+→)"; disabled and dimmed with
+    nowhere to go. The header has `pl-1`: check the centring.
+  - `src/lib/nav.svelte.ts`'s comment "Nothing in this app is linkable or
+    back-buttonable" changes to describe the history.
+- **L8** T2 done (`ef77f8c`) by a worker: `src/lib/back-forward.svelte.ts`,
+  `playlistStore.openId` (a stale load is now ignored), the observer in
+  `+layout.svelte`, the arrows in `titlebar.svelte`, provider-search's own
+  Alt+Left/button-3 handlers moved into the one Back. S4 fixed in
+  `playlistsClick`. `npm run check`: 0 errors, the 3 old warnings. Not run
+  in the app: the arrows' look, the side buttons on real hardware. Known
+  edges: a failed open leaves a step back to it; Alt+arrows also navigate
+  with a dialog open; Playlists closes an open playlist from any view.
+- **L9** T3: `design/REPLICATION.md` notes the app has no hidden mode or
+  toggle; `odd/tasks/desktop-ui-port-switches.md` is a lab snapshot (as of
+  `d8593a7`) and stays as it was; the design lab keeps three modes.
