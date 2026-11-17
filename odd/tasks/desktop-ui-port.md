@@ -837,8 +837,20 @@ Level / Intensity if D1 says so.
       stay right whichever view changed it. Evidence: check 0 errors; not
       run (T36).
 - [ ] T36 Tryout: wave 2 (not reported on yet).
-- [ ] T37 (S16 W3.1) Sleep timer: end of queue, fade, +5 min. Route:
-      worker.
+- [x] T37 (S16 W3.1) Sleep timer: end of queue, fade, +5 min. Route:
+      worker mwk7amb2-1-38jb (the parent approved one line in
+      `src/lib/player.svelte.ts`: `sleepStore.sync` passes the new
+      fields, all four required). `Sleep::EndOfQueue`: stops (as end of
+      track does) when the ending track has nothing queued by hand after
+      it and is its context's last; repeat ignored, autoplay does not
+      take over; never stops with Loop on, or repeat-one before the last.
+      Fade: in the last 30 s the core scales the volume in `apply_volume`
+      (saved and shown volume unchanged); back at once after the stop, on
+      cancel, a new timer or +5 min. +5 min adds 300 s to a minutes timer
+      only. RED / GREEN: four player tests (confirmed run by a marker)
+      and a queue unit test. Android: maps its own `Sleep` into the core's;
+      it does not get the new choices. Evidence: core 820, shell 23, check
+      0 errors; not run (T41).
 - [ ] T38 (S16 W3.2) Custom EQ presets. Route: worker, then a review if
       it adds a migration.
 - [ ] T39 (S16 W3.3) Scope. Route: worker.
@@ -1088,3 +1100,6 @@ Level / Intensity if D1 says so.
   User, verbatim: "wait i dont say start". Cancelled before it wrote
   anything (the working tree unchanged). Settling what a wave holds is not
   a go-ahead: wait for the user to say start.
+- L33 User (2026-11-17), verbatim: "start now". Waves 3 and 4 start, one
+  task at a time (each regenerates the bindings): T37, T38, T39, T40. T37
+  resumed in its own session.

@@ -3,7 +3,7 @@
     import CheckIcon from "@lucide/svelte/icons/check";
     import MoonIcon from "@lucide/svelte/icons/moon";
     import { rightPanel } from "$lib/right-panel.svelte";
-    import { formatCountdown, sleepStore, SLEEP_MINUTES } from "$lib/sleep.svelte";
+    import { EXTEND_MINUTES, formatCountdown, sleepStore, SLEEP_MINUTES } from "$lib/sleep.svelte";
 
     /**
      * The Queue tab's fixed footer: the sleep timer, ported from the lab's
@@ -11,15 +11,14 @@
      * reach (refresh L30), so the list scrolls above it and it never moves.
      *
      * One quiet line: "Sleep timer" with "Off" on the right at rest; while
-     * set, when the music stops ("Stops in 14:56", "Stops after this track")
-     * with "Cancel". A click on the line unfolds the choices upward, in the
-     * panel's flow, so the list above gives up the room (no popover: the
-     * panel already is the place for it). The player bar's moon opens the
-     * tab with the choices unfolded (`rightPanel.focusSleepTimer()`).
-     *
-     * Only what the core's `Sleep` can do: a number of minutes, or the end of
-     * this track. End of the queue, the fade and "+5 min" wait for the core
-     * (port P10).
+     * set, when the music stops ("Stops in 14:56", "Stops after this track",
+     * "Stops after the queue", "Fading out…" over the last 30 seconds) with
+     * "+5 min" for a clock and "Cancel". The state truncates rather than
+     * wrap, so the line keeps its height whatever sits beside it. A click on
+     * the line unfolds the choices upward, in the panel's flow, so the list
+     * above gives up the room (no popover: the panel already is the place
+     * for it). The player bar's moon opens the tab with the choices unfolded
+     * (`rightPanel.focusSleepTimer()`).
      */
 
     type SleepChoice = { key: string; label: string; current: boolean; choose: () => Promise<void> };
@@ -41,11 +40,26 @@
             current: sleepStore.endOfTrack,
             choose: () => sleepStore.setEndOfTrack(),
         },
+        {
+            key: "queue",
+            label: "End of the queue",
+            current: sleepStore.endOfQueue,
+            choose: () => sleepStore.setEndOfQueue(),
+        },
     ]);
 
-    /** What will happen, short enough to share the line with "Cancel" in a 280px panel. */
+    /**
+     * What will happen, short enough to share the line with "+5 min" and
+     * "Cancel" in a 280px panel (the end-of choices have only "Cancel").
+     */
     const sleepState = $derived(
-        sleepStore.endOfTrack ? "Stops after this track" : `Stops in ${formatCountdown(sleepStore.remaining ?? 0)}`,
+        sleepStore.fading
+            ? "Fading out…"
+            : sleepStore.endOfTrack
+              ? "Stops after this track"
+              : sleepStore.endOfQueue
+                ? "Stops after the queue"
+                : `Stops in ${formatCountdown(sleepStore.remaining ?? 0)}`,
     );
 
     let choosing = $state(false);
@@ -157,6 +171,11 @@
             {/if}
         </button>
         {#if sleepStore.armed}
+            {#if sleepStore.remaining !== null}
+                <button type="button" class="quiet-action shrink-0" onclick={() => sleepStore.extend()}>
+                    +{EXTEND_MINUTES} min
+                </button>
+            {/if}
             <button type="button" class="quiet-action mr-2 shrink-0" onclick={() => sleepStore.cancel()}>Cancel</button>
         {/if}
     </div>

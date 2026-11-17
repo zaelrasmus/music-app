@@ -4,10 +4,13 @@ import * as playback from "$lib/api/player";
  * The choices offered, in minutes.
  *
  * Short enough at the bottom to be a nap, long enough at the top to be an
- * album. "End of track" is not on this list because it is not a duration —
- * see [`SleepStore.endOfTrack`].
+ * album. "End of track" and "end of queue" are not on this list because they
+ * are not durations — see [`SleepStore.endOfTrack`].
  */
 export const SLEEP_MINUTES = [5, 10, 15, 30, 45, 60, 90] as const;
+
+/** What "+5 min" adds to a running clock. */
+export const EXTEND_MINUTES = 5;
 
 /**
  * The sleep timer's countdown.
@@ -29,6 +32,15 @@ class SleepStore {
   /** True when the timer is waiting for the track to finish, not a clock. */
   endOfTrack = $state(false);
 
+  /** True when the timer is waiting for the last track of the queue to finish. */
+  endOfQueue = $state(false);
+
+  /**
+   * True during the soft ending: over its last 30 seconds the backend slides
+   * the volume down to nothing before it stops, then puts it back.
+   */
+  fading = $state(false);
+
   /**
    * The choice behind a running clock, so the Queue tab's footer can tick it.
    * Only this side knows it: the backend reports seconds left, not what was
@@ -40,7 +52,7 @@ class SleepStore {
   #ticker: ReturnType<typeof setInterval> | null = null;
 
   get armed() {
-    return this.remaining !== null || this.endOfTrack;
+    return this.remaining !== null || this.endOfTrack || this.endOfQueue;
   }
 
   /**
@@ -49,8 +61,10 @@ class SleepStore {
    * Called from every `player-state` event, which is also what makes a timer
    * that fired on the backend disappear here: it stops reporting one.
    */
-  sync(secs: number | null, endOfTrack: boolean) {
+  sync(secs: number | null, endOfTrack: boolean, endOfQueue: boolean, fading: boolean) {
     this.endOfTrack = endOfTrack;
+    this.endOfQueue = endOfQueue;
+    this.fading = fading;
 
     if (secs === null) {
       this.#deadline = null;
@@ -72,6 +86,21 @@ class SleepStore {
 
   async setEndOfTrack() {
     await playback.setSleepTimer({ kind: "endOfTrack" });
+  }
+
+  async setEndOfQueue() {
+    await playback.setSleepTimer({ kind: "endOfQueue" });
+  }
+
+  /**
+   * "+5 min", for a running clock only; the backend lifts a fade it was in.
+   * The choice behind it grows too, so the footer's tick stays on no list
+   * entry rather than on one that is no longer true.
+   */
+  async extend() {
+    if (this.remaining === null) return;
+    await playback.extendSleepTimer(EXTEND_MINUTES * 60);
+    if (this.minutes !== null) this.minutes += EXTEND_MINUTES;
   }
 
   async cancel() {

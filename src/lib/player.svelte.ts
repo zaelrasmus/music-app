@@ -124,7 +124,7 @@ class PlayerStore {
       this.stalled = s.stalled;
       // Both are owned by the coordinator and only mirrored here, so what is
       // drawn is always what will actually happen.
-      sleepStore.sync(s.sleepInSecs, s.sleepAfterTrack);
+      sleepStore.sync(s.sleepInSecs, s.sleepAfterTrack, s.sleepAfterQueue, s.sleepFading);
       abLoop.sync(s.loopPoints);
 
       // Leaving a track is when one most often becomes cached, so this is the

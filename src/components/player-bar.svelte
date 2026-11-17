@@ -283,7 +283,9 @@
     const sleepLabel = $derived(
         sleepStore.endOfTrack
             ? "Sleep timer: stops at the end of this track"
-            : `Sleep timer: stops in ${formatCountdown(sleepStore.remaining ?? 0)}`,
+            : sleepStore.endOfQueue
+              ? "Sleep timer: stops at the end of the queue"
+              : `Sleep timer: ${sleepStore.fading ? "fading out, " : ""}stops in ${formatCountdown(sleepStore.remaining ?? 0)}`,
     );
     const sleepTimeShown = $derived(!(playerBar.size === "compact" && playFirst));
 </script>
@@ -594,7 +596,11 @@
             <MoonIcon class="size-3.5" />
             {#if sleepTimeShown}
                 <span class="text-(length:--pb-time) whitespace-nowrap tabular-nums" data-rhythm-quiet aria-hidden="true">
-                    {sleepStore.endOfTrack ? "end of track" : formatCountdown(sleepStore.remaining ?? 0)}
+                    {sleepStore.endOfTrack
+                        ? "end of track"
+                        : sleepStore.endOfQueue
+                          ? "end of queue"
+                          : formatCountdown(sleepStore.remaining ?? 0)}
                 </span>
             {/if}
         </button>
