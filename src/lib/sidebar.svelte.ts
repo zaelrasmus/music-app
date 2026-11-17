@@ -27,7 +27,8 @@ const DIRECTIONS: SidebarDirection[] = ["continuity", "calm"];
 
 /**
  * What the expanded sidebar lists under the nav: the pinned playlists, or
- * every playlist (the pinned ones first). The rail always shows the pins.
+ * every playlist (the pinned ones first). Top's rail has its own choice
+ * (`railShow`): the pins alone, or the pins and then every other playlist.
  */
 export type PlaylistShow = "pinned" | "all";
 
@@ -112,6 +113,12 @@ class SidebarStore {
   playlistOrder = $state<PlaylistOrder>("pins");
   /** Sections by kind in the expanded list, showing all only. */
   grouped = $state(false);
+  /**
+   * What Top's rail lists: the pins in pin order, or the pins and then every
+   * other playlist (`allOrder`). Pinned with nothing pinned stays empty: the
+   * Playlists icon's flyout has every playlist.
+   */
+  railShow = $state<PlaylistShow>("pinned");
 
   /**
    * Playlist ids in `playlistOrder`, as the core sorted them.
@@ -145,14 +152,20 @@ class SidebarStore {
       : this.playlistOrder;
   }
 
+  /** The order of a list of every playlist: the chosen one, recently played for pin order. */
+  get allOrder(): Exclude<PlaylistOrder, "pins"> {
+    return this.playlistOrder === "pins" ? "recent" : this.playlistOrder;
+  }
+
   async restore() {
-    const [mode, width, direction, show, order, grouped] = await Promise.all([
+    const [mode, width, direction, show, order, grouped, railShow] = await Promise.all([
       readSetting<SidebarMode>("sidebarMode", "expanded"),
       readSetting<number>("sidebarWidth", DEFAULT_WIDTH),
       readSetting<SidebarDirection>("sidebarDirection", "continuity"),
       readSetting<PlaylistShow>("sidebarPlaylistShow", "pinned"),
       readSetting<PlaylistOrder>("sidebarPlaylistOrder", "pins"),
       readSetting<boolean>("sidebarPlaylistGroup", false),
+      readSetting<PlaylistShow>("sidebarRailPlaylists", "pinned"),
     ]);
 
     // Validated rather than trusted: this file is on disk and editable, and a
@@ -164,6 +177,7 @@ class SidebarStore {
     this.playlistShow = PLAYLIST_SHOWS.includes(show) ? show : "pinned";
     this.playlistOrder = PLAYLIST_ORDERS.includes(order) ? order : "pins";
     this.grouped = grouped === true;
+    this.railShow = PLAYLIST_SHOWS.includes(railShow) ? railShow : "pinned";
   }
 
   setMode(mode: SidebarMode) {
@@ -192,6 +206,11 @@ class SidebarStore {
     void writeSetting("sidebarPlaylistGroup", grouped);
   }
 
+  setRailShow(show: PlaylistShow) {
+    this.railShow = show;
+    void writeSetting("sidebarRailPlaylists", show);
+  }
+
   /**
    * Asks the core for `order`. Recently and most played are the core's to
    * know, so every order goes the same way rather than half of them locally;
@@ -212,7 +231,8 @@ class SidebarStore {
 
   /**
    * What a list shows, in order: the pinned playlists first (in pin order or
-   * `order`), then, showing all, the rest by `order`. Grouped (all only), the
+   * `order`), then, showing all, the rest by `order`, or by the loaded core
+   * order for pin order (Top's rail showing all). Grouped (all only), the
    * same within each kind, kinds in `PLAYLIST_KINDS` order and empty ones
    * left out; ungrouped is one section with no kind. A playlist the core's
    * order does not know yet goes last.
@@ -224,10 +244,11 @@ class SidebarStore {
     grouped: boolean,
   ): { kind: PlaylistKind | null; items: Playlist[] }[] {
     const rank = new Map(this.orderedIds.map((id, index) => [id, index]));
+    // Infinity - Infinity is NaN, which is falsy: two unranked playlists fall through to the next key.
+    const byRank = (a: Playlist, b: Playlist) =>
+      (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || a.id - b.id;
     const sorted = [...playlists].sort((a, b) =>
-      order === "pins"
-        ? (a.pinPosition ?? Infinity) - (b.pinPosition ?? Infinity) || a.id - b.id
-        : (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) || a.id - b.id,
+      order === "pins" ? (a.pinPosition ?? Infinity) - (b.pinPosition ?? Infinity) || byRank(a, b) : byRank(a, b),
     );
     const section = (subset: (playlist: Playlist) => boolean) => [
       ...sorted.filter((playlist) => playlist.pinned && subset(playlist)),

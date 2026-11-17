@@ -24,6 +24,7 @@
     import LibraryIcon from "@lucide/svelte/icons/library";
     import SearchIcon from "@lucide/svelte/icons/search";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
+    import HistoryIcon from "@lucide/svelte/icons/history";
     import SettingsIcon from "@lucide/svelte/icons/settings";
     import HardDriveIcon from "@lucide/svelte/icons/hard-drive";
     import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
@@ -52,15 +53,21 @@
      * section heading is a menu: the pinned ones or all of them (pinned first,
      * marked), sort them, group all of them by kind. Pinned with nothing
      * pinned lists all, so the list is never empty. Top's rail shows the pins
-     * as covers in pin order, whatever the menu says. The rail's Playlists
+     * as covers in pin order, whatever the menu says, and then, if Settings →
+     * Appearance → Rail playlists says so, every other playlist in the
+     * expanded list's order (recently played for pin order). The rail's Playlists
      * icon opens a flyout with every playlist on hover, the pinned ones first
      * with pin toggles, and a click still goes to Playlists.
      *
      * Foot: Settings, in the nav's row style; Ctrl+, opens it in every mode,
      * hidden included. The cache meter shows above it only when the cache is
-     * nearly full. No Recently played row (refresh S39c): the right panel's
-     * Queue tab shows the latest plays, and its "See all" opens the history
-     * view.
+     * nearly full.
+     *
+     * Recently played is a nav row after Playlists, reversing refresh S39c:
+     * history turned out to be visited often, and behind the right panel's
+     * Queue tab it competed with Lyrics and Sound. The Queue tab still shows
+     * the latest plays, and its "See all" opens the same view. No count: the
+     * history store holds a page of plays, not a total.
      *
      * Rhythm (refresh S26): the playing source's row (Library, or the playing
      * playlist, expanded or as a rail cover) shows the rhythm backdrop while
@@ -89,6 +96,7 @@
             icon: ListMusicIcon,
             count: playlistStore.playlists.length || undefined,
         },
+        { view: "history", label: "Recently played", icon: HistoryIcon },
     ]);
 
     /** The open playlist, if the Playlists view shows one. */
@@ -114,17 +122,20 @@
     const hasPins = $derived(playlistStore.playlists.some((playlist) => playlist.pinned));
 
     // The core sorts: a reload of the playlists (a new one, a play under
-    // "Recently played") or a new order asks again. Pin order needs no asking.
+    // "Recently played") or a new order asks again. Pin order needs no asking,
+    // unless Top's rail lists every playlist: its rest then needs `allOrder`,
+    // which is the expanded list's order whenever that one is not pin order.
     $effect(() => {
         void playlistStore.playlists;
-        const order = sidebar.effectiveOrder(hasPins);
+        const order = sidebar.railShow === "all" ? sidebar.allOrder : sidebar.effectiveOrder(hasPins);
         untrack(() => void sidebar.loadOrder(order));
     });
 
     // --- What the playlist region lists ------------------------------------
     //
     // Expanded follows the menu; Top's rail shows the pins in pin order
-    // whatever the menu says. A change of list (a menu choice, the first pin,
+    // whatever the menu says, then the rest if Rail playlists is All. A change
+    // of list (a menu choice, the first pin,
     // or Top collapsing to the rail) crossfades: out, swap, in. Pins changing
     // inside the same list update in place.
 
@@ -139,7 +150,7 @@
         // Centered's rail hides the region, so it keeps the expanded list: nothing to swap.
         sidebar.direction === "continuity" &&
             (sidebar.mode === "icons" || (sidebar.mode === "hidden" && sidebar.lastVisible === "icons"))
-            ? { show: "pinned", order: "pins", grouped: false }
+            ? { show: sidebar.railShow, order: "pins", grouped: false }
             : menuSpec,
     );
     const specKey = (spec: ListSpec) => `${spec.show} ${spec.order} ${spec.show === "all" && spec.grouped}`;
@@ -272,8 +283,10 @@
      */
     let tipText = $state("");
     let tipY = $state(0);
+    /** A pinned playlist's label ends in the pin, as its expanded row does. */
+    let tipPinned = $state(false);
 
-    function showTip(row: HTMLElement | null, text: string) {
+    function showTip(row: HTMLElement | null, text: string, pinned = false) {
         if (!row || !aside || !railShown) {
             tip = null;
             return;
@@ -283,6 +296,7 @@
         tip = { text, y: r.top + r.height / 2 - a.top };
         tipText = text;
         tipY = tip.y;
+        tipPinned = pinned;
     }
 
     // --- Resizing -----------------------------------------------------------
@@ -611,7 +625,7 @@
                             class="bg-border absolute top-1/2 h-px"
                             style:left={rail ? "2px" : `${ruleLeft}px`}
                             style:width={rail ? "36px" : `${contentWidth - ruleLeft}px`}
-                            style:opacity={rail && !hasPins ? 0 : 1}
+                            style:opacity={rail && listedCount === 0 ? 0 : 1}
                             style:transition="left {widthMs}ms var(--ease-standard), width {widthMs}ms var(--ease-standard), opacity {fadeMs}ms var(--ease-standard)"
                         ></span>
                     </div>
@@ -658,7 +672,7 @@
                                                 labelMs={fadeMs}
                                                 spectrum={playingFrom === playlist.id}
                                                 onclick={() => open(playlist.id)}
-                                                ontip={(row) => showTip(row, playlist.name)}
+                                                ontip={(row) => showTip(row, playlist.name, marked)}
                                             >
                                                 {#snippet lead()}
                                                     <span class="relative grid size-10 place-items-center">
@@ -676,6 +690,22 @@
                                                                 : ''}"
                                                             glyph={false}
                                                         />
+                                                        {#if marked}
+                                                            <!--
+                                                              Rail only (expanded has the pin after the name):
+                                                              which covers are pins, once the rest follow them.
+                                                              The ring is the window's surface, so it reads
+                                                              on any cover and clears the current outline.
+                                                            -->
+                                                            <span
+                                                                class="bg-muted text-foreground ring-background pointer-events-none absolute right-0 bottom-0 grid size-3.5 place-items-center rounded-full ring-2"
+                                                                style:opacity={rail ? 1 : 0}
+                                                                style:transition="opacity {fadeMs}ms var(--ease-standard)"
+                                                                aria-hidden="true"
+                                                            >
+                                                                <PinIcon class="size-2 fill-current" stroke-width={2} />
+                                                            </span>
+                                                        {/if}
                                                     </span>
                                                 {/snippet}
                                                 <span
@@ -816,6 +846,13 @@
         role="tooltip"
     >
         {tipText}
+        {#if tipPinned}
+            <PinIcon
+                class="text-muted-foreground ml-1 inline size-3 -translate-y-px fill-current align-middle"
+                stroke-width={1.8}
+                aria-hidden="true"
+            />
+        {/if}
     </span>
 
     {#if !hidden}

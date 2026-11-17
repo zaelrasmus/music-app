@@ -68,6 +68,11 @@ Each item names where it came from; the full context is in that document's
   change the order or the sort in expanded mode, and then i go with icons
   mode, the configuration maintains." Today the Top rail always shows pinned
   playlists in pin order, whatever Show and Sort say. Agreed to wait.
+  Partly done in the app (2026-11-17): user, "i want to add a option for only
+  pin playlist or pin playlist + all other playlist". Settings → Appearance →
+  Rail playlists (`sidebarRailPlaylists`, Pinned by default) adds the rest
+  after the pins, in the expanded order; the pins keep pin order. The design
+  lab does not have it yet.
 - **Pins need storage in the core** before the sidebar reaches the app: the
   `Playlist` record (`src-tauri/core/src/playlists.rs`) has no pinned field.
   The sort orders and the three kinds already exist in the data.
