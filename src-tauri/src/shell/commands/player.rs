@@ -182,6 +182,11 @@ pub async fn set_sleep_timer(
 }
 
 #[tauri::command]
+pub async fn extend_sleep_timer(secs: f64, player: State<'_, PlayerHandle>) -> Result<(), String> {
+    music_core::player::extend_sleep_timer(&player, secs).await
+}
+
+#[tauri::command]
 pub async fn set_loop_points(
     points: Option<(f64, f64)>,
     player: State<'_, PlayerHandle>,

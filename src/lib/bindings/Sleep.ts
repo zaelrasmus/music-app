@@ -3,4 +3,4 @@
 /**
  * When the sleep timer should act.
  */
-export type Sleep = { "kind": "in", "secs": number } | { "kind": "endOfTrack" };
+export type Sleep = { "kind": "in", "secs": number } | { "kind": "endOfTrack" } | { "kind": "endOfQueue" };

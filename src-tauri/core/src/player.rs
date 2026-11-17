@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -40,6 +41,12 @@ const PLAY_COUNTS_AFTER: Duration = Duration::from_secs(30);
 /// stutter rather than a section. It also rules out a zero-length loop, whose
 /// deadline would be met the instant it was armed, forever.
 const MIN_LOOP: Duration = Duration::from_millis(500);
+
+/// How long the sleep timer's soft ending lasts, before it stops the music.
+///
+/// The lab's thirty seconds: long enough not to be heard as a cut, short
+/// enough not to eat into the last song.
+const SLEEP_FADE_SECS: f64 = 30.0;
 
 /// How much of a track must have played before an abandoned listen is worth
 /// fetching a complete copy of.
@@ -256,6 +263,11 @@ pub struct PlayerStatus {
     /// Set when the timer is waiting for the current track to finish rather
     /// than for a clock.
     pub sleep_after_track: bool,
+    /// Set when the timer is waiting for the last track of the queue to
+    /// finish.
+    pub sleep_after_queue: bool,
+    /// The sleep timer's soft ending is lowering the volume.
+    pub sleep_fading: bool,
     /// The A-B loop, in seconds from the start of the track.
     pub loop_points: Option<(f64, f64)>,
 }
@@ -322,6 +334,13 @@ pub enum Sleep {
     /// duration computed once would then stop the music in the middle of
     /// something.
     EndOfTrack,
+    /// When the last track of the queue finishes.
+    ///
+    /// The queue is what the panel lists: the tracks queued by hand, then the
+    /// context (a playlist, the library, a station already playing). Repeat
+    /// does not carry it past its last row, and autoplay does not extend it:
+    /// a station that would start because the queue ran out never starts.
+    EndOfQueue,
 }
 
 #[derive(Debug)]
@@ -401,8 +420,13 @@ pub enum PlayerCommand {
     SetOutputDevice(Option<String>),
     SetGapless(bool),
     SetTrimSilence(bool),
-    /// Pause after a delay, or at the end of the track. `None` cancels.
+    /// Pause after a delay, or stop at the end of the track or of the queue.
+    /// `None` cancels.
     SetSleepTimer(Option<Sleep>),
+    /// Moves a running clock's deadline later by this many seconds ("+5
+    /// min"). Nothing for the end of a track or of the queue: those are not
+    /// durations.
+    ExtendSleepTimer(f64),
     /// Repeat a section of the current track. `None` clears it.
     ///
     /// Seconds from the start, `a` before `b`. Belongs to the track it was set
@@ -482,6 +506,9 @@ pub struct PlayerHandle {
     /// thirty frames a second through its channel would queue behind loads
     /// and seeks for nothing.
     visualizer: VisualizerFeed,
+    /// The sleep timer's fade, as the share of the slider it lets through
+    /// (f32 bits). Written by the coordinator, read here.
+    sleep_fade: Arc<AtomicU32>,
 }
 
 impl PlayerHandle {
@@ -491,12 +518,23 @@ impl PlayerHandle {
         Self {
             tx,
             visualizer: VisualizerFeed::new(),
+            sleep_fade: Arc::new(AtomicU32::new(1.0f32.to_bits())),
         }
     }
 
     /// The feed the visualizer draws from. Clone it to keep it.
     pub fn visualizer(&self) -> &VisualizerFeed {
         &self.visualizer
+    }
+
+    /// How much of the slider the sleep timer's fade lets through: 1.0 except
+    /// during the soft ending, falling to 0.0 as playback stops.
+    ///
+    /// Read rather than sent, like the visualizer: it moves five times a
+    /// second for half a minute, and only the tests ask for the number; the
+    /// UI is told that a fade is happening (`PlayerStatus::sleep_fading`).
+    pub fn sleep_fade(&self) -> f32 {
+        f32::from_bits(self.sleep_fade.load(Ordering::Relaxed))
     }
 
     pub fn send(&self, command: PlayerCommand) -> Result<(), String> {
@@ -601,6 +639,16 @@ struct Coordinator<E: PlayerEvents> {
     sleep_at: Option<tokio::time::Instant>,
     /// The sleep timer is waiting for this track to end.
     sleep_after_track: bool,
+    /// The sleep timer is waiting for the last track of the queue to end.
+    sleep_after_queue: bool,
+    /// The soft ending's level, shared with the handle; see
+    /// [`PlayerHandle::sleep_fade`]. Multiplied into the slider by
+    /// `apply_volume` and nowhere else, so the saved volume never moves.
+    sleep_fade: Arc<AtomicU32>,
+    /// How many seconds the fade under way spans: thirty, or what was left
+    /// when it began, for a timer armed closer to its end than that. `None`
+    /// outside a fade.
+    fade_span: Option<f64>,
     /// The A-B loop for the track playing, in seconds.
     loop_points: Option<(f64, f64)>,
     /// When playback should jump back to A.
@@ -736,6 +784,8 @@ fn start<E: PlayerEvents>(
     let (engine_tx, engine_rx) = mpsc::unbounded_channel();
     let engine = engine::spawn(engine_tx, ffmpeg.clone(), active_output);
     let visualizer = engine.visualizer().clone();
+    let sleep_fade = Arc::new(AtomicU32::new(1.0f32.to_bits()));
+    let fade_for_handle = Arc::clone(&sleep_fade);
 
     let (command_tx, command_rx) = mpsc::unbounded_channel();
     let (loads_tx, loads_rx) = mpsc::unbounded_channel();
@@ -768,6 +818,9 @@ fn start<E: PlayerEvents>(
             heard_audio: false,
             sleep_at: None,
             sleep_after_track: false,
+            sleep_after_queue: false,
+            sleep_fade,
+            fade_span: None,
             loop_points: None,
             loop_at: None,
             loaded_duration: None,
@@ -804,6 +857,7 @@ fn start<E: PlayerEvents>(
     PlayerHandle {
         tx: command_tx,
         visualizer,
+        sleep_fade: fade_for_handle,
     }
 }
 
@@ -867,11 +921,75 @@ impl<E: PlayerEvents> Coordinator<E> {
     async fn fall_asleep(&mut self) {
         self.sleep_at = None;
         self.sleep_after_track = false;
+        self.sleep_after_queue = false;
 
         if self.state == PlaybackState::Playing && self.report(self.engine.pause()) {
             self.state = PlaybackState::Paused;
         }
+        // After the pause, so the volume comes back on silence, ready for
+        // the next play.
+        self.end_sleep_fade();
         self.emit_state();
+    }
+
+    /// Seconds until the sleep timer stops playback, when that is known.
+    ///
+    /// A clock always knows. The end of a track is known from its duration,
+    /// and the end of the queue only once its last track plays; before that
+    /// there is nothing to fade towards.
+    fn sleep_left(&self) -> Option<f64> {
+        if let Some(at) = self.sleep_at {
+            return Some(
+                at.saturating_duration_since(tokio::time::Instant::now())
+                    .as_secs_f64(),
+            );
+        }
+        if !(self.sleep_after_track || (self.sleep_after_queue && self.queue.is_last())) {
+            return None;
+        }
+        let duration = self.loaded_duration?;
+        Some(duration.saturating_sub(self.last_position).as_secs_f64())
+    }
+
+    /// The soft ending, kept in step with where playback is.
+    ///
+    /// Called from every progress tick, like `arm_loop`. Inside the last
+    /// thirty seconds the slider's share goes down in proportion to what is
+    /// left, so it reaches silence as the timer stops the music; the engine's
+    /// volume stage glides between ticks, so five steps a second are heard as
+    /// one slope. Anything that moves the end away -- a seek back, a skip, a
+    /// longer timer -- lifts the fade on the next tick.
+    ///
+    /// The slider's position is what fades, not its gain: the slider is
+    /// perceptual, so the fade sounds even all the way down, as the lab's
+    /// moving slider does.
+    fn follow_sleep_fade(&mut self) {
+        let Some(left) = self.sleep_left().filter(|&left| left <= SLEEP_FADE_SECS) else {
+            if self.end_sleep_fade() {
+                self.emit_state();
+            }
+            return;
+        };
+
+        let began = self.fade_span.is_none();
+        let span = *self.fade_span.get_or_insert(left.max(f64::EPSILON));
+        let level = (left / span).clamp(0.0, 1.0) as f32;
+        self.sleep_fade.store(level.to_bits(), Ordering::Relaxed);
+        self.apply_volume();
+        if began {
+            self.emit_state();
+        }
+    }
+
+    /// Ends a fade, putting the volume back at once. Returns whether one was
+    /// under way.
+    fn end_sleep_fade(&mut self) -> bool {
+        if self.fade_span.take().is_none() {
+            return false;
+        }
+        self.sleep_fade.store(1.0f32.to_bits(), Ordering::Relaxed);
+        self.apply_volume();
+        true
     }
 
     /// Keeps the loop's deadline in step with where playback actually is.
@@ -1159,17 +1277,38 @@ impl<E: PlayerEvents> Coordinator<E> {
                                 + Duration::from_secs_f64(secs.max(0.0)),
                         );
                         self.sleep_after_track = false;
+                        self.sleep_after_queue = false;
                     }
                     Some(Sleep::EndOfTrack) => {
                         self.sleep_at = None;
                         self.sleep_after_track = true;
+                        self.sleep_after_queue = false;
+                    }
+                    Some(Sleep::EndOfQueue) => {
+                        self.sleep_at = None;
+                        self.sleep_after_track = false;
+                        self.sleep_after_queue = true;
                     }
                     None => {
                         self.sleep_at = None;
                         self.sleep_after_track = false;
+                        self.sleep_after_queue = false;
                     }
                 }
+                // Whatever the new timer is, the old one's fade is over; a
+                // new one close to its end fades from the next tick.
+                self.end_sleep_fade();
                 self.emit_state();
+            }
+
+            PlayerCommand::ExtendSleepTimer(secs) => {
+                if let Some(at) = self.sleep_at {
+                    self.sleep_at = Some(at + Duration::from_secs_f64(secs.max(0.0)));
+                    // Out of the last thirty seconds, so out of the fade, now
+                    // rather than on the next tick.
+                    self.end_sleep_fade();
+                    self.emit_state();
+                }
             }
 
             PlayerCommand::SetLoopPoints(points) => {
@@ -1338,8 +1477,14 @@ impl<E: PlayerEvents> Coordinator<E> {
                 // just ended. Checked before the handover below, because a
                 // gapless handover has *already* started the next track --
                 // waiting until after it would be one track too late.
-                if self.sleep_after_track {
+                //
+                // "The end of the queue" is the same moment, once the track
+                // ending is the queue's last. Stopped here rather than left to
+                // run out, so autoplay, which starts on `ended`, does not put
+                // a station on after it.
+                if self.sleep_after_track || (self.sleep_after_queue && self.queue.is_last()) {
                     self.sleep_after_track = false;
+                    self.sleep_after_queue = false;
                     self.loop_points = None;
                     self.loop_at = None;
                     self.halt();
@@ -1406,6 +1551,7 @@ impl<E: PlayerEvents> Coordinator<E> {
                     // so the deadline tracks reality rather than accumulating
                     // whatever it was set to once.
                     self.arm_loop(position.as_secs_f64());
+                    self.follow_sleep_fade();
                     if position >= PLAY_COUNTS_AFTER {
                         self.record_play();
                     }
@@ -2429,6 +2575,9 @@ impl<E: PlayerEvents> Coordinator<E> {
         self.state = PlaybackState::Stopped;
         self.loaded = None;
         self.report(self.engine.stop(self.epoch));
+        // Nothing plays any more, so a fade has nothing left to soften, and
+        // the next play must not start quiet.
+        self.end_sleep_fade();
     }
 
     /// The slider, times the track's own correction.
@@ -2445,8 +2594,13 @@ impl<E: PlayerEvents> Coordinator<E> {
     /// track it was measured from. That was invisible while every track began
     /// with a `Play` command -- and it is exactly what breaks when a track can
     /// start because the one before it ended.
+    ///
+    /// The sleep timer's fade is a third factor, on the slider's position
+    /// rather than on `volume`, so the saved volume and the one the UI shows
+    /// never move.
     fn apply_volume(&self) {
-        let slider = slider_to_linear(self.volume, self.muted, self.ceiling_db);
+        let fade = f32::from_bits(self.sleep_fade.load(Ordering::Relaxed));
+        let slider = slider_to_linear(self.volume * fade, self.muted, self.ceiling_db);
         self.report(self.engine.set_volume(slider));
     }
 
@@ -2630,6 +2784,8 @@ impl<E: PlayerEvents> Coordinator<E> {
                 .sleep_at
                 .map(|at| at.duration_since(tokio::time::Instant::now()).as_secs_f64()),
             sleep_after_track: self.sleep_after_track,
+            sleep_after_queue: self.sleep_after_queue,
+            sleep_fading: self.fade_span.is_some(),
             loop_points: self.loop_points,
         });
     }
@@ -3291,6 +3447,11 @@ pub async fn set_shuffle(player: &PlayerHandle, shuffle: bool) -> Result<(), Str
 /// Sets or cancels the sleep timer.
 pub async fn set_sleep_timer(player: &PlayerHandle, sleep: Option<Sleep>) -> Result<(), String> {
     player.send(PlayerCommand::SetSleepTimer(sleep))
+}
+
+/// Gives a running sleep clock this many more seconds ("+5 min").
+pub async fn extend_sleep_timer(player: &PlayerHandle, secs: f64) -> Result<(), String> {
+    player.send(PlayerCommand::ExtendSleepTimer(secs))
 }
 
 /// Sets or clears the A-B loop, in seconds from the start of the track.

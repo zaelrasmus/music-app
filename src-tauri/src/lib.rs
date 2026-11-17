@@ -492,6 +492,7 @@ pub fn run() {
             shell::commands::player::set_gapless,
             shell::commands::player::set_trim_silence,
             shell::commands::player::set_sleep_timer,
+            shell::commands::player::extend_sleep_timer,
             shell::commands::player::set_loop_points,
             shell::commands::waveform::track_waveform,
             shell::commands::player::set_target_lufs,

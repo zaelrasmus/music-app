@@ -73,6 +73,15 @@ sleepInSecs: number | null,
  */
 sleepAfterTrack: boolean, 
 /**
+ * Set when the timer is waiting for the last track of the queue to
+ * finish.
+ */
+sleepAfterQueue: boolean, 
+/**
+ * The sleep timer's soft ending is lowering the volume.
+ */
+sleepFading: boolean, 
+/**
  * The A-B loop, in seconds from the start of the track.
  */
 loopPoints: [number, number] | null, };

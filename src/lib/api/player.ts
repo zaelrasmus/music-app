@@ -39,6 +39,8 @@ export const previousTrack = () => call("previous_track");
 export const stop = () => call("stop");
 export const seek = (positionSecs: number) => call("seek", { positionSecs });
 export const setSleepTimer = (sleep: Sleep | null) => call("set_sleep_timer", { sleep });
+/** "+5 min": more time on a running clock; nothing for the end of a track or the queue. */
+export const extendSleepTimer = (secs: number) => call("extend_sleep_timer", { secs });
 /** Seconds into the track, start before end; `null` clears the loop. */
 export const setLoopPoints = (points: [number, number] | null) =>
   call("set_loop_points", { points });

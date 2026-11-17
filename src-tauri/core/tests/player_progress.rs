@@ -4672,3 +4672,283 @@ async fn the_sleep_timer_pauses_where_it_was() {
 
     let _ = std::fs::remove_dir_all(&base);
 }
+
+/// "End of the queue" waits for the last track, and stops there.
+///
+/// Repeat-all is on so the two halves can be told apart: without the timer the
+/// queue comes round again, and a timer that ignored the second track would
+/// stop after the first. So this asserts that the second track played and
+/// that nothing played after it.
+#[tokio::test]
+async fn the_sleep_timer_stops_at_the_end_of_the_queue() {
+    let _guard = TIMING.lock().await;
+
+    let base = std::env::temp_dir().join("music-app-sleep-end-of-queue");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
+    let mut ids = Vec::new();
+    for name in ["First", "Last"] {
+        let path = base.join(format!("{name}.wav"));
+        write_wav_secs(&path, 2);
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
+             VALUES ('local', ?, ?, 'present', 2) RETURNING id",
+        )
+        .bind(name)
+        .bind(path.to_str().unwrap())
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    let (first, last) = (ids[0], ids[1]);
+
+    let recorder = Recorder::default();
+    let handle = player::spawn(recorder.clone(), db.pool.clone(), ffmpeg(), None, None, Default::default());
+    handle.send(PlayerCommand::SetTrimSilence(false)).unwrap();
+    handle
+        .send(PlayerCommand::SetRepeat(music_core::player::RepeatMode::All))
+        .unwrap();
+    handle
+        .send(PlayerCommand::PlayQueue {
+            track_ids: ids.clone(),
+            start_index: 0,
+            context_name: None,
+        })
+        .unwrap();
+
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    if no_device(&recorder) {
+        eprintln!("SKIP: no audio device on this machine");
+        return;
+    }
+
+    handle
+        .send(PlayerCommand::SetSleepTimer(Some(
+            music_core::player::Sleep::EndOfQueue,
+        )))
+        .unwrap();
+
+    // Both tracks, then time for a third that must not come.
+    tokio::time::sleep(Duration::from_millis(6_000)).await;
+
+    let ticks = recorder.0.ticks.lock().unwrap().clone();
+    let reached_last = ticks.iter().position(|(track, _)| *track == Some(last));
+    eprintln!("ticks: {ticks:?}");
+    let reached_last = reached_last.expect("the timer stopped before the last track");
+    assert!(
+        ticks[reached_last..].iter().all(|(track, _)| *track != Some(first)),
+        "the queue came round again after its last track"
+    );
+
+    let states = recorder.0.states.lock().unwrap().clone();
+    assert!(
+        states
+            .iter()
+            .any(|status| status.track_id == Some(last) && status.sleep_after_queue),
+        "the timer was not reported while the last track played"
+    );
+    // The end is only known once the last track plays, so that is where the
+    // soft ending begins, and not on the first.
+    let first_fade = states.iter().find(|status| status.sleep_fading);
+    assert_eq!(
+        first_fade.map(|status| status.track_id),
+        Some(Some(last)),
+        "the fade did not begin on the last track"
+    );
+    let end = states.last().expect("at least one state");
+    eprintln!("final state: {:?}, track {:?}", end.state, end.track_id);
+    assert_ne!(
+        end.state,
+        music_core::player::PlaybackState::Playing,
+        "still playing after the end of the queue"
+    );
+    assert!(!end.sleep_after_queue, "the timer is still set after it fired");
+    eprintln!("RAN: the sleep timer stops at the end of the queue");
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// One long local track, playing, for the fade tests. `None` without a device.
+async fn play_a_long_track(
+    name: &str,
+) -> Option<(std::path::PathBuf, music_core::db::Db, Recorder, player::PlayerHandle)> {
+    let base = std::env::temp_dir().join(name);
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let path = base.join("track.wav");
+    write_wav_secs(&path, 60);
+
+    let db = music_core::db::init(&base.join("data")).await.unwrap();
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO tracks (source, title, local_path, state, duration_secs) \
+         VALUES ('local', 'Lullaby', ?, 'present', 60) RETURNING id",
+    )
+    .bind(path.to_str().unwrap())
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+
+    let recorder = Recorder::default();
+    let handle = player::spawn(recorder.clone(), db.pool.clone(), ffmpeg(), None, None, Default::default());
+    handle.send(PlayerCommand::SetTrimSilence(false)).unwrap();
+    handle
+        .send(PlayerCommand::PlayQueue {
+            track_ids: vec![id],
+            start_index: 0,
+            context_name: None,
+        })
+        .unwrap();
+
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    if no_device(&recorder) {
+        eprintln!("SKIP: no audio device on this machine");
+        return None;
+    }
+    Some((base, db, recorder, handle))
+}
+
+/// The soft ending: the volume slides down before the pause, and is back
+/// afterwards, so the next play is not silent. The saved volume never moves.
+///
+/// A three-second timer, so the fade spans the three seconds there are.
+#[tokio::test]
+async fn the_sleep_timer_fades_out_then_restores_the_volume() {
+    let _guard = TIMING.lock().await;
+    let Some((base, db, recorder, handle)) =
+        play_a_long_track("music-app-sleep-fade").await
+    else {
+        return;
+    };
+
+    handle
+        .send(PlayerCommand::SetSleepTimer(Some(
+            music_core::player::Sleep::In(3.0),
+        )))
+        .unwrap();
+
+    let mut levels = Vec::new();
+    for _ in 0..25 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        levels.push(handle.sleep_fade());
+    }
+    eprintln!("fade levels: {levels:?}");
+    let lowest = levels.iter().copied().fold(1.0_f32, f32::min);
+    assert!(lowest < 0.5, "the volume never went down (lowest {lowest})");
+    assert!(
+        levels.windows(2).all(|w| w[1] <= w[0] + 1e-6),
+        "the fade went back up before the end: {levels:?}"
+    );
+    assert!(
+        recorder.0.states.lock().unwrap().iter().any(|s| s.sleep_fading),
+        "the fade was never reported"
+    );
+
+    // Past the deadline, with room for the pause to land.
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    let end = recorder.0.states.lock().unwrap().last().cloned().expect("a state");
+    eprintln!("final state: {:?}, fade {}", end.state, handle.sleep_fade());
+    assert_eq!(end.state, music_core::player::PlaybackState::Paused);
+    assert_eq!(handle.sleep_fade(), 1.0, "the volume was not restored after the pause");
+    assert!(!end.sleep_fading, "still reported as fading after the pause");
+    assert_eq!(end.volume, 1.0, "the fade moved the listener's volume");
+    eprintln!("RAN: the sleep timer fades out then restores the volume");
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// Cancelling during the fade brings the volume back at once, not on the
+/// next progress tick, and the music plays on.
+#[tokio::test]
+async fn cancelling_the_sleep_timer_during_the_fade_restores_the_volume_at_once() {
+    let _guard = TIMING.lock().await;
+    let Some((base, db, recorder, handle)) =
+        play_a_long_track("music-app-sleep-fade-cancel").await
+    else {
+        return;
+    };
+
+    handle
+        .send(PlayerCommand::SetSleepTimer(Some(
+            music_core::player::Sleep::In(4.0),
+        )))
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(2_000)).await;
+    let fading = handle.sleep_fade();
+    eprintln!("fade before the cancel: {fading}");
+    assert!(fading < 0.9, "the fade had not begun ({fading})");
+
+    handle.send(PlayerCommand::SetSleepTimer(None)).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(handle.sleep_fade(), 1.0, "the cancel left the volume down");
+
+    // Past where the deadline was: still playing, at full volume.
+    tokio::time::sleep(Duration::from_millis(3_000)).await;
+    let end = recorder.0.states.lock().unwrap().last().cloned().expect("a state");
+    assert_eq!(end.state, music_core::player::PlaybackState::Playing);
+    assert!(!end.sleep_fading);
+    assert_eq!(handle.sleep_fade(), 1.0);
+    eprintln!("RAN: cancelling the sleep timer during the fade restores the volume at once");
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// "+5 min" moves a running clock's deadline, lifting the fade it was in, and
+/// does nothing to a timer waiting for the end of the track.
+#[tokio::test]
+async fn extending_the_sleep_timer_moves_the_deadline() {
+    let _guard = TIMING.lock().await;
+    let Some((base, db, recorder, handle)) =
+        play_a_long_track("music-app-sleep-extend").await
+    else {
+        return;
+    };
+
+    handle
+        .send(PlayerCommand::SetSleepTimer(Some(
+            music_core::player::Sleep::In(3.0),
+        )))
+        .unwrap();
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    let fading = handle.sleep_fade();
+    eprintln!("fade before +5 min: {fading}");
+    assert!(fading < 0.9, "the fade had not begun ({fading})");
+
+    handle.send(PlayerCommand::ExtendSleepTimer(300.0)).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let after = recorder.0.states.lock().unwrap().last().cloned().expect("a state");
+    let left = after.sleep_in_secs.unwrap_or(0.0);
+    eprintln!("left after +5 min: {left:.2}s");
+    assert!(
+        (300.0..302.0).contains(&left),
+        "the deadline did not move by five minutes ({left:.2}s left)"
+    );
+    assert_eq!(handle.sleep_fade(), 1.0, "+5 min left the volume down");
+    assert!(!after.sleep_fading);
+
+    // Past the old deadline: still playing.
+    tokio::time::sleep(Duration::from_millis(2_500)).await;
+    let end = recorder.0.states.lock().unwrap().last().cloned().expect("a state");
+    assert_eq!(end.state, music_core::player::PlaybackState::Playing);
+    assert_eq!(handle.sleep_fade(), 1.0);
+
+    // Not a duration, so nothing to add to.
+    handle
+        .send(PlayerCommand::SetSleepTimer(Some(
+            music_core::player::Sleep::EndOfTrack,
+        )))
+        .unwrap();
+    handle.send(PlayerCommand::ExtendSleepTimer(300.0)).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let end = recorder.0.states.lock().unwrap().last().cloned().expect("a state");
+    assert!(end.sleep_after_track && end.sleep_in_secs.is_none());
+    eprintln!("RAN: extending the sleep timer moves the deadline");
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}

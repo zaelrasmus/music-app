@@ -376,6 +376,18 @@ impl PlayerQueue {
         }
     }
 
+    /// Whether the track playing is the last one the queue holds: nothing
+    /// queued by hand after it, and no context track after it short of
+    /// coming round again.
+    ///
+    /// Repeat is deliberately ignored, so "the end of the queue" under
+    /// repeat-all is the end of the list, the last row the panel shows, rather
+    /// than a point that never arrives. A loop of queued tracks keeps them all
+    /// queued, so it has no last track.
+    pub fn is_last(&self) -> bool {
+        self.manual.is_empty() && self.context.position + 1 >= self.context.len()
+    }
+
     pub fn context_name(&self) -> Option<&str> {
         self.context_name.as_deref()
     }
@@ -742,6 +754,33 @@ mod tests {
         let mut q = PlayerQueue::default();
         q.set_context((1..=n).collect(), 0, Some("Test".into()));
         q
+    }
+
+    /// The sleep timer's "end of the queue": the last row, whatever repeat
+    /// says, and never while something queued by hand still waits.
+    #[test]
+    fn the_last_track_is_the_last_row_of_the_queue() {
+        let mut q = queue_of(3);
+        assert!(!q.is_last(), "the first of three");
+        q.on_finished();
+        q.on_finished();
+        assert!(q.is_last(), "the third of three");
+
+        q.enqueue_last(101);
+        assert!(!q.is_last(), "a queued track still waits");
+        assert_eq!(q.on_finished(), Some(101));
+        assert!(q.is_last(), "the queued one played, nothing after it");
+
+        let mut q = queue_of(2);
+        q.set_repeat(RepeatMode::All);
+        q.on_finished();
+        assert!(q.is_last(), "repeat-all does not move the end of the list");
+
+        let mut q = PlayerQueue::default();
+        q.set_loop_manual(true);
+        q.enqueue_last(101);
+        q.on_next();
+        assert!(!q.is_last(), "a loop of queued tracks has no last one");
     }
 
     // --- context behaviour (unchanged by the split) ---------------------
