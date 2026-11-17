@@ -472,7 +472,9 @@ class PlaylistStore {
    * Re-runs the opened playlist's query only. Used while filtering.
    *
    * Not while another playlist is on its way: re-opening the one still shown
-   * would undo that opening, and the one coming reads the filters anyway.
+   * would undo that opening. The one coming carries the filters as they were
+   * when it was asked for; a tag or sort changed during that load is shown
+   * by the controls but not applied until the next reload.
    */
   private async reloadOpen() {
     if (this.open && this.open.playlist.id === this.openId) await this.openPlaylist(this.openId);
