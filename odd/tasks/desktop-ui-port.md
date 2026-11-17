@@ -3,8 +3,10 @@
 Bring the desktop design approved in the lab (`design/`, feature
 `desktop-ui-refresh`) into the production app (`src/`, `src-tauri/`).
 
-**Status:** P0-P2 committed (2026-11-07), first tryout "overall good"
-(L8); P3 Library in progress (T12).
+**Status (2026-11-17):** every planned phase and wave is built, committed
+on `feature/desktop-ui-port` (not pushed) and tried by the user: "i tried
+everything and works good" (L34). What is left is in `odd/later.md` and
+L34's list.
 Stop before P2 for its settings and decisions (L3). Start with
 `## Resume here`, then `## Port rules`.
 
@@ -836,7 +838,7 @@ Level / Intensity if D1 says so.
       change, as the selection bar does, so the toggle and the Details tab
       stay right whichever view changed it. Evidence: check 0 errors; not
       run (T36).
-- [ ] T36 Tryout: wave 2 (not reported on yet).
+- [x] T36 Tryout: wave 2. "works good" (L34).
 - [x] T37 (S16 W3.1) Sleep timer: end of queue, fade, +5 min. Route:
       worker mwk7amb2-1-38jb (the parent approved one line in
       `src/lib/player.svelte.ts`: `sleepStore.sync` passes the new
@@ -910,7 +912,7 @@ Level / Intensity if D1 says so.
       alone three times it passed (gapless on 73-76 ms against the 500 ms
       limit, off 154-340 ms): flaky under the full suite's load, listed in
       `odd/later.md`. Not run in the app (T41).
-- [ ] T41 Tryout: waves 3 and 4.
+- [x] T41 Tryout: waves 3 and 4. "works good" (L34).
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar
       backdrop Hint, glow source, strength and reach, second spot and its
@@ -1157,3 +1159,11 @@ Level / Intensity if D1 says so.
 - L33 User (2026-11-17), verbatim: "start now". Waves 3 and 4 start, one
   task at a time (each regenerates the bindings): T37, T38, T39, T40. T37
   resumed in its own session.
+- L34 User (2026-11-17), verbatim: "i tried everything and works good. So
+  the migration to the new UI its basically 80-90% done right? What are
+  the things we left?". T36 and T41 done. Parent's answer: everything
+  planned is built and tried; what is left is the deferred list in
+  `odd/later.md` (song rows, the playlist page's look values, playlist
+  sync, BPM, EQ compare / headroom, descriptions in exports, the flaky
+  gapless test), Android not showing the new features, the reviewers'
+  non-blocking notes, and delivery (push, PR, merge: the user's call).
