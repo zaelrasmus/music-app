@@ -14,11 +14,15 @@
     import SearchRow from "$components/search/search-row.svelte";
     import SearchStart from "$components/search/search-start.svelte";
     import ResultTitle from "$components/search/result-title.svelte";
+    import PlaylistBackdrop from "$components/playlist/playlist-backdrop.svelte";
+    import { imageTones } from "$components/playlist/cover-tones.svelte";
+    import { BACKDROP, REACH } from "$components/playlist/playlist-look";
     import { followerNoun, formatCount, providerName, songs, sourceMark } from "$components/search/format";
     import { ROW_HEIGHT } from "$lib/virtual.svelte";
     import { historyStore } from "$lib/history.svelte";
     import { nav } from "$lib/nav.svelte";
     import { playlistStore } from "$lib/playlists.svelte";
+    import { titlebar } from "$lib/titlebar.svelte";
     import { KIND_LABELS, providerSearch, type SearchResult } from "$lib/provider-search.svelte";
     import CheckIcon from "@lucide/svelte/icons/check";
     import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
@@ -53,9 +57,11 @@
      *   songs kept out of the library, `importCollection`) and ⋯ (Open on
      *   <service>). The results' scroll is kept and restored on Back (the
      *   link over the cover, Alt+Left, the mouse's back button).
-     *
-     * Not here (core B, P10): the playlist page's backdrop and Hint glow, which
-     * read a library playlist's cover (`playlistTones` takes a `Playlist`).
+     *   Behind it, the playlist page's backdrop and fade (its look in
+     *   `playlist/playlist-look.ts`), read from the result's cover address
+     *   (`imageTones`): none while it is read or when it cannot be (CORS),
+     *   and the toolbar clear over it at rest, its surface coming in as it
+     *   sticks, as there. Not the Hint glow.
      */
 
     let scroller = $state<HTMLElement>();
@@ -238,6 +244,56 @@
     /** A plain YouTube search returns video frames, not album art: 16:9, as before. */
     const wideResults = $derived(answer?.source === "youtube");
     const wideOpened = $derived(opened?.collection.provider === "youtube");
+
+    // --- The opened page's backdrop (as `playlist/playlist-page.svelte`'s) ---
+
+    /** The playlist page's: the px it fades out over, the band's ramp to its surface, the scroller's gutter. */
+    const REACH_FADE = 160;
+    const CAP_RAMP = 48;
+    const GUTTER = 10;
+
+    let titleHeight = $state(0);
+    /** The band's top in the column, px (where it is at rest, its sticky top once stuck). */
+    let bandTop = $state(0);
+    /** How far the band has taken on the plain surface, 0 at rest to 1 once stuck. */
+    let capped = $state(0);
+
+    const docking = $derived(titlebar.whenScrolling === "bar");
+    /** The cover's seed and address, as its `CoverArt` draws it. */
+    const tones = $derived(
+        !opened || BACKDROP === "off"
+            ? undefined
+            : imageTones(
+                  opened.collection.thumbnailUrl,
+                  `${opened.collection.uploader ?? ""}::${opened.collection.title}`,
+              ),
+    );
+    const kind = $derived(BACKDROP === "off" ? "blur" : BACKDROP);
+    const headEnd = $derived(titleHeight + pin);
+    const reachEnd = $derived(headEnd + REACH);
+    const mask = $derived(
+        kind === "tint"
+            ? null
+            : `linear-gradient(to bottom, #000 ${reachEnd - REACH_FADE}px, transparent ${reachEnd}px)`,
+    );
+    const scrim = $derived(!!tones && kind === "blur");
+    const bandFill = $derived(!tones ? null : "transparent");
+
+    function onscroll() {
+        if (!scroller || !opened) return;
+        const under = docking ? 0 : titlebar.height;
+        const top = scroller.scrollTop;
+        capped = Math.min(1, Math.max(0, (top - (titleHeight - under - CAP_RAMP)) / CAP_RAMP));
+        bandTop = Math.max(under, titleHeight - top);
+    }
+
+    $effect(() => {
+        void titleHeight;
+        void docking;
+        void titlebar.height;
+        void opened;
+        onscroll();
+    });
 </script>
 
 <svelte:window {onkeydown} {onmouseup} />
@@ -338,6 +394,7 @@
             meta={openedMeta}
             query={answer?.query ?? ""}
             onback={back}
+            {scrim}
             bind:lastLine
         />
     {/if}
@@ -423,7 +480,38 @@
     </div>
 {/snippet}
 
-<PageFrame {pin} bind:scroller>
+<!-- The plain surface the band takes as it sticks. -->
+{#snippet bandNeutral()}
+    <div class="band-neutral" style:opacity={capped}></div>
+{/snippet}
+
+{#snippet backdrop()}
+    {#if tones}
+        <PlaylistBackdrop
+            {tones}
+            {kind}
+            {headEnd}
+            {mask}
+            rows={kind === "blur" ? { band: titleHeight, top: headEnd } : null}
+        />
+        <!-- The band's fill and surface under the scrollbar's gutter, which the scroller cannot paint. -->
+        <div
+            class="page-gutter"
+            style:top="{bandTop}px"
+            style:width="{GUTTER}px"
+            style:height="{pin}px"
+            style:background={bandFill}
+        >
+            <div class="band-neutral" style:opacity={capped}></div>
+        </div>
+    {/if}
+{/snippet}
+
+<div
+    class="contents"
+    style:--muted-foreground={tones ? "color-mix(in oklch, var(--foreground) 78%, transparent)" : undefined}
+>
+<PageFrame {pin} bind:scroller {onscroll} backdrop={tones ? backdrop : undefined} backdropScrolls>
     {#if opened}
         <PageHeader
             title={openedTitle}
@@ -434,7 +522,10 @@
                 meta: songs(filtering ? openedSongs.length : total),
                 cover: thumb,
             }}
+            {bandFill}
+            bandLayer={tones ? bandNeutral : undefined}
             bind:pinHeight={pin}
+            bind:titleHeight
         >
             {@render openedBody()}
         </PageHeader>
@@ -444,6 +535,7 @@
         </SearchHeader>
     {/if}
 </PageFrame>
+</div>
 
 <style>
     /* The rows' left edge on the title's (32px): their own 12px padding comes out of it. */
@@ -473,5 +565,22 @@
     .try:focus-visible {
         outline: none;
         box-shadow: 0 0 0 2px var(--ring);
+    }
+
+    /* Only carries the muted text's colour over a backdrop. */
+    .contents {
+        display: contents;
+    }
+
+    .page-gutter {
+        position: absolute;
+        right: 0;
+        overflow: hidden;
+    }
+
+    .band-neutral {
+        position: absolute;
+        inset: 0;
+        background: var(--background);
     }
 </style>

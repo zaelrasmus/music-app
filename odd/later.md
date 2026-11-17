@@ -113,6 +113,13 @@ Each item names where it came from; the full context is in that document's
 
 ## Project-wide, found along the way
 
+- **A flaky timing test.** `gapless_measurably_shortens_the_handover`
+  (`src-tauri/core/tests/player_progress.rs`) failed once in a full
+  `cargo test` run and passed three times alone (gapless on 73-76 ms, the
+  limit 500 ms). It measures real playback, so it can lose under the
+  suite's load. Worth a retry or a looser bound if it keeps failing.
+  (desktop-ui-port T40)
+
 - **Flaky integration tests.** `core/tests/player_progress.rs` fails 1-4
   network or timing tests per run, before and after the fullscreen player
   (baseline in fullscreen-player L12): `a_local_file_still_seeks_natively`,

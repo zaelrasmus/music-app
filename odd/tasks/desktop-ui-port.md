@@ -889,8 +889,27 @@ Level / Intensity if D1 says so.
       RED / GREEN: visualizer unit tests 16 + 4 failing, then 20. Android
       does not use the frame. Evidence: core 832, check 0 errors; not run
       (T41).
-- [ ] T40 (S16 W4.1-W4.3) Delete undo, preview flag, search backdrop.
-      Route: worker.
+- [x] T40 (S16 W4.1-W4.3) Delete undo, preview flag, search backdrop.
+      Route: worker mwkkwl00-4-fkon (cut by a usage limit with most of it
+      written) then mwkv55r6-5-kbfq (verified the disk, finished C3).
+      W4.1: `playlistStore.deleteLater`: the playlist leaves every list at
+      once, a toast offers Undo, the real delete runs when it closes; an
+      open one returns to the index and Undo does not reopen it; a window
+      closed while pending keeps it. W4.2: `SearchResult.preview` is true
+      only for SoundCloud's `policy: SNIP` (yt-dlp's search has no policy,
+      so `mark_previews` makes one API request per search, at most 4 s,
+      rows unmarked on failure); RED (compile errors) then GREEN
+      soundcloud 14; Android's `discover.rs` builds the record with
+      `preview: false`. W4.3: `imageTones(url, seed)` gives an opened
+      search result the playlist page's backdrop and Reference 1 fade (no
+      Hint glow); an unreadable remote cover gets no backdrop, a missing
+      one the gradient's colours. Evidence: core 836, shell 25, check 0
+      errors. The parent's full run failed one test,
+      `gapless_measurably_shortens_the_handover` (player_progress, a
+      timing test; wave 4 touches neither the player nor the engine); run
+      alone three times it passed (gapless on 73-76 ms against the 500 ms
+      limit, off 154-340 ms): flaky under the full suite's load, listed in
+      `odd/later.md`. Not run in the app (T41).
 - [ ] T41 Tryout: waves 3 and 4.
 - [-] T24 (S11, L19) **Deferred (L21), listed in `odd/later.md`:** the playlist look values built
       as provisional constants (backdrop, fade and reach, toolbar

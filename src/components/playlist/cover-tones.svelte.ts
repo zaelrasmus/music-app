@@ -36,6 +36,11 @@ import { drawsAsArtist, type Playlist } from "$lib/playlists.svelte";
  * back to the gradient. Until a picture's tones arrive (a decode, a frame or
  * two) there are none, and the page draws no backdrop.
  *
+ * An opened search result has no library playlist, so `imageTones` reads
+ * its cover's address instead. Its cover shows the remote picture whether
+ * or not it can be read, so an unreadable one gives no tones (no backdrop)
+ * rather than the gradient, whose colours would not be the picture's.
+ *
  * The levels assume the dark theme's surface (`SURFACE`); in the light
  * theme the shade lightens the picture instead.
  */
@@ -206,11 +211,8 @@ function pictureOf(playlist: Playlist): string | null {
   return drawsAsArtist(playlist) ? playlist.artistRules[0].avatarUrl : null;
 }
 
-/** The playlist cover's tones; undefined while its picture is being read (then reactive). */
-export function playlistTones(playlist: Playlist): CoverTones | undefined {
-  const seed = `playlist::${playlist.name}`;
-  const url = pictureOf(playlist);
-  if (!url) return gradientTones(seed);
+/** A picture's tones once read (null: unreadable); undefined while it is being read (then reactive). */
+function readTones(url: string): CoverTones | null | undefined {
   if (!read.has(url)) {
     if (!started.has(url)) {
       started.add(url);
@@ -219,5 +221,25 @@ export function playlistTones(playlist: Playlist): CoverTones | undefined {
     }
     return undefined;
   }
-  return read.get(url) ?? gradientTones(seed);
+  return read.get(url) ?? null;
+}
+
+/** The playlist cover's tones; undefined while its picture is being read (then reactive). */
+export function playlistTones(playlist: Playlist): CoverTones | undefined {
+  const seed = `playlist::${playlist.name}`;
+  const url = pictureOf(playlist);
+  if (!url) return gradientTones(seed);
+  const tones = readTones(url);
+  if (tones === undefined) return undefined;
+  return tones ?? gradientTones(seed);
+}
+
+/**
+ * The tones of a cover drawn from an image address and a seed (`CoverArt`'s
+ * `src` and `seed`): no address, the seed's gradient; an address, its
+ * picture's, undefined while it is read and for good when it cannot be.
+ */
+export function imageTones(url: string | null, seed: string): CoverTones | undefined {
+  if (!url) return gradientTones(seed);
+  return readTones(url) ?? undefined;
 }

@@ -23,11 +23,13 @@
         /** The words of the search behind this page ("" for none). */
         query: string;
         onback: () => void;
+        /** Over the Blurred cover: a scrim behind the text, as the playlist page's. */
+        scrim?: boolean;
         /** The block's last line: the docked name waits until it has scrolled out. */
         lastLine?: HTMLElement | null;
     }
 
-    let { collection, meta, query, onback, lastLine = $bindable(null) }: Props = $props();
+    let { collection, meta, query, onback, scrim = false, lastLine = $bindable(null) }: Props = $props();
 
     const artist = $derived(collection.kind === "artist");
     const service = $derived(collection.provider === "soundcloud" ? "SoundCloud" : "YouTube");
@@ -45,9 +47,11 @@
         glyph={false}
     />
     <div class="flex min-w-0 flex-1 flex-col">
-        <span class="kind">{artist ? "Artist" : "Playlist"} on {service}</span>
-        <h1 class="name selectable" title={collection.title}>{collection.title}</h1>
-        <p class="text-muted-foreground mt-1 truncate text-[13px]" bind:this={lastLine}>{meta}</p>
+        <div class="text-block" class:scrim>
+            <span class="kind">{artist ? "Artist" : "Playlist"} on {service}</span>
+            <h1 class="name selectable" title={collection.title}>{collection.title}</h1>
+            <p class="text-muted-foreground mt-1 truncate text-[13px]" bind:this={lastLine}>{meta}</p>
+        </div>
     </div>
 </div>
 
@@ -98,6 +102,28 @@
         height: var(--cover);
         flex-shrink: 0;
         box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.55);
+    }
+
+    /* As wide as its text (the scrim's size); the same box with or without one. */
+    .text-block {
+        position: relative;
+        display: flex;
+        width: fit-content;
+        min-width: 0;
+        max-width: 100%;
+        flex-direction: column;
+    }
+
+    /* The playlist title's scrim (`playlist-title.svelte`): the blurred header is bright. */
+    .text-block.scrim::before {
+        position: absolute;
+        inset: -28px -36px -24px -20px;
+        z-index: -1;
+        border-radius: 32px;
+        background: color-mix(in srgb, var(--background) 50%, transparent);
+        filter: blur(14px);
+        content: "";
+        pointer-events: none;
     }
 
     .kind {
