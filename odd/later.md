@@ -74,6 +74,37 @@ Each item names where it came from; the full context is in that document's
 
 ## Desktop UI port (`odd/tasks/desktop-ui-port.md`)
 
+The port is done and merged to `main` (2026-11-17). Everything below was
+deferred on purpose; each item says where its context lives. Start with
+the feature document's `## Resume here` and its `## Log` (L-numbers).
+
+- **Android shows none of the port's new features.** The shared core and
+  its migrations (0029-0032) run there, but the Android UI and its FFI
+  records (`android/rust/src/*.rs`, which copy fields by name) have no
+  pins, descriptions, play history, sleep end of queue / fade / +5 min,
+  custom EQ presets or preview flag. Each needs FFI fields and Kotlin UI.
+  (T32-T40)
+- **Reviewers' non-blocking notes**, all in the T32-T40 entries of the
+  feature document:
+  - pins and deletes run in deferred transactions; `BEGIN IMMEDIATE`
+    would avoid a spurious SQLITE_BUSY when two run at once (T32);
+  - cheap tests missing: unpinning a missing playlist, deleting the first
+    or last pin, the cascade of a pinned playlist; the exported manifest
+    carrying no description; a rename racing a delete for EQ presets
+    (T32, T33, T38);
+  - a description edit is lost when its save fails; `maxlength` counts
+    UTF-16 units where the core counts characters (T33, T38);
+  - the play log has no retention limit (about one row per play) (T34);
+  - a future migration that rebuilds `tracks` must run with
+    `-- no-transaction` and `PRAGMA foreign_keys=OFF`, or the cascades
+    wipe plays, playlist tracks and track tags (T34 review);
+  - the Queue tab still heads a restored queue "Next from where you left
+    off" (T34c).
+- **The light theme with adaptive colour** was never tried: the lifted
+  colour (OKLCH L >= 0.72) may read weakly on a light background. A
+  coloured song followed by a grey one drops its colour at once, without
+  the crossfade. (T27)
+
 - **Song rows as the lab draws them.** User (2026-11-07): "the song list
   is for later for now". T14's comparison of the lab's `TrackRow` with
   `src/components/track-row.svelte`: the rhythm behind the playing row

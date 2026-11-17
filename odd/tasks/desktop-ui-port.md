@@ -3,14 +3,42 @@
 Bring the desktop design approved in the lab (`design/`, feature
 `desktop-ui-refresh`) into the production app (`src/`, `src-tauri/`).
 
-**Status (2026-11-17):** every planned phase and wave is built, committed
-on `feature/desktop-ui-port` (not pushed) and tried by the user: "i tried
-everything and works good" (L34). What is left is in `odd/later.md` and
-L34's list.
-Stop before P2 for its settings and decisions (L3). Start with
-`## Resume here`, then `## Port rules`.
+**Status (2026-11-17): done.** Every planned phase and wave is built,
+tried by the user ("i tried everything and works good", L34) and merged
+to `main` by fast-forward (L35). What is left was deferred on purpose and
+is listed in `odd/later.md`, section "Desktop UI port".
 
-## Resume here (handoff, 2026-11-07)
+## Resume here (2026-11-17, for the next session)
+
+**This feature is closed.** A new session picks up the deferred work:
+
+1. Read `odd/later.md`, section "Desktop UI port": every deferred item,
+   with where its context lives (T-numbers and L-numbers below).
+2. Pick one item with the user; it becomes its own feature document under
+   `odd/tasks/` (the port's rules below still apply to UI work).
+3. Still valid from this document: `## Port rules`, the settings model
+   (S3-S4), the user preferences and the working lessons in the original
+   handoff below, and the habits that held for every core feature (S14):
+   Rust tests first, one commit per feature, one read-only independent
+   review per migration before its commit.
+
+**Where things are:**
+- Branch `main` holds the port and the lab (`design/`, frozen reference).
+- Migrations added by the port: 0029 pins, 0030 descriptions, 0031 play
+  history, 0032 EQ presets (`src-tauri/core/migrations/`).
+- The playlist page's provisional look values: one file,
+  `src/components/playlist/playlist-look.ts`.
+- Checks: `bun run check` (0 errors, 3 old warnings), `cargo test` in
+  `src-tauri/core` (836, one flaky timing test, see `odd/later.md`) and
+  in `src-tauri` (25).
+
+**User preferences learned in this port (keep them):**
+- Settling what a phase holds is not a go-ahead: wait for "start" (L32).
+- Something not decided is built as a provisional constant and written
+  down as pending, never called a decision (L19).
+- Decide each phase's settings with the user before building it (L3, S3).
+
+## Original handoff (2026-11-07, history; its preferences still apply)
 
 **Read in this order:**
 1. This section.
@@ -1167,3 +1195,11 @@ Level / Intensity if D1 says so.
   sync, BPM, EQ compare / headroom, descriptions in exports, the flaky
   gapless test), Android not showing the new features, the reviewers'
   non-blocking notes, and delivery (push, PR, merge: the user's call).
+- L35 User (2026-11-17), verbatim: "im going to continue in another
+  sessions, so write down the defers so another session can catch up the
+  pending. And merge this port to main since its ready". Parent wrote the
+  deferred work into `odd/later.md` ("Desktop UI port": Android, the
+  reviewers' notes, the light theme, plus the earlier items) and a new
+  `## Resume here`, then fast-forwarded `main` to the port (the repository
+  has no merge commits; the merge also brings the lab's 13 commits from
+  `feature/desktop-ui-refresh`, the port's base). Not pushed.
