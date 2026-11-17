@@ -7,7 +7,12 @@ import { selection } from "$lib/selection.svelte";
  * expensive, long-lived state -- a page of search results, an open playlist, a
  * scroll position -- and routing would either throw that away on each
  * navigation or force every store to re-fetch to rebuild it. Nothing in this
- * app is linkable or back-buttonable, so routing would buy nothing in return.
+ * app is linkable, so routing would buy nothing in return.
+ *
+ * Back and forward are the app's own (`back-forward.svelte.ts`): a history of
+ * places -- a view, and in Playlists the playlist open in it -- walked by the
+ * title bar's arrows, Alt+← / Alt+→ and the mouse's side buttons. A place
+ * comes back as its view was left, because the views keep their state.
  */
 export type View =
   | "library"

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import "./layout.css";
-	import { onMount } from "svelte";
+	import { onMount, untrack } from "svelte";
 	import { ModeWatcher } from "mode-watcher";
 	import { Toaster } from "$components/ui/sonner/index.js";
 	import Titlebar from "$components/titlebar.svelte";
@@ -20,6 +20,9 @@
 	import { player } from "$lib/player.svelte";
 	import { lyricsStore } from "$lib/lyrics.svelte";
 	import { selection } from "$lib/selection.svelte";
+	import { nav } from "$lib/nav.svelte";
+	import { playlistStore } from "$lib/playlists.svelte";
+	import { backForward } from "$lib/back-forward.svelte";
 	import { adaptive, useAdaptiveColour } from "$lib/adaptive.svelte";
 
 	const { children } = $props();
@@ -36,6 +39,22 @@
 	 */
 	$effect(() => {
 		lyricsStore.trackChanged(player.trackId);
+	});
+
+	/**
+	 * Every place the user lands on, for back and forward.
+	 *
+	 * Watched here rather than recorded where navigation happens: the open
+	 * playlist's id only changes when another one is opened or it is closed,
+	 * so its query re-running is not a step, and a view change and an opening
+	 * in the same tick arrive as one place.
+	 */
+	$effect(() => {
+		const place = {
+			view: nav.view,
+			playlist: nav.view === "playlists" ? playlistStore.openId : null,
+		};
+		untrack(() => backForward.record(place));
 	});
 
 	/**
@@ -119,6 +138,19 @@
 			target?.tagName === "TEXTAREA" ||
 			target?.isContentEditable === true;
 
+		// Back and forward work from a field too: Alt+arrows move nothing in one.
+		if (
+			event.altKey &&
+			!event.ctrlKey &&
+			!event.shiftKey &&
+			(event.key === "ArrowLeft" || event.key === "ArrowRight")
+		) {
+			event.preventDefault();
+			if (event.key === "ArrowLeft") backForward.back();
+			else backForward.forward();
+			return;
+		}
+
 		if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key === "b") {
 			event.preventDefault();
 			sidebar.toggle();
@@ -156,9 +188,17 @@
 			void player.togglePlayPause();
 		}
 	}
+
+	/** The mouse's side buttons: back (3) and forward (4), as in a browser. */
+	function sideButton(event: MouseEvent) {
+		if (fullscreen.open || (event.button !== 3 && event.button !== 4)) return;
+		event.preventDefault();
+		if (event.button === 3) backForward.back();
+		else backForward.forward();
+	}
 </script>
 
-<svelte:window onkeydown={shortcut} />
+<svelte:window onkeydown={shortcut} onmouseup={sideButton} />
 
 <!-- `track` keeps following the OS until the user pins a mode; the dark class
      goes on <html>, which is what `@custom-variant dark` matches. -->

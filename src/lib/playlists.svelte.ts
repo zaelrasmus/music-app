@@ -116,6 +116,15 @@ class PlaylistStore {
   );
   /** The opened playlist, or null when showing the list. */
   open = $state<PlaylistDetail | null>(null);
+  /**
+   * The playlist being opened or shown, set the moment it is asked for.
+   *
+   * `open` only arrives after the core answers, so this is what says where
+   * the user is going: the back and forward history reads it, which makes
+   * "go to Playlists, open this one" in one gesture one step rather than two.
+   * Re-running the open playlist's query leaves it as it was.
+   */
+  openId = $state<number | null>(null);
   loading = $state(false);
 
   /** Every artist in the library, for the rule picker and the browse list. */
@@ -334,12 +343,19 @@ class PlaylistStore {
   }
 
   async openPlaylist(playlistId: number) {
+    this.openId = playlistId;
     this.loading = true;
     try {
-      this.open = await playlists.getPlaylist(playlistId, this.query.trim() === "" ? null : this.query, this.selectedTagIds, this.mode, this.sort, this.direction);
+      const open = await playlists.getPlaylist(playlistId, this.query.trim() === "" ? null : this.query, this.selectedTagIds, this.mode, this.sort, this.direction);
+      // Closed, or another one opened, while this one was asked for: the
+      // answer is no longer where the user is.
+      if (this.openId === playlistId) this.open = open;
     } catch (e) {
       toast.error(String(e));
-      this.open = null;
+      if (this.openId === playlistId) {
+        this.open = null;
+        this.openId = null;
+      }
     } finally {
       this.loading = false;
       // Same rule as the library: a selection may not outlive its rows.
@@ -445,6 +461,7 @@ class PlaylistStore {
 
   close() {
     this.open = null;
+    this.openId = null;
     // A filter left over from the last playlist would silently hide tracks in
     // the next one.
     this.query = "";
@@ -564,7 +581,7 @@ class PlaylistStore {
   deleteLater(playlist: Playlist) {
     const id = playlist.id;
     this.#deleting.add(id);
-    if (this.open?.playlist.id === id) this.close();
+    if (this.openId === id) this.close();
     let settled = false;
     const commit = async () => {
       // Once: Undo, or the notice closing a second way, finds nothing to do.

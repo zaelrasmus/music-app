@@ -422,8 +422,10 @@
         if (returnFocus && sticky) trigger?.focus({ preventScroll: true });
     }
 
+    /** The list of playlists, as the flyout's footer: an open playlist closes (S4). */
     function playlistsClick() {
         closeFlyout(false);
+        playlistStore.close();
         nav.go("playlists");
     }
 

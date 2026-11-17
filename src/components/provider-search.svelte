@@ -146,20 +146,9 @@
         await tick();
     }
 
-    /** Alt+Left and the mouse's back button: Back, on an opened page. */
-    function onkeydown(event: KeyboardEvent) {
-        if (event.altKey && event.key === "ArrowLeft" && providerSearch.opened) {
-            event.preventDefault();
-            void back();
-        }
-    }
-
-    function onmouseup(event: MouseEvent) {
-        if (event.button === 3 && providerSearch.opened) {
-            event.preventDefault();
-            void back();
-        }
-    }
+    // Alt+Left, the mouse's back button and the title bar's arrow are the
+    // app's Back (`back-forward.svelte.ts`), which steps out of an opened
+    // page first: handled once there, so one press is one step.
 
     // --- The opened page ----------------------------------------------------
 
@@ -295,8 +284,6 @@
         onscroll();
     });
 </script>
-
-<svelte:window {onkeydown} {onmouseup} />
 
 {#snippet results()}
     {#if answer}
