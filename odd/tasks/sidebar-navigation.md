@@ -113,3 +113,11 @@ gains back and forward arrows above the sidebar. Branch `feat/sidebar-navigation
 - **L9** T3: `design/REPLICATION.md` notes the app has no hidden mode or
   toggle; `odd/tasks/desktop-ui-port-switches.md` is a lab snapshot (as of
   `d8593a7`) and stays as it was; the design lab keeps three modes.
+- **L10** Independent verify (Risk: item 6): S1-S5 pass, nothing blocking,
+  `npm run check` 0 errors. Fixed two of its non-blocking findings: Alt+←/→
+  no longer also navigates when a focused control (seek bar, waveform,
+  splitter, tabs) already used the arrow (`defaultPrevented`), and
+  `reloadOpen` no longer re-opens the shown playlist while another is
+  loading. Left as they are: a failed open clears forward; the edge label
+  keeps its text if the mode changes while it shows; a stale load still
+  ends `loading` (as before).

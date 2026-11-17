@@ -468,9 +468,14 @@ class PlaylistStore {
     this.selectedTagIds = [];
   }
 
-  /** Re-runs the opened playlist's query only. Used while filtering. */
+  /**
+   * Re-runs the opened playlist's query only. Used while filtering.
+   *
+   * Not while another playlist is on its way: re-opening the one still shown
+   * would undo that opening, and the one coming reads the filters anyway.
+   */
   private async reloadOpen() {
-    if (this.open) await this.openPlaylist(this.open.playlist.id);
+    if (this.open && this.open.playlist.id === this.openId) await this.openPlaylist(this.openId);
   }
 
   /**

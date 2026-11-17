@@ -139,7 +139,10 @@
 			target?.isContentEditable === true;
 
 		// Back and forward work from a field too: Alt+arrows move nothing in one.
+		// Not when a focused control already used the arrow (a seek bar, a
+		// splitter): one key, one action.
 		if (
+			!event.defaultPrevented &&
 			event.altKey &&
 			!event.ctrlKey &&
 			!event.shiftKey &&
