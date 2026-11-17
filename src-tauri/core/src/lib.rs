@@ -25,6 +25,7 @@ mod ytmusic;
 mod equalizer;
 #[cfg(test)]
 mod eq_bench;
+pub mod eq_presets;
 pub mod media_controls;
 mod netease;
 pub mod now_playing;

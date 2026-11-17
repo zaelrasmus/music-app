@@ -1,3 +1,4 @@
+import type { EqPreset } from "$lib/bindings/EqPreset";
 import type { OutputStatus } from "$lib/bindings/OutputStatus";
 import type { PlaySource } from "$lib/bindings/PlaySource";
 import type { RadioStatus } from "$lib/bindings/RadioStatus";
@@ -62,6 +63,18 @@ export const setKeepAbandoned = (enabled: boolean) => call("set_keep_abandoned",
 export const equalizerBands = () => call<number[]>("equalizer_bands");
 export const setEqualizerBands = (bands: number[]) => call("set_equalizer_bands", { bands });
 export const setEqualizerEnabled = (on: boolean) => call("set_equalizer_enabled", { on });
+
+/** Curves the user saved by name, oldest first; the built-ins are not among them. */
+export const listEqPresets = () => call<EqPreset[]>("list_eq_presets");
+/** Refused for an empty, too long, taken or built-in name, or a wrong band count. */
+export const saveEqPreset = (name: string, gains: number[]) =>
+  call<EqPreset>("save_eq_preset", { name, gains });
+export const renameEqPreset = (id: number, name: string) =>
+  call<EqPreset>("rename_eq_preset", { id, name });
+/** The current curve stays as it is, even when it is this preset's. */
+export const deleteEqPreset = (id: number) => call("delete_eq_preset", { id });
+/** Sets the current curve to the preset's; answers with the preset. */
+export const applyEqPreset = (id: number) => call<EqPreset>("apply_eq_preset", { id });
 
 export const outputStatus = () => call<OutputStatus>("output_status");
 /** `null` follows the system's default device. */

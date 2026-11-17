@@ -790,6 +790,98 @@ mod tests {
         .expect("a well-formed play");
     }
 
+    /// 0032 on a library that already has a saved curve, tags and playlists:
+    /// the presets start empty, and the current curve and everything else
+    /// stay as they were.
+    #[tokio::test]
+    async fn the_eq_presets_start_empty_and_nothing_else_changes_after_0032() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(
+                "sqlite::memory:"
+                    .parse::<sqlx::sqlite::SqliteConnectOptions>()
+                    .unwrap()
+                    .foreign_keys(true),
+            )
+            .await
+            .expect("in-memory database");
+
+        let mut earlier: Vec<String> = std::fs::read_dir("./migrations")
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().to_string())
+            .filter(|name| name.as_str() < "0032")
+            .collect();
+        earlier.sort();
+        for file in earlier {
+            let sql = std::fs::read_to_string(format!("./migrations/{file}")).unwrap();
+            sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+                .execute(&pool)
+                .await
+                .unwrap_or_else(|e| panic!("applying {file}: {e}"));
+        }
+
+        sqlx::raw_sql(
+            "INSERT INTO settings (key, value)
+             VALUES ('equalizerGains', '[6.0,5.0,4.0,2.0,0.0,0.0,0.0,0.0,0.0,0.5]'),
+                    ('equalizerEnabled', 'true');
+             INSERT INTO tags (name, name_key) VALUES ('Rock', 'rock');
+             INSERT INTO playlists (name, pin_position, description) VALUES ('Chill', 0, 'Evenings');",
+        )
+        .execute(&pool)
+        .await
+        .expect("seeding pre-migration rows");
+
+        let settings = "SELECT key, value FROM settings ORDER BY key";
+        let tags = "SELECT id, name, name_key FROM tags ORDER BY id";
+        let playlists = "SELECT id, name, pin_position, description FROM playlists ORDER BY id";
+        type PlaylistRow = (i64, String, Option<i64>, Option<String>);
+        let settings_before: Vec<(String, String)> =
+            sqlx::query_as(settings).fetch_all(&pool).await.unwrap();
+        let tags_before: Vec<(i64, String, String)> =
+            sqlx::query_as(tags).fetch_all(&pool).await.unwrap();
+        let playlists_before: Vec<PlaylistRow> =
+            sqlx::query_as(playlists).fetch_all(&pool).await.unwrap();
+
+        let sql = std::fs::read_to_string("./migrations/0032_eq_presets.sql").unwrap();
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&pool)
+            .await
+            .expect("0032 should apply to a populated database");
+
+        let settings_after: Vec<(String, String)> =
+            sqlx::query_as(settings).fetch_all(&pool).await.unwrap();
+        let tags_after: Vec<(i64, String, String)> =
+            sqlx::query_as(tags).fetch_all(&pool).await.unwrap();
+        let playlists_after: Vec<PlaylistRow> =
+            sqlx::query_as(playlists).fetch_all(&pool).await.unwrap();
+        assert_eq!(settings_before, settings_after, "0032 changed a setting, the curve included");
+        assert_eq!(tags_before, tags_after, "0032 changed a tag");
+        assert_eq!(playlists_before, playlists_after, "0032 changed a playlist");
+
+        let presets: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM eq_presets")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(presets, 0, "the presets start empty: none is made from the current curve");
+
+        // The table's own rule: one preset per name key.
+        sqlx::query("INSERT INTO eq_presets (name, name_key, gains) VALUES ('Night', 'night', '[]')")
+            .execute(&pool)
+            .await
+            .expect("a well-formed preset");
+        let taken = sqlx::query(
+            "INSERT INTO eq_presets (name, name_key, gains) VALUES ('NIGHT', 'night', '[]')",
+        )
+        .execute(&pool)
+        .await;
+        assert!(taken.is_err(), "a second preset with the same name key must be refused");
+        let created_at: i64 = sqlx::query_scalar("SELECT created_at FROM eq_presets")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(created_at > 0, "created_at defaults to now");
+    }
+
     /// Migration files are checksummed byte for byte, and an existing library
     /// refuses to open when an applied one no longer matches. Git on Windows
     /// rewrites line endings on checkout (`core.autocrlf`), which turned every

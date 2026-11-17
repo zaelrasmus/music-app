@@ -11,6 +11,7 @@ pub mod covers;
 pub mod download;
 pub mod download_dir;
 pub mod downloads;
+pub mod eq_presets;
 pub mod infer;
 pub mod library;
 pub mod loudness;
