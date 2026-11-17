@@ -1,12 +1,8 @@
 <script lang="ts">
     import WindowControls from "$components/window-controls.svelte";
     import ActivityButton from "$components/activity-button.svelte";
-    import { sidebar } from "$lib/sidebar.svelte";
     import { titlebar } from "$lib/titlebar.svelte";
     import { rightPanel } from "$lib/right-panel.svelte";
-    import PanelLeftIcon from "@lucide/svelte/icons/panel-left";
-    import PanelLeftCloseIcon from "@lucide/svelte/icons/panel-left-close";
-    import PanelLeftDashedIcon from "@lucide/svelte/icons/panel-left-dashed";
 
     /**
      * The window frame.
@@ -42,13 +38,6 @@
      * and the panel's empty header drags the window instead.
      */
 
-    const TOGGLE_LABELS = {
-        expanded: "Collapse sidebar to icons",
-        icons: "Hide sidebar",
-        hidden: "Show sidebar",
-    } as const;
-
-    const toggleLabel = $derived(TOGGLE_LABELS[sidebar.mode]);
 
     /** The activity button's width, held for it while it is absent. */
     const ACTIVITY_SLOT = 40;
@@ -69,28 +58,6 @@
         class="pointer-events-auto absolute inset-y-0 right-0"
         style:width="{rightPanel.raisedNow ? 0 : titlebar.pageRight}px"
     ></div>
-
-    <!--
-      The one control that has to live here. Hiding the sidebar removes every
-      other way to bring it back, so the toggle cannot live inside the thing it
-      hides. Its pill keeps the panel tabs' 28px at every bar height.
-    -->
-    <button
-        type="button"
-        class="text-titlebar-foreground hover:text-foreground hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 pointer-events-auto relative inline-grid h-full w-10 shrink-0 place-items-center transition-colors before:absolute before:inset-x-[3px] before:top-1/2 before:h-7 before:-translate-y-1/2 before:rounded-md before:transition-colors focus-visible:outline-none [&>svg]:relative"
-        aria-label={toggleLabel}
-        title="{toggleLabel}  (Ctrl+B)"
-        onclick={() => sidebar.cycle()}
-    >
-        {#if sidebar.mode === "expanded"}
-            <PanelLeftCloseIcon class="size-4" />
-        {:else if sidebar.mode === "icons"}
-            <PanelLeftDashedIcon class="size-4" />
-        {:else}
-            <PanelLeftIcon class="size-4" />
-        {/if}
-    </button>
-
     <div class="h-full flex-1"></div>
 
     <div class="pointer-events-auto relative flex shrink-0 items-stretch">

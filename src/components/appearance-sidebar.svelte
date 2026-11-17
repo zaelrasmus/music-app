@@ -9,14 +9,12 @@
     } from "$lib/sidebar.svelte";
     import PanelLeftIcon from "@lucide/svelte/icons/panel-left";
     import PanelLeftDashedIcon from "@lucide/svelte/icons/panel-left-dashed";
-    import EyeOffIcon from "@lucide/svelte/icons/eye-off";
     import { playlistStore } from "$lib/playlists.svelte";
 
     /** Settings → Appearance → Sidebar. */
     const MODES: { id: SidebarMode; label: string; icon: typeof PanelLeftIcon }[] = [
         { id: "expanded", label: "Expanded", icon: PanelLeftIcon },
         { id: "icons", label: "Icons only", icon: PanelLeftDashedIcon },
-        { id: "hidden", label: "Hidden", icon: EyeOffIcon },
     ];
 
     const DIRECTIONS: { id: SidebarDirection; label: string; description: string }[] = [
@@ -89,7 +87,7 @@
 
 <SettingsChoice
     label="Sidebar"
-    hint="Ctrl+B cycles it, and the edge drags"
+    hint="Ctrl+B switches it, and so does dragging its edge"
     choices={MODES}
     value={sidebar.mode}
     onchoose={(id) => sidebar.setMode(id)}

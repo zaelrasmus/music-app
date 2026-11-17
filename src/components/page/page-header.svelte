@@ -34,8 +34,6 @@
     const GAP = 16;
     /** The least free space the docked name shows in, px: "Library" and an ellipsis. */
     const NAME_ROOM = 72;
-    /** The title bar's sidebar toggle ends here, px from the window's left edge, and 8px of air past it. */
-    const TOGGLE_END = 44 + 8;
     /** The page's gutter, px (`px-8`). */
     const GUTTER = 32;
 
@@ -206,7 +204,8 @@
     const panelReserve = $derived(
         rightPanel.tabsPlace === "bar" && !rightPanel.floatingNow ? rightPanel.width : 0,
     );
-    const dockStart = $derived(Math.max(GUTTER, TOGGLE_END - titlebar.pageLeft));
+    // Nothing of the bar's lies over the page on the left: its arrows sit over the sidebar.
+    const dockStart = GUTTER;
     const dockEnd = $derived(
         Math.max(GUTTER, Math.max(titlebar.buttonsEnd + 12, panelReserve + GUTTER) - titlebar.pageRight),
     );

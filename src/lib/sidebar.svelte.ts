@@ -6,11 +6,14 @@ import type { PlaylistSort } from "$lib/bindings/PlaylistSort";
 /**
  * `expanded` — icons and labels, and the width is the user's to set.
  * `icons`    — a narrow rail; labels appear on hover.
- * `hidden`   — gone entirely, for when the track list is the only thing wanted.
+ *
+ * There was a third, `hidden`, until the rail made the 60px it saved not
+ * worth a sidebar with no way back on screen (sidebar-navigation S1); a
+ * saved `hidden` loads as `icons`.
  */
-export type SidebarMode = "expanded" | "icons" | "hidden";
+export type SidebarMode = "expanded" | "icons";
 
-const ORDER: SidebarMode[] = ["expanded", "icons", "hidden"];
+const MODES: SidebarMode[] = ["expanded", "icons"];
 
 /**
  * How the sidebar is drawn (Settings → Appearance → Sidebar icons).
@@ -103,8 +106,6 @@ class SidebarStore {
   resizing = $state(false);
   /** True for one transition after a drag crossed the threshold, so that mode change still animates. */
   snapping = $state(false);
-  /** The last mode that showed the sidebar: what `hidden` came from. */
-  lastVisible = $state<"expanded" | "icons">("expanded");
 
   direction = $state<SidebarDirection>("continuity");
   /** The chosen list, as saved; `effectiveShow` is the one that applies. */
@@ -132,7 +133,6 @@ class SidebarStore {
 
   /** The width the layout should actually use, whatever the mode. */
   get effectiveWidth() {
-    if (this.mode === "hidden") return 0;
     if (this.mode === "icons") return ICON_WIDTH;
     return this.width;
   }
@@ -170,8 +170,7 @@ class SidebarStore {
 
     // Validated rather than trusted: this file is on disk and editable, and a
     // bad value here is a sidebar the user cannot see or cannot shrink.
-    this.mode = ORDER.includes(mode) ? mode : "expanded";
-    if (this.mode !== "hidden") this.lastVisible = this.mode;
+    this.mode = MODES.includes(mode) ? mode : (mode as string) === "hidden" ? "icons" : "expanded";
     this.width = clamp(Number.isFinite(width) ? width : DEFAULT_WIDTH);
     this.direction = DIRECTIONS.includes(direction) ? direction : "continuity";
     this.playlistShow = PLAYLIST_SHOWS.includes(show) ? show : "pinned";
@@ -182,7 +181,6 @@ class SidebarStore {
 
   setMode(mode: SidebarMode) {
     this.mode = mode;
-    if (mode !== "hidden") this.lastVisible = mode;
     void writeSetting("sidebarMode", mode);
   }
 
@@ -261,20 +259,9 @@ class SidebarStore {
     })).filter((group) => group.items.length > 0);
   }
 
-  /** Cycles expanded → icons → hidden → expanded. */
-  cycle() {
-    const next = ORDER[(ORDER.indexOf(this.mode) + 1) % ORDER.length];
-    this.setMode(next);
-  }
-
-  /**
-   * Brings the sidebar back from wherever it is.
-   *
-   * `hidden` is the one mode with no visible affordance of its own, so
-   * something outside it has to be able to undo it.
-   */
-  reveal() {
-    if (this.mode === "hidden") this.setMode("expanded");
+  /** Ctrl+B: expanded ↔ icons. */
+  toggle() {
+    this.setMode(this.mode === "expanded" ? "icons" : "expanded");
   }
 
   /**
@@ -306,7 +293,6 @@ class SidebarStore {
   reset() {
     this.width = DEFAULT_WIDTH;
     this.mode = "expanded";
-    this.lastVisible = "expanded";
     void writeSetting("sidebarMode", this.mode);
     void writeSetting("sidebarWidth", this.width);
   }

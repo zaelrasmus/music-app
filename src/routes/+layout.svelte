@@ -121,7 +121,7 @@
 
 		if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key === "b") {
 			event.preventDefault();
-			sidebar.cycle();
+			sidebar.toggle();
 			return;
 		}
 

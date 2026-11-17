@@ -32,7 +32,7 @@
     import { onMount, untrack, type Component } from "svelte";
 
     /**
-     * The sidebar in three modes (expanded, icons, hidden), drawn one of two
+     * The sidebar in two modes (expanded, icons), drawn one of two
      * ways (Settings → Appearance → Sidebar icons). Ported from the design lab
      * (`design/src/screens/desktop/sidebar/AppSidebar.svelte`):
      *
@@ -59,8 +59,8 @@
      * icon opens a flyout with every playlist on hover, the pinned ones first
      * with pin toggles, and a click still goes to Playlists.
      *
-     * Foot: Settings, in the nav's row style; Ctrl+, opens it in every mode,
-     * hidden included. The cache meter shows above it only when the cache is
+     * Foot: Settings, in the nav's row style; Ctrl+, opens it in either mode.
+     * The cache meter shows above it only when the cache is
      * nearly full.
      *
      * Recently played is a nav row after Playlists, reversing refresh S39c:
@@ -149,7 +149,7 @@
     const wanted = $derived<ListSpec>(
         // Centered's rail hides the region, so it keeps the expanded list: nothing to swap.
         sidebar.direction === "continuity" &&
-            (sidebar.mode === "icons" || (sidebar.mode === "hidden" && sidebar.lastVisible === "icons"))
+            sidebar.mode === "icons"
             ? { show: sidebar.railShow, order: "pins", grouped: false }
             : menuSpec,
     );
@@ -202,12 +202,9 @@
 
     const settingsCurrent = $derived(nav.view === "settings");
 
-    const hidden = $derived(sidebar.mode === "hidden");
     const calm = $derived(sidebar.direction === "calm");
-    /** The rail's shape, kept while it hides from the rail so nothing reflows on the way out. */
-    const rail = $derived(sidebar.mode === "icons" || (hidden && sidebar.lastVisible === "icons"));
-    /** Tooltips and the flyout only while the rail is actually showing. */
-    const railShown = $derived(sidebar.mode === "icons");
+    /** The rail: labels clipped away, tooltips and the playlists flyout instead. */
+    const rail = $derived(sidebar.mode === "icons");
 
     // Motion. Reduced motion: no width animation and no glide, only a short fade.
     const ms = $derived(reducedMotion.current ? 0 : DURATION);
@@ -276,6 +273,8 @@
     let aside = $state<HTMLElement | null>(null);
     /** Drawn outside the clipping column, so it is not cut off at the rail's edge. */
     let tip = $state<{ text: string; y: number } | null>(null);
+    /** Where the label sits: beside the rail, or beside the resize edge. */
+    let tipX = $state(ICON_WIDTH - 2);
     /**
      * What the label last showed, and where. Kept after `tip` clears so the
      * label fades out in place: falling back to the top made it flash there
@@ -287,7 +286,7 @@
     let tipPinned = $state(false);
 
     function showTip(row: HTMLElement | null, text: string, pinned = false) {
-        if (!row || !aside || !railShown) {
+        if (!row || !aside || !rail) {
             tip = null;
             return;
         }
@@ -296,7 +295,36 @@
         tip = { text, y: r.top + r.height / 2 - a.top };
         tipText = text;
         tipY = tip.y;
+        tipX = ICON_WIDTH - 2;
         tipPinned = pinned;
+    }
+
+    // --- The resize edge's label (sidebar-navigation S2) ------------------
+    //
+    // The edge is the mouse's way to collapse and expand now that the title
+    // bar has no toggle, and it is invisible until touched: resting on it
+    // says what it does, beside the pointer.
+
+    const EDGE_TIP_DELAY = 1000;
+    let edgeTimer = 0;
+
+    function edgeEnter(event: PointerEvent) {
+        clearTimeout(edgeTimer);
+        if (sidebar.resizing || !aside) return;
+        const y = event.clientY - aside.getBoundingClientRect().top;
+        edgeTimer = window.setTimeout(() => {
+            if (sidebar.resizing) return;
+            tipText = rail ? "Drag to expand · Ctrl+B" : "Drag to resize · Ctrl+B";
+            tipY = y;
+            tipX = sidebar.effectiveWidth + 6;
+            tipPinned = false;
+            tip = { text: tipText, y };
+        }, EDGE_TIP_DELAY);
+    }
+
+    function edgeLeave() {
+        clearTimeout(edgeTimer);
+        if (tipX !== ICON_WIDTH - 2) tip = null;
     }
 
     // --- Resizing -----------------------------------------------------------
@@ -309,6 +337,7 @@
         // keeps the events coming to us instead of to whatever is underneath.
         handle?.setPointerCapture(event.pointerId);
         sidebar.resizing = true;
+        clearTimeout(edgeTimer);
         tip = null;
         closeFlyout(false);
         event.preventDefault();
@@ -375,7 +404,7 @@
     function openFlyout(asSticky: boolean, focus: boolean) {
         cancelOpen();
         clearTimeout(closeTimer);
-        if (!trigger || !aside || !railShown) return;
+        if (!trigger || !aside || !rail) return;
         const t = trigger.getBoundingClientRect();
         const a = aside.getBoundingClientRect();
         anchor = { top: t.top - a.top, bottom: t.bottom - a.top, right: t.right - a.left };
@@ -399,13 +428,13 @@
     }
 
     function playlistsKey(event: KeyboardEvent) {
-        if (!railShown || event.key !== "ArrowRight") return;
+        if (!rail || event.key !== "ArrowRight") return;
         event.preventDefault();
         openFlyout(true, true);
     }
 
     function playlistsHover(inside: boolean) {
-        if (!railShown) return;
+        if (!rail) return;
         if (inside) {
             clearTimeout(closeTimer);
             if (!flyoutOpen) {
@@ -486,7 +515,7 @@
             return;
         }
         // Ctrl+, (Cmd+, on a Mac), the desktop convention for preferences: it
-        // opens Settings with the sidebar in any mode, hidden included. Not
+        // opens Settings with the sidebar in either mode. Not
         // under the fullscreen player, which would hide the view it opens.
         if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key === ",") {
             if (fullscreen.open) return;
@@ -516,6 +545,7 @@
         clearTimeout(openTimer);
         clearTimeout(closeTimer);
         clearTimeout(swapTimer);
+        clearTimeout(edgeTimer);
     });
 </script>
 
@@ -528,8 +558,6 @@
     style:width="{sidebar.effectiveWidth}px"
     style:transition="width {widthMs}ms var(--ease-standard)"
     aria-label="Main"
-    aria-hidden={hidden}
-    inert={hidden}
 >
     <!-- The clip: the column inside keeps its expanded width while this one animates. -->
     <div class="absolute inset-0 overflow-hidden">
@@ -556,7 +584,7 @@
                             {labelOpacity}
                             labelMs={fadeMs}
                             spectrum={item.view === "library" && playingFrom === "library"}
-                            keyshortcuts={isPlaylists && railShown ? "ArrowRight" : undefined}
+                            keyshortcuts={isPlaylists && rail ? "ArrowRight" : undefined}
                             onclick={isPlaylists ? playlistsClick : () => nav.go(item.view)}
                             onhover={isPlaylists ? playlistsHover : undefined}
                             onkeydown={isPlaylists ? playlistsKey : undefined}
@@ -836,13 +864,14 @@
         onclose={closeMenu}
     />
 
-    <!-- The rail's label. A real element rather than `title`, which waits a
-         second and then renders in the OS's font; outside the clip. -->
+    <!-- The rail's label, and the resize edge's. A real element rather than
+         `title`, which waits a second and then renders in the OS's font;
+         outside the clip. -->
     <span
         class="bg-popover text-popover-foreground pointer-events-none absolute z-50 -translate-y-1/2 rounded-md border px-2 py-1 text-xs whitespace-nowrap shadow-md transition-opacity duration-control ease-standard"
-        style:left="{ICON_WIDTH - 2}px"
+        style:left="{tipX}px"
         style:top="{tipY}px"
-        style:opacity={railShown && tip ? 1 : 0}
+        style:opacity={tip && (rail || tipX !== ICON_WIDTH - 2) ? 1 : 0}
         role="tooltip"
     >
         {tipText}
@@ -855,49 +884,49 @@
         {/if}
     </span>
 
-    {#if !hidden}
-        <!--
-          The resize edge. Invisible until touched, and wider than the line it
-          appears to be so it can actually be grabbed.
+    <!--
+      The resize edge. Invisible until touched, and wider than the line it
+      appears to be so it can actually be grabbed.
 
-          Present in icons mode too, and not only for symmetry: a drag that
-          collapses the sidebar would otherwise unmount its own handle
-          mid-gesture, losing pointer capture and stranding `resizing` at true.
-          Keeping it mounted means one continuous drag can collapse and expand
-          again.
-        -->
-        <!--
-          The linter treats `separator` as non-interactive, which is true of the
-          decorative kind. This is the other kind: ARIA's window splitter, a
-          focusable separator with valuenow/valuemin/valuemax that is *required*
-          to be operable by keyboard. Both warnings describe the pattern being
-          implemented correctly.
-        -->
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-        <div
-            bind:this={handle}
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize sidebar"
-            aria-valuenow={sidebar.effectiveWidth}
-            aria-valuemin={MIN_WIDTH}
-            aria-valuemax={MAX_WIDTH}
-            tabindex="0"
-            class="group/handle absolute inset-y-0 right-0 z-20 w-1.5 cursor-col-resize touch-none focus-visible:outline-none"
-            onpointerdown={startResize}
-            onpointermove={moveResize}
-            onpointerup={endResize}
-            onpointercancel={endResize}
-            onkeydown={keyResize}
-            ondblclick={() => sidebar.reset()}
-        >
-            <span
-                class="bg-foreground absolute inset-y-0 right-0 w-[2px] opacity-0 transition-opacity duration-quick ease-standard group-hover/handle:opacity-40 group-focus-visible/handle:opacity-70
-                       {sidebar.resizing ? '!opacity-70' : ''}"
-            ></span>
-        </div>
-    {/if}
+      Present in icons mode too, and not only for symmetry: a drag that
+      collapses the sidebar would otherwise unmount its own handle
+      mid-gesture, losing pointer capture and stranding `resizing` at true.
+      Keeping it mounted means one continuous drag can collapse and expand
+      again.
+    -->
+    <!--
+      The linter treats `separator` as non-interactive, which is true of the
+      decorative kind. This is the other kind: ARIA's window splitter, a
+      focusable separator with valuenow/valuemin/valuemax that is *required*
+      to be operable by keyboard. Both warnings describe the pattern being
+      implemented correctly.
+    -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <div
+        bind:this={handle}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        aria-valuenow={sidebar.effectiveWidth}
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={MAX_WIDTH}
+        tabindex="0"
+        class="group/handle absolute inset-y-0 right-0 z-20 w-1.5 cursor-col-resize touch-none focus-visible:outline-none"
+        onpointerdown={startResize}
+        onpointermove={moveResize}
+        onpointerup={endResize}
+        onpointercancel={endResize}
+        onpointerenter={edgeEnter}
+        onpointerleave={edgeLeave}
+        onkeydown={keyResize}
+        ondblclick={() => sidebar.reset()}
+    >
+        <span
+            class="bg-foreground absolute inset-y-0 right-0 w-[2px] opacity-0 transition-opacity duration-quick ease-standard group-hover/handle:opacity-40 group-focus-visible/handle:opacity-70
+                   {sidebar.resizing ? '!opacity-70' : ''}"
+        ></span>
+    </div>
 </aside>
 
 <style>
