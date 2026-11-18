@@ -66,16 +66,13 @@ Each item names where it came from; the full context is in that document's
 
 - **The rail keeps the expanded list's choices.** User (2026-11-02): "if a
   change the order or the sort in expanded mode, and then i go with icons
-  mode, the configuration maintains." Today the Top rail always shows pinned
-  playlists in pin order, whatever Show and Sort say. Agreed to wait.
+  mode, the configuration maintains." In the lab the Top rail still shows
+  pinned playlists in pin order, whatever Show and Sort say. Agreed to wait.
   Done in the app (2026-11-17), still open in the design lab: the Top rail
   follows Show and Sort (Settings → Appearance), without the kind headings.
   A separate "Rail playlists" setting came first; user: "Ok, but that
   option is redundant with other settings dont you think?", so it went
   (`odd/tasks/sidebar-navigation.md`, L12).
-- **Pins need storage in the core** before the sidebar reaches the app: the
-  `Playlist` record (`src-tauri/core/src/playlists.rs`) has no pinned field.
-  The sort orders and the three kinds already exist in the data.
 
 ## Desktop UI port (`odd/tasks/desktop-ui-port.md`)
 

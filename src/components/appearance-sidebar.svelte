@@ -92,7 +92,7 @@
 
 <SettingsChoice
     label="Show playlists"
-    hint="in the sidebar, the icons rail included"
+    hint="in the sidebar, and Top's icons rail"
     choices={SHOWS}
     value={show}
     onchoose={(id) => sidebar.setPlaylistShow(id)}
@@ -108,9 +108,8 @@
 
 <SettingsChoice
     label="Group playlists"
-    hint="when showing all playlists; the rail lists them ungrouped"
+    hint="when showing all playlists; Top's rail lists them ungrouped"
     choices={GROUPS}
     value={sidebar.grouped ? "type" : "off"}
     onchoose={(id) => sidebar.setGrouped(id === "type")}
 />
-

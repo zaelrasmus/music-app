@@ -37,7 +37,7 @@ export type PlaylistShow = "pinned" | "all";
 export const PLAYLIST_SHOWS: PlaylistShow[] = ["pinned", "all"];
 
 /**
- * How the expanded sidebar orders its playlists: the core's playlist orders,
+ * How the sidebar (and Top's rail) orders its playlists: the core's playlist orders,
  * each in the direction it reads first, plus the order they were pinned in
  * (showing pinned only).
  */
