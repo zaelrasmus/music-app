@@ -52,10 +52,10 @@
      * playlist dont work, we can just to make it scrollable"). Expanded, the
      * section heading is a menu: the pinned ones or all of them (pinned first,
      * marked), sort them, group all of them by kind. Pinned with nothing
-     * pinned lists all, so the list is never empty. Top's rail shows the pins
-     * as covers in pin order, whatever the menu says, and then, if Settings →
-     * Appearance → Rail playlists says so, every other playlist in the
-     * expanded list's order (recently played for pin order). The rail's Playlists
+     * pinned lists all, so the list is never empty. Top's rail lists the same
+     * playlists in the same order, as covers, without the kind headings it
+     * has no room for: what the menu chose holds when the sidebar collapses
+     * (later.md, "The rail keeps the expanded list's choices"). The rail's Playlists
      * icon opens a flyout with every playlist on hover, the pinned ones first
      * with pin toggles, and a click still goes to Playlists.
      *
@@ -122,22 +122,19 @@
     const hasPins = $derived(playlistStore.playlists.some((playlist) => playlist.pinned));
 
     // The core sorts: a reload of the playlists (a new one, a play under
-    // "Recently played") or a new order asks again. Pin order needs no asking,
-    // unless Top's rail lists every playlist: its rest then needs `allOrder`,
-    // which is the expanded list's order whenever that one is not pin order.
+    // "Recently played") or a new order asks again. Pin order needs no asking.
     $effect(() => {
         void playlistStore.playlists;
-        const order = sidebar.railShow === "all" ? sidebar.allOrder : sidebar.effectiveOrder(hasPins);
+        const order = sidebar.effectiveOrder(hasPins);
         untrack(() => void sidebar.loadOrder(order));
     });
 
     // --- What the playlist region lists ------------------------------------
     //
-    // Expanded follows the menu; Top's rail shows the pins in pin order
-    // whatever the menu says, then the rest if Rail playlists is All. A change
-    // of list (a menu choice, the first pin,
-    // or Top collapsing to the rail) crossfades: out, swap, in. Pins changing
-    // inside the same list update in place.
+    // Both follow the menu; Top's rail drops the grouping, whose headings it
+    // has no room for. A change of list (a menu choice, the first pin, or a
+    // grouped list collapsing to the rail) crossfades: out, swap, in. Pins
+    // changing inside the same list update in place.
 
     type ListSpec = { show: PlaylistShow; order: PlaylistOrder; grouped: boolean };
 
@@ -148,10 +145,7 @@
     });
     const wanted = $derived<ListSpec>(
         // Centered's rail hides the region, so it keeps the expanded list: nothing to swap.
-        sidebar.direction === "continuity" &&
-            sidebar.mode === "icons"
-            ? { show: sidebar.railShow, order: "pins", grouped: false }
-            : menuSpec,
+        sidebar.direction === "continuity" && sidebar.mode === "icons" ? { ...menuSpec, grouped: false } : menuSpec,
     );
     const specKey = (spec: ListSpec) => `${spec.show} ${spec.order} ${spec.show === "all" && spec.grouped}`;
 

@@ -65,16 +65,6 @@
         { id: "created", label: "Date created", description: "The newest playlist comes first." },
     ]);
 
-    /** Top's rail (Sidebar icons → Top, in Icons only). */
-    const RAIL_SHOWS: { id: PlaylistShow; label: string; description: string }[] = [
-        { id: "pinned", label: "Pinned", description: "Only the playlists you pinned, in pin order." },
-        {
-            id: "all",
-            label: "All playlists",
-            description: "The pinned ones first, then every other playlist.",
-        },
-    ];
-
     const GROUPS: { id: "off" | "type"; label: string; description: string }[] = [
         { id: "off", label: "Off", description: "One list." },
         {
@@ -102,7 +92,7 @@
 
 <SettingsChoice
     label="Show playlists"
-    hint="in the expanded sidebar"
+    hint="in the sidebar, the icons rail included"
     choices={SHOWS}
     value={show}
     onchoose={(id) => sidebar.setPlaylistShow(id)}
@@ -110,7 +100,7 @@
 
 <SettingsChoice
     label="Sort playlists"
-    hint="in the expanded sidebar"
+    hint="in the sidebar"
     choices={ORDERS}
     value={sidebar.effectiveOrder(hasPins)}
     onchoose={(id) => sidebar.setPlaylistOrder(id)}
@@ -118,16 +108,9 @@
 
 <SettingsChoice
     label="Group playlists"
-    hint="when showing all playlists"
+    hint="when showing all playlists; the rail lists them ungrouped"
     choices={GROUPS}
     value={sidebar.grouped ? "type" : "off"}
     onchoose={(id) => sidebar.setGrouped(id === "type")}
 />
 
-<SettingsChoice
-    label="Rail playlists"
-    hint="in Icons only, with Top icons"
-    choices={RAIL_SHOWS}
-    value={sidebar.railShow}
-    onchoose={(id) => sidebar.setRailShow(id)}
-/>

@@ -132,3 +132,10 @@ gains back and forward arrows above the sidebar. Branch `feat/sidebar-navigation
   `text-foreground/20`. User: "for now im satisfied with the looks";
   committed as `4a3bbd5`. Each half is a 24x28 hit target (was 28px by the
   bar's height); independent verify: nothing blocking.
+- **L12** User: "btw the sidebar in mode icons i wanna also show all the
+  playlist with the pins playlist." That was the Rail playlists setting
+  (`aa276eb`); user: "Ok, but that option is redundant with other settings
+  dont you think?", then "yeah, do it". Rail playlists goes: Top's rail
+  follows Show playlists and Sort playlists, ungrouped (`menuSpec` with
+  `grouped: false`); a saved `sidebarRailPlaylists` is ignored. The pin
+  badges show whenever the rail lists all.
