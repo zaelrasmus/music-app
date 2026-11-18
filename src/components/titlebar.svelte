@@ -5,8 +5,6 @@
     import { rightPanel } from "$lib/right-panel.svelte";
     import { ICON_WIDTH } from "$lib/sidebar.svelte";
     import { backForward } from "$lib/back-forward.svelte";
-    import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
-    import ArrowRightIcon from "@lucide/svelte/icons/arrow-right";
 
     /**
      * The window frame.
@@ -26,9 +24,10 @@
      *
      * Every button on the bar is a 40px square (design/header-layout/
      * 02-one-grid-40.html); the window controls are wider, 44px, so their
-     * glyphs get more room between them; back and forward are 28px, so the
-     * pair fits over the sidebar's rail. The hover shape is a pill inset inside each
-     * button; the whole button is the hit area.
+     * glyphs get more room between them. The hover shape is a pill inset inside
+     * a button, or its whole height for the window controls; the whole button
+     * is the hit area. Back and forward are the exception: two 24px halves of
+     * one 48px control, so it fits over the sidebar's rail.
      *
      * Its height is the user's (Settings → Appearance → Title bar), grown to
      * fit a toolbar docked in it (`titlebar.height`, refresh S41a). Every page
@@ -48,17 +47,43 @@
     const ACTIVITY_SLOT = 40;
 </script>
 
-<!-- Dimmed and inert with nowhere to go, but kept in place. -->
-{#snippet arrow(label: string, enabled: boolean, onclick: () => void, Icon: typeof ArrowLeftIcon)}
+<!--
+  Back and forward: thin, wide arrows drawn here rather than Lucide's square
+  ones (in the spirit of Discord's), bare like the bar's other glyphs. Hovered,
+  an arrow nudges 2px the way it points; reduced motion keeps it still. Faded
+  and inert with nowhere to go, but kept in place.
+-->
+{#snippet arrow(label: string, enabled: boolean, onclick: () => void, direction: "back" | "forward")}
     <button
         type="button"
-        class="text-titlebar-foreground enabled:hover:text-foreground enabled:hover:before:bg-foreground/10 focus-visible:before:bg-foreground/10 pointer-events-auto relative inline-grid h-full w-7 shrink-0 place-items-center transition-colors before:absolute before:inset-x-0 before:top-1/2 before:h-7 before:-translate-y-1/2 before:rounded-md before:transition-colors focus-visible:outline-none disabled:opacity-40 [&>svg]:relative"
+        class="group/arrow text-foreground/60 enabled:hover:text-foreground focus-visible:ring-ring/50 disabled:text-foreground/20 grid h-full w-6 place-items-center rounded-md transition-colors focus-visible:ring-1 focus-visible:outline-none"
         aria-label={label}
         title={label}
         disabled={!enabled}
         {onclick}
     >
-        <Icon class="size-4" />
+        <svg
+            width="18"
+            height="12"
+            viewBox="0 0 18 12"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+            class="duration-quick ease-standard transition-transform {enabled
+                ? direction === 'back'
+                    ? 'motion-safe:group-hover/arrow:-translate-x-0.5'
+                    : 'motion-safe:group-hover/arrow:translate-x-0.5'
+                : ''}"
+        >
+            {#if direction === "back"}
+                <path d="M16.25 6H1.75M6.25 1.5 1.75 6l4.5 4.5" />
+            {:else}
+                <path d="M1.75 6h14.5M11.75 1.5 16.25 6l-4.5 4.5" />
+            {/if}
+        </svg>
     </button>
 {/snippet}
 
@@ -80,14 +105,16 @@
 
     <!--
       Back and forward, over the sidebar and never over the page (S3): a
-      28px pair centred over the rail's icon column, which is where the
+      48px control centred over the rail's icon column, which is where the
       expanded sidebar's icons sit too, so a mode change never moves them.
-      The box spans the rail from the window's edge, back out of the bar's
-      `pl-1`. Positioned, so it lies over the drag region under it.
+      The wrapper spans the rail from the window's edge, back out of the
+      bar's `pl-1`. Positioned, so it lies over the drag region under it.
     -->
-    <div class="relative -ml-1 flex shrink-0 justify-center" style:width="{ICON_WIDTH}px">
-        {@render arrow("Back (Alt+←)", backForward.canBack, () => backForward.back(), ArrowLeftIcon)}
-        {@render arrow("Forward (Alt+→)", backForward.canForward, () => backForward.forward(), ArrowRightIcon)}
+    <div class="relative -ml-1 flex shrink-0 items-center justify-center" style:width="{ICON_WIDTH}px">
+        <div class="pointer-events-auto flex h-7 w-12 items-stretch">
+            {@render arrow("Back (Alt+←)", backForward.canBack, () => backForward.back(), "back")}
+            {@render arrow("Forward (Alt+→)", backForward.canForward, () => backForward.forward(), "forward")}
+        </div>
     </div>
 
     <div class="h-full flex-1"></div>

@@ -22,9 +22,9 @@ gains back and forward arrows above the sidebar. Branch `feat/sidebar-navigation
   playlist page." and "In sidebar icons mode there's less space for the arrow
   and the sidebar toggle, and if you need to put the arrows in the title bar
   with the content, could destroy our design." Agreed:
-  - Two arrows, 28px each (56px), in the title bar above the sidebar column,
-    centred over the icon column in the rail and at the same place expanded;
-    never over the page.
+  - Two arrows, 24px halves of one 48px control, in the title bar above the
+    sidebar column, centred over the icon column in the rail and at the same
+    place expanded; never over the page. Their look follows L11.
   - Also the mouse's side buttons and Alt+← / Alt+→.
   - A step is a change of view or opening (or closing) a playlist; searching,
     sorting, filtering and scrolling are not steps. Views keep their state.
@@ -121,3 +121,12 @@ gains back and forward arrows above the sidebar. Branch `feat/sidebar-navigation
   loading. Left as they are: a failed open clears forward; the edge label
   keeps its text if the mode changes while it shows; a stale load still
   ends `loading` (as before).
+- **L11** User, with screenshots of the first arrows: "its overall good, But
+  the looks with the arrows icons its very very very off". A tinted box with
+  chevrons followed; user: "here's the looks, to be honest im not sure.
+  Especially when the sidebar is expanded", then: "I wanna have another idea,
+  more creative. Looking in discord for example, i can see the arrows are
+  more thin and rectangle." Now: thin, wide arrows drawn in the title bar
+  (18x12, stroke 1.5, small head), bare, `text-foreground/60`, hover full
+  colour and a 2px nudge the way the arrow points (motion-safe), unavailable
+  `text-foreground/20`. Uncommitted until the user has seen it.
