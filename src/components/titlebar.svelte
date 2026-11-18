@@ -26,8 +26,9 @@
      * 02-one-grid-40.html); the window controls are wider, 44px, so their
      * glyphs get more room between them. The hover shape is a pill inset inside
      * a button, or its whole height for the window controls; the whole button
-     * is the hit area. Back and forward are the exception: two 24px halves of
-     * one 48px control, so it fits over the sidebar's rail.
+     * is the hit area. Back and forward are the exception: bare arrows with
+     * no hover shape, two 24x28px halves of one 48px control, so it fits over
+     * the sidebar's rail.
      *
      * Its height is the user's (Settings → Appearance → Title bar), grown to
      * fit a toolbar docked in it (`titlebar.height`, refresh S41a). Every page

@@ -129,4 +129,6 @@ gains back and forward arrows above the sidebar. Branch `feat/sidebar-navigation
   more thin and rectangle." Now: thin, wide arrows drawn in the title bar
   (18x12, stroke 1.5, small head), bare, `text-foreground/60`, hover full
   colour and a 2px nudge the way the arrow points (motion-safe), unavailable
-  `text-foreground/20`. Uncommitted until the user has seen it.
+  `text-foreground/20`. User: "for now im satisfied with the looks";
+  committed as `4a3bbd5`. Each half is a 24x28 hit target (was 28px by the
+  bar's height); independent verify: nothing blocking.
