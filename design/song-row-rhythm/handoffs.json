@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "01-player-bar-columns.html",
+  "handoffs": {
+    "01-player-bar-columns.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-18T04:04:55.941Z",
+      "startedAt": "2026-11-18T04:05:23.941Z",
+      "implementedAt": "2026-11-18T04:14:51.881Z",
+      "note": "The playing track row mounts the player bar's RhythmBackdrop (same Rhythm setting and Fine-tune), clipped to its box, muted text lifted via the shared RHYTHM_TEXT_LIFT; one row at a time. Uncommitted; not yet seen in the running app."
+    }
+  }
+}

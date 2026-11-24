@@ -1,0 +1,10 @@
+{
+  "title": "Player bar rhythm",
+  "brief": "\"the next thing i wanna do is fix the bars when its currently playing. For example, why make the bars fade out when there's text? Looks very very off, not just that, we can edit the bar, not that rounded or make it outlined, that some ideas\" — player bar only (the sidebar bars may be deleted). Directions for the Rhythm spectrum bars behind the desktop player bar, without the holes erased behind text.",
+  "artboards": [
+    { "file": "01-today.html", "title": "Today (reference)", "tradeoff": "Text stays clear, but the soft holes erased behind the title and times make the bars look broken", "width": 1440, "height": 260 },
+    { "file": "02-low-crisp.html", "title": "Low and crisp", "tradeoff": "Calm, whole bars in the bottom third with 2px corners; less motion to feel, and the loudest peaks still pass behind the times", "width": 1440, "height": 260 },
+    { "file": "03-outlined.html", "title": "Outlined", "tradeoff": "Light, precise 1px outlines at today's height; the lines cross behind the title and times, so they must stay faint", "width": 1440, "height": 260 },
+    { "file": "05-columns.html", "title": "Columns (reference)", "tradeoff": "The reference's wide square columns with a dim fill and lit cap across the whole bar, nothing erased; the most presence behind the text, kept AA by lifting the bar's muted text to L 0.70, and the cap line still crosses glyphs", "width": 1440, "height": 260 }
+  ]
+}

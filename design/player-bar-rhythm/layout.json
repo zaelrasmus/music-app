@@ -1,0 +1,21 @@
+{
+  "arrangement": "free",
+  "positions": {
+    "01-today.html": {
+      "x": 0,
+      "y": 0
+    },
+    "02-low-crisp.html": {
+      "x": 1520,
+      "y": 0
+    },
+    "03-outlined.html": {
+      "x": 3040,
+      "y": 0
+    },
+    "05-columns.html": {
+      "x": 4551,
+      "y": 5
+    }
+  }
+}

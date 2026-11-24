@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Player bar rhythm · 01 Today (reference)</title>
+<style>
+  /* Dark theme tokens, src/routes/layout.css (.dark); Large scale, src/lib/player-bar.svelte.ts */
+  :root {
+    --background: oklch(0.115 0 0);
+    --foreground: oklch(0.97 0 0);
+    --muted: oklch(0.24 0 0);
+    --muted-foreground: oklch(0.63 0 0);
+    --accent: oklch(1 0 0 / 7%);
+    --border: oklch(1 0 0 / 10%);
+    --ring: oklch(0.98 0 0);
+    --radius: 0.625rem;
+    --font-sans: 'Inter Variable', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --pb-bar: 96px; --pb-cover: 64px; --pb-ghost: 40px; --pb-icon: 22px; --pb-play: 46px;
+    --pb-title: 15px; --pb-artist: 13px; --pb-time: 12px; --pb-time-box: 40px; --pb-volume: 120px;
+    --pb-gap-in: 6px; --pb-gap-text: 12px; --pb-gap-out: 28px; --pb-dot: 4px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1440px; height: 260px; overflow: hidden; }
+  body {
+    display: flex; flex-direction: column;
+    background: var(--background); color: var(--foreground);
+    font-family: var(--font-sans); -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  svg.i { width: var(--pb-icon); height: var(--pb-icon); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* Artboard chrome: caption and tuning, outside the player bar */
+  .lab { height: 36px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 16px; font-size: 11px; color: var(--muted-foreground); }
+  .lab .caption { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lab .caption b { color: var(--foreground); font-weight: 500; }
+  .tune { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+  .tune label { display: flex; align-items: center; gap: 6px; }
+  .tune input[type=range] { width: 60px; accent-color: var(--foreground); }
+  .tune output { min-width: 28px; color: var(--foreground); font-variant-numeric: tabular-nums; }
+  .chip { height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 11px; color: var(--foreground); }
+  .chip:hover { background: var(--accent); }
+  .status:empty { display: none; }
+
+  /* The last two rows of the library list, for context (src/components/track-row.svelte) */
+  .list { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 16px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 12px; border-radius: var(--radius); }
+  .row:hover { background: var(--accent); }
+  .num { width: 24px; margin-left: -6px; text-align: center; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .art { width: 40px; height: 40px; border-radius: 6px; flex-shrink: 0; }
+  .meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+  .meta .t { font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .a { font-size: 11px; line-height: 1.25; color: var(--muted-foreground); display: flex; align-items: center; gap: 6px; }
+  .dur { width: 48px; padding-right: 8px; text-align: right; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .badge { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; font-size: 10px; line-height: 15px; color: var(--muted-foreground); }
+  .badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* The player bar: Classic layout, Large size (96px) */
+  footer.bar { position: relative; isolation: isolate; height: var(--pb-bar); flex-shrink: 0; display: flex; align-items: center; gap: var(--pb-gap-out); padding: 0 16px; border-top: 1px solid oklch(1 0 0 / 6%); }
+  canvas.rhythm { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+  .now { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--pb-gap-text); }
+  .cover { width: var(--pb-cover); height: var(--pb-cover); border-radius: var(--radius); flex-shrink: 0;
+    background: radial-gradient(circle at 30% 28%, oklch(0.62 0.17 25), transparent 55%), linear-gradient(140deg, oklch(0.32 0.08 20), oklch(0.14 0.02 280)); }
+  .info { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+  .info .title { font-size: var(--pb-title); line-height: 1.25; font-weight: 500; border-radius: 4px; }
+  .info .title:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .info .artist { font-size: var(--pb-artist); line-height: 1.25; color: var(--muted-foreground); display: flex; align-items: center; gap: 6px; }
+  .center { width: 34rem; max-width: 45%; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .transport { display: flex; align-items: center; gap: var(--pb-gap-in); }
+  .ghost { position: relative; width: var(--pb-ghost); height: var(--pb-ghost); display: grid; place-items: center; border-radius: calc(var(--radius) * 0.8); color: var(--muted-foreground); transition: background-color 120ms, color 120ms; }
+  .ghost:hover, .ghost:focus-visible { background: var(--accent); color: var(--foreground); }
+  .ghost.on { color: var(--foreground); }
+  .ghost .dot { position: absolute; bottom: 2px; left: 50%; width: var(--pb-dot); height: var(--pb-dot); transform: translateX(-50%); border-radius: 50%; background: var(--foreground); }
+  .play { width: var(--pb-play); height: var(--pb-play); display: grid; place-items: center; border-radius: 50%; background: var(--foreground); color: var(--background); transition: transform 120ms; }
+  .play:hover { transform: scale(1.05); }
+  .play:active { transform: scale(0.95); }
+  .play svg { fill: currentColor; }
+  .seek { width: 100%; display: flex; align-items: center; gap: var(--pb-gap-text); }
+  .time { width: var(--pb-time-box); flex-shrink: 0; font-size: var(--pb-time); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .time.l { text-align: right; }
+  .scrub { position: relative; flex: 1; height: 16px; display: flex; align-items: center; }
+  .scrub .track { width: 100%; height: 4px; border-radius: 999px; background: var(--muted); overflow: hidden; }
+  .scrub .fill { height: 100%; border-radius: 999px; background: color-mix(in oklch, var(--foreground) 55%, transparent); }
+  .scrub .handle { position: absolute; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--foreground); transform: translateX(-50%); box-shadow: 0 1px 2px rgb(0 0 0 / 0.4); }
+  .scrub.compact { flex: none; width: var(--pb-volume); }
+  .scrub.compact .track { height: 3px; }
+  .right { flex: 1; min-width: 0; display: flex; justify-content: flex-end; }
+  .controls { display: flex; align-items: center; gap: var(--pb-gap-out); }
+  .group { display: flex; align-items: center; gap: var(--pb-gap-in); }
+
+  /* Today: the canvas's vertical mask, rhythm-backdrop.svelte:113 */
+  canvas.rhythm { -webkit-mask-image: linear-gradient(to top, black 0%, black 20%, transparent 58%); mask-image: linear-gradient(to top, black 0%, black 20%, transparent 58%); }
+</style>
+</head>
+<body>
+<header class="lab">
+  <p class="caption"><b>01 · Today (reference)</b> — holes erased behind text. Tradeoff: text stays clear, but the bars look broken.</p>
+  <div class="tune" role="group" aria-label="Tune this direction">
+    <label>Strength <input id="strength" type="range" min="0.04" max="0.24" step="0.01" value="0.09"><output for="strength" id="strengthOut">9%</output></label>
+    <label>Radius <input id="radius" type="range" min="0" max="8" step="1" value="4"><output for="radius" id="radiusOut">4px</output></label>
+    <button class="chip" id="toggle" type="button" aria-pressed="false">Show paused</button>
+    <button class="chip" id="copy" type="button">Copy as prompt</button>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </div>
+</header>
+
+<main class="list" aria-label="Library">
+  <div class="row">
+    <span class="num">41</span>
+    <span class="art" style="background:linear-gradient(135deg, oklch(0.55 0.12 250), oklch(0.2 0.04 260))" aria-hidden="true"></span>
+    <span class="meta"><span class="t">Unravel</span><span class="a">TK from Ling tosite sigure <span class="badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>YouTube</span></span></span>
+    <span class="dur">4:00</span>
+  </div>
+  <div class="row">
+    <span class="num">42</span>
+    <span class="art" style="background:linear-gradient(135deg, oklch(0.7 0.13 70), oklch(0.3 0.08 40))" aria-hidden="true"></span>
+    <span class="meta"><span class="t">Gurenge</span><span class="a">LiSA</span></span>
+    <span class="dur">3:59</span>
+  </div>
+</main>
+
+<footer class="bar" aria-label="Player">
+  <canvas class="rhythm" aria-hidden="true"></canvas>
+
+  <div class="now">
+    <button class="cover" type="button" aria-label="Track details" title="Track details"></button>
+    <div class="info" data-rhythm-quiet>
+      <button class="title" type="button" title="Track details">Dear My END</button>
+      <span class="artist">Link"0 <span class="badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>SoundCloud</span></span>
+    </div>
+  </div>
+
+  <div class="center">
+    <div class="transport">
+      <button class="ghost" type="button" aria-label="Shuffle" aria-pressed="false" title="Shuffle off"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></svg></button>
+      <button class="ghost" type="button" aria-label="Previous track" title="Previous"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></svg></button>
+      <button class="play" id="play" type="button" aria-label="Pause"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"></svg></button>
+      <button class="ghost" type="button" aria-label="Next track" title="Next"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg></button>
+      <button class="ghost on" type="button" aria-label="Repeat the playlist" aria-pressed="true" title="Repeat the playlist"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span class="dot" aria-hidden="true"></span></button>
+    </div>
+    <div class="seek">
+      <span class="time l" data-rhythm-quiet>0:00</span>
+      <div class="scrub" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="232" aria-valuenow="0" aria-valuetext="0:00 of 3:52"><div class="track"><div class="fill" style="width:0%"></div></div><div class="handle" style="left:0%"></div></div>
+      <span class="time" data-rhythm-quiet>3:52</span>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="controls">
+      <div class="group">
+        <button class="ghost" type="button" aria-label="Lyrics" aria-pressed="false" title="Lyrics  (Ctrl+L)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 8-9.04 9.06a2.82 2.82 0 1 0 3.98 3.98L16 12"/><circle cx="17" cy="7" r="5"/></svg></button>
+        <button class="ghost" type="button" aria-label="Queue" aria-pressed="false" title="Queue  (Ctrl+Q)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15V6"/><path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/><path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/></svg></button>
+      </div>
+      <div class="group">
+        <button class="ghost" type="button" aria-label="Mute" title="Mute"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
+        <div class="scrub compact" role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0.7" aria-valuetext="70%"><div class="track"><div class="fill" style="width:70%"></div></div></div>
+      </div>
+      <button class="ghost" type="button" aria-label="Fullscreen" title="Fullscreen  (F)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" x2="14" y1="3" y2="10"/><line x1="3" x2="10" y1="21" y2="14"/></svg></button>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // ---- Shared: a deterministic fake feed, and the backdrop's own ballistics ----
+  // rhythm-backdrop.svelte:40-47 (BARS, MAX, GAP, RADIUS, QUIET, FEATHER), BINS from visualizer-feed.ts:4
+  const BARS = 48, BINS = 64, GAP = 3, MAX = 0.55, QUIET = 0.8, FEATHER = 16;
+  const opts = { strength: 0.09, radius: 4 };
+
+  const canvas = document.querySelector('canvas.rhythm');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const level = new Float32Array(BARS);
+  const bins = new Float32Array(BINS);
+  let playing = true, active = 1, flat = false, raf = 0, last = 0;
+
+  const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+  /** 128 bpm: a kick on every beat, a snare on the off-beat, hats on eighths; bass heavy, treble quiet. */
+  function spectrum(t) {
+    const beat = 60 / 128;
+    const kick = Math.exp(-((t % beat) / beat) * 9);
+    const off = (t + beat / 2) % beat;
+    const snare = Math.exp(-(off / beat) * 12) * (Math.floor((t + beat / 2) / beat) % 2 ? 1 : 0.35);
+    const hat = Math.exp(-((t % (beat / 2)) / (beat / 2)) * 14);
+    for (let b = 0; b < BINS; b++) {
+      const x = b / (BINS - 1);
+      const tilt = 0.62 * Math.exp(-x * 3.2) + 0.08;
+      const wob = 0.55 + 0.45 * Math.sin(t * (1.3 + hash(b) * 3.1) + hash(b + 64) * 6.28) * Math.sin(t * (0.7 + hash(b + 128) * 1.9) + hash(b + 192) * 6.28);
+      let v = tilt * wob;
+      v += kick * Math.max(0, 1 - x * 5) * 0.55;
+      v += snare * Math.exp(-((x - 0.35) ** 2) / 0.02) * 0.28;
+      v += hat * Math.max(0, x - 0.6) * 0.18;
+      bins[b] = Math.min(1, Math.max(0, v));
+    }
+    return bins;
+  }
+
+  /** rhythm-backdrop.svelte:58-69: average the bins under each bar, lift the highs, fast up and slow down. */
+  function step(t, dt, settle) {
+    active += ((playing ? 1 : 0) - active) * Math.min(1, dt * 6);
+    if (settle) active = playing ? 1 : 0;
+    const f = spectrum(t);
+    let loudest = 0;
+    for (let i = 0; i < BARS; i++) {
+      const from = Math.floor((i * BINS) / BARS);
+      const to = Math.max(from + 1, Math.floor(((i + 1) * BINS) / BARS));
+      let sum = 0;
+      for (let b = from; b < to; b++) sum += f[b];
+      const x = i / (BARS - 1);
+      const target = Math.min(1, (sum / (to - from)) * (1 + 1.4 * x)) * active;
+      level[i] = settle ? target : level[i] + (target - level[i]) * Math.min(1, dt * (target > level[i] ? 18 : 4));
+      loudest = Math.max(loudest, level[i]);
+    }
+    return loudest;
+  }
+
+  function fit() {
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const w = Math.round(width * dpr), h = Math.round(height * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return { ctx, width, height, dpr };
+  }
+
+  function render() {
+    const { ctx, width, height, dpr } = fit();
+    ctx.clearRect(0, 0, width, height);
+    if (flat) return;
+    draw(ctx, width, height, dpr);
+  }
+
+  // ---- This direction: today's drawing, rhythm-backdrop.svelte:76-110 ----
+  function draw(ctx, width, height) {
+    const fg = getComputedStyle(canvas).getPropertyValue('--foreground').trim() || 'white';
+    ctx.fillStyle = fg;
+    ctx.globalAlpha = opts.strength;
+    const slot = width / BARS;
+    const bar = Math.max(1, slot - GAP);
+    const top = height * MAX;
+    ctx.beginPath();
+    for (let i = 0; i < BARS; i++) {
+      const h = level[i] * top;
+      if (h < 0.5) continue;
+      const r = Math.min(opts.radius, h, bar / 2);
+      ctx.roundRect(i * slot + GAP / 2, height - h, bar, h, [r, r, 0, 0]);
+    }
+    ctx.fill();
+
+    // The part being questioned: mostly erase the bars behind [data-rhythm-quiet], with soft sides.
+    ctx.globalCompositeOperation = 'destination-out';
+    const origin = canvas.getBoundingClientRect();
+    for (const el of canvas.parentElement.querySelectorAll('[data-rhythm-quiet]')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0) continue;
+      const left = r.left - origin.left - FEATHER;
+      const right = r.right - origin.left + FEATHER;
+      const fade = ctx.createLinearGradient(left, 0, right, 0);
+      const edge = Math.min(0.5, FEATHER / (right - left));
+      fade.addColorStop(0, 'rgba(0,0,0,0)');
+      fade.addColorStop(edge, 'black');
+      fade.addColorStop(1 - edge, 'black');
+      fade.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = QUIET;
+      ctx.fillStyle = fade;
+      ctx.fillRect(left, 0, right - left, height);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  function promptText() {
+    return `Player bar rhythm, keep today's look (reference): ${BARS} bars, gap ${GAP}px, rounded tops radius ${opts.radius}px, ` +
+      `max ${MAX * 100}% of the bar's height with the vertical mask (black to 20%, transparent at 58%), ` +
+      `foreground at ${Math.round(opts.strength * 100)}% alpha, and the bars erased at ${QUIET * 100}% behind [data-rhythm-quiet] text with ${FEATHER}px soft sides.`;
+  }
+
+  // ---- Loop, pause, reduced motion, tuning ----
+  function frame(now) {
+    raf = 0;
+    const t = now / 1000;
+    const dt = last ? Math.min(0.1, t - last) : 1 / 60;
+    last = t;
+    if (!document.hidden) {
+      const loudest = step(t, dt, false);
+      flat = loudest < 0.002;
+      render();
+      if (flat && !playing) { last = 0; return; }
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  function still() {
+    // Reduced motion: one frame, at a fixed moment of the fake song.
+    flat = step(7.31, 0, true) < 0.002;
+    render();
+  }
+
+  function start() {
+    if (reduce.matches) { cancelAnimationFrame(raf); raf = 0; still(); return; }
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+
+  const PLAY = '<polygon points="6 3 20 12 6 21 6 3" transform="translate(1 0)"/>';
+  const PAUSE = '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>';
+  const playBtn = document.getElementById('play');
+  const toggle = document.getElementById('toggle');
+  function setPlaying(next) {
+    playing = next;
+    playBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    playBtn.querySelector('svg').innerHTML = playing ? PAUSE : PLAY;
+    toggle.textContent = playing ? 'Show paused' : 'Show playing';
+    toggle.setAttribute('aria-pressed', String(!playing));
+    start();
+  }
+  playBtn.addEventListener('click', () => setPlaying(!playing));
+  toggle.addEventListener('click', () => setPlaying(!playing));
+
+  function bind(id, key, show) {
+    const input = document.getElementById(id), out = document.getElementById(id + 'Out');
+    const sync = () => { opts[key] = Number(input.value); out.textContent = show(opts[key]); if (reduce.matches || !raf) render(); };
+    input.addEventListener('input', sync);
+    sync();
+  }
+  bind('strength', 'strength', (v) => `${Math.round(v * 100)}%`);
+  bind('radius', 'radius', (v) => `${v}px`);
+
+  const status = document.getElementById('status');
+  document.getElementById('copy').addEventListener('click', async () => {
+    const text = promptText();
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const area = document.createElement('textarea');
+      area.value = text; document.body.append(area); area.select();
+      document.execCommand('copy'); area.remove();
+    }
+    status.textContent = 'Copied';
+    setTimeout(() => (status.textContent = ''), 1600);
+  });
+
+  reduce.addEventListener('change', start);
+  addEventListener('resize', () => { if (reduce.matches || !raf) render(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
+  setPlaying(true);
+</script>
+</body>
+</html>

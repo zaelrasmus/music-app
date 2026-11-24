@@ -1,0 +1,9 @@
+{
+  "title": "Song row rhythm",
+  "brief": "\"Its very good, now the next thing its the song row its currently playing. I remenber that this item its deferred. Now its the moment to put the bar in the song row currently playing\" — \"Show me directions first\"; \"Always while it plays\". Rhythm columns, in the player bar's approved square Columns style, inside the playing row of the desktop track lists (Library shown), settling flat when paused; nothing erased, no faded tops.",
+  "artboards": [
+    { "file": "01-player-bar-columns.html", "title": "Player bar columns", "tradeoff": "The bar's exact columns (pitch 44, gap 2, 2px cap, 58% high) driven by the same Rhythm setting and Fine-tune: one thing to tune and a perfect match, but loud for a dense list, and the row's muted text must be lifted to L 0.72 as the bar's", "width": 1440, "height": 420 },
+    { "file": "02-quiet-columns.html", "title": "Quiet columns", "tradeoff": "Same square columns, lower (40%) and dimmer (fill 6%, cap 30%): the row's muted text stays AA at its usual L 0.63 with nothing lifted, at the cost of a second strength setting and a softer beat", "width": 1440, "height": 420 },
+    { "file": "03-caps-only.html", "title": "Caps only", "tradeoff": "No fill, only a 2px square dash per column riding up and down: the most minimal and text-safe, the row's ground untouched between dashes, but the beat reads as thin lines and a dash still crosses the glyphs it passes", "width": 1440, "height": 420 }
+  ]
+}

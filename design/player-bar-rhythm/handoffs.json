@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "05-columns.html",
+  "handoffs": {
+    "05-columns.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-18T03:34:45.533Z",
+      "startedAt": "2026-11-18T03:35:23.696Z",
+      "implementedAt": "2026-11-18T03:44:39.823Z",
+      "note": "Columns in rhythm-backdrop.svelte (Strong = artboard defaults, Subtle quieter), muted text lifted while Rhythm shows, plus Settings → Appearance → Player bar → Fine-tune for all six values. Uncommitted; not yet seen in the running app."
+    }
+  }
+}

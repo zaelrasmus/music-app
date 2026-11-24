@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>Song row rhythm · 03 Caps only</title>
+<style>
+  /* Dark theme tokens, src/routes/layout.css (.dark) */
+  :root {
+    --background: oklch(0.115 0 0);
+    --foreground: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.63 0 0);
+    --accent: oklch(1 0 0 / 7%);
+    --border: oklch(1 0 0 / 10%);
+    --ring: oklch(0.98 0 0);
+    --signal: oklch(0.78 0.13 165);
+    --radius: 0.625rem;
+    --font-sans: 'Inter Variable', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    /* src/lib/adaptive.svelte.ts: the cover's vivid colour lifted to L >= 0.72, at intensity 100. Set from the script. */
+    --adaptive: oklch(0.74 0.15 158);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1440px; height: 420px; overflow: hidden; }
+  body {
+    display: flex; flex-direction: column;
+    background: var(--background); color: var(--foreground);
+    font-family: var(--font-sans); -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  ul { list-style: none; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  /* Artboard chrome: caption, readout and tuning, outside the list */
+  .lab { flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 16px 6px; font-size: 11px; color: var(--muted-foreground); border-bottom: 1px solid oklch(1 0 0 / 6%); }
+  .lab .caption { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lab .caption b { color: var(--foreground); font-weight: 500; }
+  .tune { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .tune label { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .tune input[type=range] { width: 56px; accent-color: var(--foreground); }
+  .tune output { min-width: 30px; color: var(--foreground); font-variant-numeric: tabular-nums; }
+  .pill { flex-shrink: 0; height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 11px; color: var(--foreground); }
+  .pill:hover { background: var(--accent); }
+  .seg { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .seg .opts { display: flex; border: 1px solid var(--border); border-radius: 999px; padding: 1px; }
+  .seg .opts button { height: 20px; padding: 0 9px; border-radius: 999px; font-size: 11px; color: var(--muted-foreground); }
+  .seg .opts button[aria-pressed="true"] { background: oklch(1 0 0 / 14%); color: var(--foreground); }
+  .seg .opts button:hover { color: var(--foreground); }
+  .check { flex-shrink: 0; color: var(--foreground); font-variant-numeric: tabular-nums; }
+  .check.low { color: oklch(0.8 0.14 70); }
+  .push { margin-left: auto; }
+  .status:empty { display: none; }
+
+  /* A slice of the Library list, sorted by Date added with its detail column (src/components/track-row.svelte;
+     the page's px-5 from src/components/page-shell.svelte). Seven 64px rows (ROW_HEIGHT, src/lib/virtual.svelte.ts),
+     centred, so the playing row sits in the middle and the first and last run off the edges as in a scrolled list. */
+  main.list { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; padding: 0 20px; }
+  .rows { display: flex; flex-direction: column; flex-shrink: 0; }
+  .row { position: relative; border-radius: var(--radius); transition: background-color 150ms; }
+  .row:not(.current):hover { background: color-mix(in oklab, var(--foreground) 4%, transparent); }
+  .row:has(:focus-visible) { box-shadow: 0 0 0 2px var(--ring); }
+  /* The current row: bg-foreground/[0.055]; here also its own stacking context and clip, so the columns stay inside its rounded box */
+  .row.current { background: color-mix(in oklab, var(--foreground) 5.5%, transparent); isolation: isolate; overflow: hidden; }
+  canvas.rhythm { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+  .inner { display: flex; align-items: center; gap: 12px; padding: 0 16px 0 12px; }
+  .main { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; padding: 12px 0; text-align: left; }
+  .main:focus-visible { outline: none; }
+  .cover { position: relative; flex-shrink: 0; width: 40px; height: 40px; border-radius: calc(var(--radius) * 0.8); overflow: hidden; }
+  .cover .over { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.55); color: #fff; opacity: 0; transition: opacity 150ms; }
+  .row:hover .cover .over, .row:has(:focus-visible) .cover .over, .row.current .cover .over { opacity: 1; }
+  .cover .over svg { width: 16px; height: 16px; fill: currentColor; }
+  .text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 3px; }
+  .title { font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.current .title { font-weight: 500; }
+  .artist { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.25; color: var(--muted-foreground); }
+  .artist .who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { display: inline-flex; flex-shrink: 0; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: var(--muted-foreground); }
+  .badge.saved { border-color: color-mix(in oklab, var(--signal) 40%, transparent); color: var(--signal); }
+  .badge.offline { border-color: color-mix(in oklab, var(--signal) 25%, transparent); color: color-mix(in oklab, var(--signal) 80%, transparent); }
+  .badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .tags { display: flex; flex-shrink: 0; align-items: center; gap: 4px; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; max-width: 14rem; padding: 1px 8px; border: 1px solid transparent; border-radius: 999px; font-size: 11px; font-weight: 500; background: color-mix(in oklch, var(--foreground) 6%, transparent); color: var(--muted-foreground); }
+  .tag i { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .more { font-size: 11px; color: var(--muted-foreground); }
+  .detail { flex-shrink: 0; width: 112px; margin-left: 12px; text-align: right; font-size: 12px; line-height: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .slot { flex-shrink: 0; display: grid; align-items: center; justify-items: end; width: 48px; height: 32px; margin-left: 8px; }
+  .slot > * { grid-area: 1 / 1; }
+  .dur { padding-right: 8px; font-size: 12px; line-height: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; transition: opacity 150ms; }
+  .row:hover .dur { opacity: 0; }
+  .menu { display: grid; place-items: center; width: 32px; height: 32px; border-radius: calc(var(--radius) * 0.8); color: var(--muted-foreground); opacity: 0; transition: opacity 150ms; }
+  .row:hover .menu, .menu:focus-visible { opacity: 1; }
+  .menu:hover { background: var(--accent); color: var(--foreground); }
+  .menu svg { width: 16px; height: 16px; fill: currentColor; }
+
+  /* The playing mark on the cover, src/components/playing-bars.svelte, in the adaptive colour with Accents */
+  .pbars { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+  .pbars i { display: block; width: 2px; height: 35%; border-radius: 999px; background: currentColor; }
+  .pbars[data-animate="true"] i { animation: bounce 900ms ease-in-out infinite alternate; animation-delay: var(--delay); }
+  @keyframes bounce { from { height: 25%; } to { height: var(--peak); } }
+  @media (prefers-reduced-motion: reduce) { .pbars i { animation: none !important; height: var(--peak) !important; } }
+
+  /* This direction: no fill, so nothing sits under the text but a 2px dash; no lift, the row keeps its L 0.63 muted text. */
+</style>
+</head>
+<body>
+<header class="lab">
+  <p class="caption" id="caption" title=""><b>03 · Caps only</b> — no fill: each column is only its 2px lit top, a square dash riding up and down to 58% of the row. Tradeoff: the most minimal and text-safe (the row's ground is untouched between dashes), but the beat reads as thin lines, and a dash still crosses the glyphs it passes.</p>
+  <div class="tune" role="group" aria-label="Tune this direction">
+    <div class="seg" role="group" aria-labelledby="presetLabel">
+      <span id="presetLabel">Playing row</span>
+      <span class="opts" id="presets">
+        <button type="button" data-preset="subtle" aria-pressed="true">Subtle</button>
+        <button type="button" data-preset="strong" aria-pressed="false">Strong</button>
+      </span>
+    </div>
+    <div class="seg" role="group" aria-labelledby="colourLabel">
+      <span id="colourLabel">Colour</span>
+      <span class="opts" id="colours">
+        <button type="button" data-colour="accent" aria-pressed="true">Accent</button>
+        <button type="button" data-colour="mono" aria-pressed="false">Mono</button>
+      </span>
+    </div>
+    <span class="check push" id="check" title="Contrast of the playing row's artist, badge, date and time over the row, and where a dash crosses them"></span>
+    <button class="pill" id="toggle" type="button" aria-pressed="false">Show paused</button>
+    <button class="pill" id="copy" type="button">Copy as prompt</button>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </div>
+  <div class="tune" role="group" aria-label="Fine-tune">
+    <label>Pitch <input id="pitch" type="range" min="24" max="64" step="1"><output for="pitch" id="pitchOut"></output></label>
+    <label>Gap <input id="gap" type="range" min="0" max="4" step="0.5"><output for="gap" id="gapOut"></output></label>
+    <label>Dash <input id="cap" type="range" min="1" max="3" step="0.5"><output for="cap" id="capOut"></output></label>
+    <label>Dash strength <input id="capStrength" type="range" min="0.20" max="0.80" step="0.05"><output for="capStrength" id="capStrengthOut"></output></label>
+    <label>Height <input id="height" type="range" min="0.30" max="0.70" step="0.01"><output for="height" id="heightOut"></output></label>
+  </div>
+</header>
+
+<main class="list" aria-label="Library">
+  <ul class="rows" id="rows"></ul>
+</main>
+
+<script>
+  // ---- The list: realistic rows of the user's library, sorted by Date added (src/components/library/when.ts `ago`) ----
+  const TRACKS = [
+    { title: 'Unravel', artist: 'TK from Ling tosite sigure', badge: 'youtube', added: '2 days ago', dur: '4:00', cover: [250, 0.55, 0.12] },
+    { title: 'Gurenge', artist: 'LiSA', badge: 'offline', added: '4 days ago', dur: '3:59', cover: [55, 0.7, 0.13], tags: [['anime', 25]] },
+    { title: 'KICK BACK', artist: 'Kenshi Yonezu', badge: 'youtube', added: '6 days ago', dur: '3:13', cover: [20, 0.6, 0.16], tags: [['anime', 25], ['gym', 300], ['2022', 90]] },
+    { title: 'Dear My END', artist: 'Link"0', badge: 'soundcloud', added: '9 days ago', dur: '3:52', current: true, tags: [['night drive', 200], ['hardstyle', 330]] },
+    { title: 'Idol', artist: 'YOASOBI', badge: 'saved', added: '2 weeks ago', dur: '3:33', cover: [340, 0.62, 0.15], tags: [['anime', 25]] },
+    { title: 'Blue Bird', artist: 'Ikimonogakari', badge: null, added: '3 weeks ago', dur: '3:38', cover: [225, 0.6, 0.1] },
+    { title: 'Cry Baby', artist: 'Official HIGE DANdism', badge: 'youtube', added: '5 weeks ago', dur: '4:01', cover: [5, 0.5, 0.09] },
+  ];
+  const ICONS = {
+    cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    offline: '<path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/>',
+    saved: '<path d="M12 2v8"/><path d="m16 6-4 4-4-4"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 18h.01"/><path d="M10 18h.01"/>',
+  };
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const icon = (paths) => `<svg viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+  function badge(kind) {
+    if (kind === 'youtube') return `<span class="badge" title="Streams from YouTube; needs internet">${icon(ICONS.cloud)}YouTube</span>`;
+    if (kind === 'soundcloud') return `<span class="badge" title="Streams from SoundCloud; needs internet">${icon(ICONS.cloud)}SoundCloud</span>`;
+    if (kind === 'offline') return `<span class="badge offline" title="Kept from an earlier play on YouTube, so it works offline. May be removed to free space.">${icon(ICONS.offline)}offline</span>`;
+    if (kind === 'saved') return `<span class="badge saved" title="Saved to disk from YouTube. Yours to keep — plays offline until you delete it.">${icon(ICONS.saved)}saved</span>`;
+    return '';
+  }
+  function tags(list = []) {
+    if (!list.length) return '';
+    const shown = list.slice(0, 2).map(([name, hue]) => `<span class="tag"><i style="background:oklch(0.7 0.15 ${hue})" aria-hidden="true"></i>${esc(name)}</span>`).join('');
+    const hidden = list.slice(2);
+    return `<div class="tags">${shown}${hidden.length ? `<span class="more" title="${esc(hidden.map(([n]) => n).join(', '))}">+${hidden.length}</span>` : ''}</div>`;
+  }
+  const PBARS = '<span class="pbars" data-animate="true" aria-hidden="true"><i style="--delay:0ms;--peak:100%"></i><i style="--delay:-160ms;--peak:60%"></i><i style="--delay:-320ms;--peak:85%"></i></span>';
+  const PLAY = icon('<polygon points="6 3 20 12 6 21 6 3"/>');
+  const DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/><circle cx="5" cy="12" r="1.6"/></svg>';
+  // The playing row's cover: a teal-green, so the adaptive colour the columns take is believably its own.
+  const CURRENT_COVER = 'radial-gradient(circle at 30% 28%, oklch(0.68 0.15 158), transparent 55%), linear-gradient(140deg, oklch(0.36 0.08 165), oklch(0.14 0.03 220))';
+  document.getElementById('rows').innerHTML = TRACKS.map((t) => {
+    const cover = t.current ? CURRENT_COVER : `linear-gradient(135deg, oklch(${t.cover[1]} ${t.cover[2]} ${t.cover[0]}), oklch(0.2 0.04 ${t.cover[0] + 15}))`;
+    return `<li><div class="row${t.current ? ' current' : ''}">
+      ${t.current ? '<canvas class="rhythm" aria-hidden="true"></canvas>' : ''}
+      <div class="inner">
+        <button class="main" type="button" aria-label="${t.current ? 'Pause' : 'Play'} ${esc(t.title)}"${t.current ? ' id="rowPlay"' : ''}>
+          <span class="cover" style="background:${cover}"><span class="over" aria-hidden="true">${t.current ? PBARS : PLAY}</span></span>
+          <span class="text"><span class="title" title="${esc(t.title)}">${esc(t.title)}</span><span class="artist"><span class="who">${esc(t.artist)}</span>${badge(t.badge)}</span></span>
+        </button>
+        ${tags(t.tags)}
+        <span class="detail" title="Added ${t.added}">${t.added}</span>
+        <span class="slot"><span class="dur">${t.dur}</span><button class="menu" type="button" aria-label="More actions for ${esc(t.title)}">${DOTS}</button></span>
+      </div>
+    </div></li>`;
+  }).join('');
+
+  // ---- Shared: a deterministic fake feed, and the backdrop's own ballistics ----
+  // BINS from visualizer-feed.ts; the column count and slot as rhythm-backdrop.svelte:57-60 and :93.
+  const BINS = 64, MAX_COLUMNS = 128, MIN_COLUMNS = 4;
+  // The row's own strength: RHYTHM_PRESETS' pitch, height and 2px cap (src/lib/player-bar.svelte.ts:69-72) with no body;
+  // gap 4 rather than 2, so neighbouring dashes at the same height still read as separate.
+  const PRESETS = {
+    subtle: { pitch: 44, gap: 4, height: 0.58, cap: 2, capStrength: 0.40 },
+    strong: { pitch: 44, gap: 4, height: 0.58, cap: 2, capStrength: 0.60 },
+  };
+  const opts = { colour: 'accent', ...PRESETS.subtle };
+  // The muted text: the row's own, unlifted (layout.css .dark --muted-foreground).
+  const TEXT_L = 0.63;
+
+  // The cover's colour as adaptive.svelte.ts publishes it, and backdropGain at intensity 100:
+  // the alphas are the accent's; Mono (the foreground) draws at alpha / GAIN, as rhythm-backdrop.svelte:85 does.
+  const ACCENT = { l: 0.74, c: 0.15, h: 158 };
+  // A very light cover's adaptive colour, the case that made the bar lift to 0.72 rather than 0.70.
+  const LIGHT_ACCENT = { l: 0.95, c: 0.03, h: 90 };
+  const GAIN = 2;
+  document.documentElement.style.setProperty('--adaptive', `oklch(${ACCENT.l} ${ACCENT.c} ${ACCENT.h})`);
+
+  const canvas = document.querySelector('canvas.rhythm');
+  const row = document.querySelector('.row.current');
+  const pbars = row.querySelector('.pbars');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const level = new Float32Array(MAX_COLUMNS);
+  const bins = new Float32Array(BINS);
+  let playing = true, active = 1, flat = false, raf = 0, last = 0;
+
+  const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+  /** 128 bpm: a kick on every beat, a snare on the off-beat, hats on eighths; bass heavy, treble quiet. */
+  function spectrum(t) {
+    const beat = 60 / 128;
+    const kick = Math.exp(-((t % beat) / beat) * 9);
+    const off = (t + beat / 2) % beat;
+    const snare = Math.exp(-(off / beat) * 12) * (Math.floor((t + beat / 2) / beat) % 2 ? 1 : 0.35);
+    const hat = Math.exp(-((t % (beat / 2)) / (beat / 2)) * 14);
+    for (let b = 0; b < BINS; b++) {
+      const x = b / (BINS - 1);
+      const tilt = 0.62 * Math.exp(-x * 3.2) + 0.08;
+      const wob = 0.55 + 0.45 * Math.sin(t * (1.3 + hash(b) * 3.1) + hash(b + 64) * 6.28) * Math.sin(t * (0.7 + hash(b + 128) * 1.9) + hash(b + 192) * 6.28);
+      let v = tilt * wob;
+      v += kick * Math.max(0, 1 - x * 5) * 0.55;
+      v += snare * Math.exp(-((x - 0.35) ** 2) / 0.02) * 0.28;
+      v += hat * Math.max(0, x - 0.6) * 0.18;
+      bins[b] = Math.min(1, Math.max(0, v));
+    }
+    return bins;
+  }
+
+  /** rhythm-backdrop.svelte:57-60: about one column every `pitch` px, the row's width split evenly. */
+  const columns = () => Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, Math.round(canvas.clientWidth / Math.max(1, opts.pitch))));
+
+  /** rhythm-backdrop.svelte:63-72: average the bins under each column, lift the highs, fast up and slow down. */
+  function step(t, dt, settle) {
+    active += ((playing ? 1 : 0) - active) * Math.min(1, dt * 6);
+    if (settle) active = playing ? 1 : 0;
+    const f = spectrum(t);
+    const n = columns();
+    let loudest = 0;
+    for (let i = 0; i < n; i++) {
+      const from = Math.min(BINS - 1, Math.floor((i * BINS) / n));
+      const to = Math.min(BINS, Math.max(from + 1, Math.floor(((i + 1) * BINS) / n)));
+      let sum = 0;
+      for (let b = from; b < to; b++) sum += f[b];
+      const x = n > 1 ? i / (n - 1) : 0;
+      const target = Math.min(1, (sum / (to - from)) * (1 + 1.4 * x)) * active;
+      level[i] = settle ? target : level[i] + (target - level[i]) * Math.min(1, dt * (target > level[i] ? 18 : 4));
+      loudest = Math.max(loudest, level[i]);
+    }
+    return loudest;
+  }
+
+  function fit() {
+    const dpr = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    const w = Math.round(width * dpr), h = Math.round(height * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return { ctx, width, height, dpr };
+  }
+
+  function render() {
+    const { ctx, width, height, dpr } = fit();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (flat) return;
+    draw(ctx, width, height, dpr);
+  }
+
+  // ---- This direction: rhythm-backdrop.svelte:82-111 without the body pass; each column is only its cap, a square dash ----
+  function draw(ctx, width, height, dpr) {
+    const style = getComputedStyle(canvas);
+    const accent = opts.colour === 'accent';
+    ctx.fillStyle = (accent ? style.getPropertyValue('--adaptive') : style.getPropertyValue('--foreground')).trim() || 'white';
+    const gain = accent ? 1 : 1 / GAIN;
+    const H = canvas.height;
+    const top = height * opts.height * dpr;
+    const capH = Math.max(1, Math.round(opts.cap * dpr));
+    const n = columns();
+    const slot = (width / n) * dpr;
+    const dashes = new Path2D();
+    for (let i = 0; i < n; i++) {
+      const h = Math.round(level[i] * top);
+      if (h < 1) continue;
+      const x0 = Math.round(i * slot);
+      const x1 = Math.round((i + 1) * slot - opts.gap * dpr);
+      if (x1 <= x0) continue;
+      // The dash's top is where the column's would be; a quiet column's dash rests on the bottom edge.
+      dashes.rect(x0, H - Math.max(h, capH), x1 - x0, capH);
+    }
+    ctx.globalAlpha = opts.capStrength * gain;
+    ctx.fill(dashes);
+    ctx.globalAlpha = 1;
+  }
+
+  // ---- Legibility: the playing row's muted text over a column, in the sRGB the canvas blends in ----
+  function oklchToSrgb({ l: L, c: C, h }) {
+    const a = C * Math.cos((h * Math.PI) / 180), b = C * Math.sin((h * Math.PI) / 180);
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const lin = [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+    return lin.map((v) => { v = Math.min(1, Math.max(0, v)); return v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055; });
+  }
+  const luminance = (c) => { const [r, g, b] = c.map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (x, y) => { const a = luminance(x), b = luminance(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  const mix = (ink, alpha, under) => ink.map((v, i) => v * alpha + under[i] * (1 - alpha));
+  const FG = { l: 0.97, c: 0, h: 0 };
+  // The row's ground: the background under the current row's tint (bg-foreground/[0.055]).
+  const ROW = mix(oklchToSrgb(FG), 0.055, oklchToSrgb({ l: 0.115, c: 0, h: 0 }));
+  const check = document.getElementById('check');
+  function legibility() {
+    const accent = opts.colour === 'accent';
+    const gain = accent ? 1 : 1 / GAIN;
+    const text = oklchToSrgb({ l: TEXT_L, c: 0, h: 0 });
+    const ink = oklchToSrgb(accent ? ACCENT : FG);
+    // No fill: between the dashes the text sits on the row's own ground.
+    const r = ratio(text, ROW);
+    const dash = ratio(text, mix(ink, opts.capStrength * gain, ROW));
+    const light = ratio(text, mix(oklchToSrgb(LIGHT_ACCENT), opts.capStrength, ROW));
+    check.textContent = `Muted text (L ${TEXT_L.toFixed(2)}) over the row ${r.toFixed(1)}:1 · ${r >= 4.5 ? 'AA' : 'below AA'} (no fill) · where a dash crosses ${dash.toFixed(1)}:1` +
+      (accent ? ` (very light cover ${light.toFixed(1)}:1)` : '');
+    check.classList.toggle('low', r < 4.5);
+    return r;
+  }
+
+  function promptText() {
+    const accent = opts.colour === 'accent';
+    const preset = presetName();
+    return `Song row rhythm, direction "Caps only": while a track is current, draw rhythm dashes inside the playing track row (src/components/track-row.svelte), ` +
+      `with rhythm-backdrop.svelte's levels and ballistics but no column body (${preset ? `the ${preset} strength` : 'fine-tuned'}): ` +
+      `one dash every ${opts.pitch}px with a ${opts.gap}px gap, ${opts.cap}px tall, square, edges snapped to device pixels, its top where the column's top would be ` +
+      `(at most ${Math.round(opts.height * 100)}% of the row's height; a quiet column's dash rests on the bottom edge), ` +
+      `at ${Math.round(opts.capStrength * 100)}% alpha of ${accent ? '--adaptive, times backdropGain / 2, or the foreground at half with no adaptive colour' : 'the foreground, at half'}. ` +
+      `The canvas sits behind the row's content (the row becomes isolate and overflow-hidden, so the dashes stay inside its rounded-lg box; the focus ring is a box-shadow and is not clipped). ` +
+      `Nothing masked or erased; paused, the dashes settle and disappear; with reduced motion, none. ` +
+      `A separate setting, Settings → Appearance → Player bar → Playing row: Off / Subtle (dash 40%) / Strong (dash 60%). ` +
+      `The row's muted text is not lifted: with no fill it stays on the row's own ground (${legibility().toFixed(1)}:1); only the dash crosses glyphs.`;
+  }
+
+  // ---- Loop, pause, reduced motion, tuning ----
+  function frame(now) {
+    raf = 0;
+    const t = now / 1000;
+    const dt = last ? Math.min(0.1, t - last) : 1 / 60;
+    last = t;
+    if (!document.hidden) {
+      const loudest = step(t, dt, false);
+      flat = loudest < 0.002;
+      render();
+      if (flat && !playing) { last = 0; return; }
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  function still() {
+    // Reduced motion: one frame, at a fixed moment of the fake song (flat when paused).
+    flat = step(7.31, 0, true) < 0.002;
+    render();
+  }
+
+  function start() {
+    if (reduce.matches) { cancelAnimationFrame(raf); raf = 0; still(); return; }
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+
+  const rowPlay = document.getElementById('rowPlay');
+  const toggle = document.getElementById('toggle');
+  function setPlaying(next) {
+    playing = next;
+    rowPlay.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} Dear My END`);
+    // playing-bars.svelte: frozen, not removed, while paused.
+    pbars.dataset.animate = String(playing);
+    toggle.textContent = playing ? 'Show paused' : 'Show playing';
+    toggle.setAttribute('aria-pressed', String(!playing));
+    start();
+  }
+  rowPlay.addEventListener('click', () => setPlaying(!playing));
+  toggle.addEventListener('click', () => setPlaying(!playing));
+
+  const redraw = () => { if (reduce.matches) still(); else if (!raf) render(); };
+
+  const pct = (v) => `${Math.round(v * 100)}%`;
+  const px = (v) => `${v}px`;
+  const SLIDERS = { pitch: px, gap: px, cap: px, capStrength: pct, height: pct };
+  function show(key) {
+    document.getElementById(key).value = String(opts[key]);
+    document.getElementById(key + 'Out').textContent = SLIDERS[key](opts[key]);
+  }
+  function presetName() {
+    return Object.keys(PRESETS).find((name) => Object.keys(SLIDERS).every((key) => Math.abs(PRESETS[name][key] - opts[key]) < 1e-6)) || null;
+  }
+  function syncPresets() {
+    const name = presetName();
+    for (const b of document.querySelectorAll('#presets button')) b.setAttribute('aria-pressed', String(b.dataset.preset === name));
+  }
+  for (const key of Object.keys(SLIDERS)) {
+    show(key);
+    document.getElementById(key).addEventListener('input', (e) => {
+      opts[key] = Number(e.target.value);
+      show(key); syncPresets(); legibility(); redraw();
+    });
+  }
+  for (const b of document.querySelectorAll('#presets button')) {
+    b.addEventListener('click', () => {
+      Object.assign(opts, PRESETS[b.dataset.preset]);
+      for (const key of Object.keys(SLIDERS)) show(key);
+      syncPresets(); legibility(); redraw();
+    });
+  }
+  for (const b of document.querySelectorAll('#colours button')) {
+    b.addEventListener('click', () => {
+      opts.colour = b.dataset.colour;
+      for (const other of document.querySelectorAll('#colours button')) other.setAttribute('aria-pressed', String(other === b));
+      // playing-bars.svelte: the adaptive colour with Accents, the inherited white otherwise.
+      pbars.style.color = opts.colour === 'accent' ? 'var(--adaptive)' : '';
+      legibility(); redraw();
+    });
+  }
+  pbars.style.color = 'var(--adaptive)';
+  document.getElementById('caption').title = document.getElementById('caption').textContent;
+
+  const status = document.getElementById('status');
+  document.getElementById('copy').addEventListener('click', async () => {
+    const text = promptText();
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const area = document.createElement('textarea');
+      area.value = text; document.body.append(area); area.select();
+      document.execCommand('copy'); area.remove();
+    }
+    status.textContent = 'Copied';
+    setTimeout(() => (status.textContent = ''), 1600);
+  });
+
+  reduce.addEventListener('change', start);
+  addEventListener('resize', redraw);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
+  legibility();
+  setPlaying(true);
+</script>
+</body>
+</html>
