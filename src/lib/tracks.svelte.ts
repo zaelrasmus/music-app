@@ -130,8 +130,9 @@ class TrackStore {
    * Returns as soon as it is queued, not when it is on disk. The command used
    * to run the whole download and only then come back, which meant a row that
    * sat spinning for a minute with no way to see why or what else was waiting.
-   * The activity panel in the titlebar is where that lives now, so a click
-   * here is a request rather than a wait.
+   * The row shows the download while it runs (`isDownloading`) and a failure
+   * arrives as a notification (`downloads`), so a click here is a request
+   * rather than a wait.
    */
   async download(trackId: number) {
     await downloads.queueTrack(trackId);

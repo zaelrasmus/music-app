@@ -42,7 +42,8 @@ class TitlebarStore {
 
   /**
    * What a toolbar docked at the bar's right end keeps clear, px from the
-   * window's right edge: the bar's own buttons. Measured by the bar.
+   * window's right edge: the window controls, the only buttons at the bar's
+   * right end since the downloads button went. Measured by the bar.
    */
   buttonsEnd = $state(0);
 

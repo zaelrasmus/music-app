@@ -1,6 +1,5 @@
 <script lang="ts">
     import WindowControls from "$components/window-controls.svelte";
-    import ActivityButton from "$components/activity-button.svelte";
     import { titlebar } from "$lib/titlebar.svelte";
     import { rightPanel } from "$lib/right-panel.svelte";
     import { ICON_WIDTH } from "$lib/sidebar.svelte";
@@ -22,13 +21,18 @@
      * maximise on those same regions, which is the gesture people reach for
      * without being told.
      *
-     * Every button on the bar is a 40px square (design/header-layout/
-     * 02-one-grid-40.html); the window controls are wider, 44px, so their
-     * glyphs get more room between them. The hover shape is a pill inset inside
-     * a button, or its whole height for the window controls; the whole button
-     * is the hit area. Back and forward are the exception: bare arrows with
-     * no hover shape, two 24x28px halves of one 48px control, so it fits over
-     * the sidebar's rail.
+     * The bar's only buttons are back and forward, at the left, and the
+     * window controls, at the right. The downloads button that sat left of
+     * the window controls is gone, and with it the 40px kept for it whether
+     * it showed or not: "I suppose that space ocuppy the download icon
+     * right? [...] actually, i was thinking in delete the download button
+     * completely". A failed download is a toast now (`downloads.svelte.ts`).
+     *
+     * The window controls are 44px wide each, so their glyphs get room
+     * between them; their hover shape is their whole height and the whole
+     * button is the hit area. Back and forward are bare arrows with no hover
+     * shape, two 24x28px halves of one 48px control, so it fits over the
+     * sidebar's rail.
      *
      * Its height is the user's (Settings → Appearance → Title bar), grown to
      * fit a toolbar docked in it (`titlebar.height`, refresh S41a). Every page
@@ -42,10 +46,6 @@
      * there (refresh S41d): the strip lets the pointer through to its tabs,
      * and the panel's empty header drags the window instead.
      */
-
-
-    /** The activity button's width, held for it while it is absent. */
-    const ACTIVITY_SLOT = 40;
 </script>
 
 <!--
@@ -120,22 +120,16 @@
 
     <div class="h-full flex-1"></div>
 
-    <div class="pointer-events-auto relative flex shrink-0 items-stretch">
-        <!-- Only present while there is something to report. -->
-        <ActivityButton />
-    </div>
-
     <!--
-      Measured for what a docked toolbar keeps clear (`titlebar.buttonsEnd`),
-      plus the activity button's slot whether it shows or not, so a download
-      starting never moves the toolbar.
+      Measured for what a docked toolbar and a raised right panel keep clear
+      (`titlebar.buttonsEnd`): the window controls' width and nothing more.
 
       Only the window's buttons: the theme lives in Settings → Appearance,
       which gives the right panel's tabs room in this row (port L15).
     -->
     <div
         class="pointer-events-auto relative flex shrink-0 items-stretch"
-        bind:clientWidth={null, (width) => (titlebar.buttonsEnd = (width ?? 0) + ACTIVITY_SLOT)}
+        bind:clientWidth={null, (width) => (titlebar.buttonsEnd = width ?? 0)}
     >
         <WindowControls />
     </div>
