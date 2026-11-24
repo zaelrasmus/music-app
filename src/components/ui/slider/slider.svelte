@@ -7,8 +7,15 @@
 		value = $bindable(),
 		orientation = "horizontal",
 		class: className,
+		thumbLabel,
+		valueText,
 		...restProps
-	}: WithoutChildrenOrChild<SliderPrimitive.RootProps> = $props();
+	}: WithoutChildrenOrChild<SliderPrimitive.RootProps> & {
+		/** The thumb's accessible name: the thumb is what has `role="slider"`, not the root. */
+		thumbLabel?: string;
+		/** How a value reads aloud ("58%" rather than "0.58"). */
+		valueText?: (value: number) => string;
+	} = $props();
 </script>
 
 <!--
@@ -45,6 +52,8 @@ get along, so we shut typescript up by casting `value` to `never`.
 			<SliderPrimitive.Thumb
 				data-slot="slider-thumb"
 				index={thumb.index}
+				aria-label={thumbLabel}
+				aria-valuetext={valueText && typeof thumb.value === "number" ? valueText(thumb.value) : undefined}
 				class="size-4 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden block shrink-0 select-none disabled:pointer-events-none disabled:opacity-50"
 			/>
 		{/each}

@@ -14,11 +14,10 @@
     import { trackStore, type Track } from "$lib/tracks.svelte";
         import { cacheStore } from "$lib/cache.svelte";
     import { fullscreen } from "$lib/fullscreen/fullscreen.svelte";
-    import { reducedMotion } from "$lib/fullscreen/motion.svelte";
     import { abLoop } from "$lib/ab-loop.svelte";
     import { waveform } from "$lib/waveform.svelte";
     import { extras } from "$lib/extras.svelte";
-    import { playerBar } from "$lib/player-bar.svelte";
+    import { playerBar, RHYTHM_TEXT_LIFT } from "$lib/player-bar.svelte";
     import { adaptive } from "$lib/adaptive.svelte";
     import { formatCountdown, sleepStore } from "$lib/sleep.svelte";
     import ListMusicIcon from "@lucide/svelte/icons/list-music";
@@ -265,8 +264,14 @@
             cancelAnimationFrame(frame);
         };
     });
-    /** Reduced motion turns the backdrop off whatever is stored: a pulsing bar is the motion opted out of. */
-    const rhythm = $derived(reducedMotion.current ? "off" : playerBar.rhythm);
+    /**
+     * Reduced motion turns the backdrop off whatever is stored: a pulsing bar
+     * is the motion opted out of. So does Show rhythm in → Song row, leaving
+     * the bar exactly as with Rhythm off.
+     */
+    const rhythm = $derived(playerBar.barRhythm);
+    /** Over the rhythm columns, the seek and volume tracks' empty part: a translucent foreground line instead of `bg-muted`. */
+    const track = $derived(rhythm !== "off" ? "color-mix(in oklch, var(--foreground) 28%, transparent)" : undefined);
 
     /** Ghost buttons in the transport row; the play button is separate. */
     const ghost =
@@ -315,7 +320,7 @@
                 class="size-(--pb-cover) rounded-lg"
             />
         </button>
-        <div class="flex min-w-0 flex-col items-start gap-0.5" data-rhythm-quiet>
+        <div class="flex min-w-0 flex-col items-start gap-0.5">
             <button
                 type="button"
                 class="max-w-full truncate rounded-sm text-left text-(length:--pb-title) leading-tight font-medium underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
@@ -368,7 +373,7 @@
         <div class="bg-muted grid size-(--pb-cover) shrink-0 place-items-center rounded-lg">
             <ListMusicIcon class="text-muted-foreground size-(--pb-glyph)" />
         </div>
-        <div class="flex min-w-0 flex-col gap-0.5" data-rhythm-quiet>
+        <div class="flex min-w-0 flex-col gap-0.5">
             <span class="text-muted-foreground truncate text-(length:--pb-title) leading-tight">
                 Loading track details…
             </span>
@@ -377,7 +382,7 @@
         <div class="bg-muted grid size-(--pb-cover) shrink-0 place-items-center rounded-lg">
             <ListMusicIcon class="text-muted-foreground size-(--pb-glyph)" />
         </div>
-        <span class="text-muted-foreground truncate text-(length:--pb-title)" data-rhythm-quiet>Nothing playing</span>
+        <span class="text-muted-foreground truncate text-(length:--pb-title)">Nothing playing</span>
     {/if}
 {/snippet}
 
@@ -488,7 +493,7 @@
 -->
 {#snippet seekRow()}
     {#if showWave}
-        <span class="{time} flex flex-col items-end leading-none" data-rhythm-quiet>
+        <span class="{time} flex flex-col items-end leading-none">
             <span>{formatTime(player.displaySecs)}</span>
             <span class="invisible mt-0.5 text-(length:--pb-remain)" aria-hidden="true">−0:00</span>
         </span>
@@ -510,7 +515,7 @@
             onCommit={(v) => player.commitScrub(v)}
         />
 
-        <span class="{time} flex flex-col items-start leading-none" data-rhythm-quiet>
+        <span class="{time} flex flex-col items-start leading-none">
             <span>{formatTime(totalSecs)}</span>
             <span class="text-muted-foreground/70 mt-0.5 text-(length:--pb-remain) whitespace-nowrap">
                 <span class="sr-only">Remaining </span>−{formatTime(Math.max(totalSecs - player.displaySecs, 0))}
@@ -522,7 +527,7 @@
 {/snippet}
 
 {#snippet seekLine()}
-    <span class="{time} text-right" data-rhythm-quiet>
+    <span class="{time} text-right">
         {formatTime(player.displaySecs)}
     </span>
 
@@ -537,11 +542,12 @@
         loop={extras.abLoop ? abLoop.points : null}
         loopPending={extras.abLoop ? abLoop.pending : null}
         {fill}
+        {track}
         onScrub={(v) => player.scrubTo(v)}
         onCommit={(v) => player.commitScrub(v)}
     />
 
-    <span class={time} data-rhythm-quiet>
+    <span class={time}>
         {formatTime(totalSecs)}
     </span>
 {/snippet}
@@ -595,7 +601,7 @@
         >
             <MoonIcon class="size-3.5" />
             {#if sleepTimeShown}
-                <span class="text-(length:--pb-time) whitespace-nowrap tabular-nums" data-rhythm-quiet aria-hidden="true">
+                <span class="text-(length:--pb-time) whitespace-nowrap tabular-nums" aria-hidden="true">
                     {sleepStore.endOfTrack
                         ? "end of track"
                         : sleepStore.endOfQueue
@@ -684,6 +690,7 @@
         label="Volume"
         valueText="{Math.round(volume * 100)}%"
         {fill}
+        {track}
         onScrub={(v) => player.previewVolume(v)}
         onCommit={(v) => player.setVolume(v)}
     />
@@ -729,12 +736,16 @@
   stays under the controls and over the window, and the waveform's tooltip
   rises over the view above, the lyrics overlay (z-20) included. The
   fullscreen player (z-40) still covers it.
+
+  While the rhythm columns show, they sit behind the text, so the bar's muted
+  text (artist, times, idle icons) is lifted to stay AA over a column
+  (`RHYTHM_TEXT_LIFT`, shared with the playing song row).
 -->
 <footer
     bind:this={footer}
     class="relative z-30 flex h-(--pb-bar) shrink-0 items-center gap-(--pb-gap-out) px-4 {layout === 'edge'
         ? ''
-        : 'border-border/60 border-t'}"
+        : 'border-border/60 border-t'} {rhythm !== 'off' ? RHYTHM_TEXT_LIFT : ''}"
     style:--pb-bar="{scale.bar}px"
     style:--pb-cover="{scale.cover}px"
     style:--pb-ghost="{scale.ghost}px"
@@ -754,7 +765,7 @@
     style:--pb-split="{scale.split}px"
     style:--pb-remain="{scale.remain}px"
 >
-    <!-- Ambient: the cover's colour as a faint light from the cover, behind everything, the rhythm bars included. -->
+    <!-- Ambient: the cover's colour as a faint light from the cover, behind everything, the rhythm columns included. -->
     {#if wash && washX !== null}
         <div
             class="pointer-events-none absolute inset-0 -z-10"
@@ -763,9 +774,9 @@
         ></div>
     {/if}
 
-    <!-- Before the controls, so it sits behind them (over the wash); 9% / 16% of the foreground. -->
+    <!-- Before the controls, so it sits behind them (over the wash): square columns, a dim fill and a lit cap. -->
     {#if rhythm !== "off"}
-        <RhythmBackdrop strength={rhythm === "strong" ? 0.16 : 0.09} />
+        <RhythmBackdrop look={playerBar.look} />
     {/if}
 
     {#if layout === "inline"}
@@ -801,7 +812,6 @@
             <!-- The line carries no times of its own; they sit by the transport, small. -->
             <span
                 class="text-muted-foreground shrink-0 text-(length:--pb-time) whitespace-nowrap tabular-nums"
-                data-rhythm-quiet
             >
                 {formatTime(player.displaySecs)} / {formatTime(totalSecs)}
             </span>

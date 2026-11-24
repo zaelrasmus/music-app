@@ -116,6 +116,13 @@ the feature document's `## Resume here` and its `## Log` (L-numbers).
   60-90 lines in `track-row.svelte` and `playing-bars.svelte`, plus 30-50
   for a shared rhythm canvas on `src/lib/visualizer-hub.svelte.ts`. No
   core work. (L14)
+  The rhythm behind the playing row is done (2026-11-18). User: "Now its
+  the moment to put the bar in the song row currently playing", "Always
+  while it plays": the player bar's own columns
+  (`design/song-row-rhythm/01-player-bar-columns.html`), one Rhythm
+  setting and Fine-tune for both, the row's muted text lifted as the
+  bar's. Still waiting: playing bars that follow the music, tags hiding by
+  the row's width, the "+N" at weight 500, the row's motion timing.
 - **The playlist page's look values.** User (2026-11-15): "i wanna that
   the pending looks keeps deffered for now". Built as provisional
   constants in `src/components/playlist/playlist-look.ts`, each with its

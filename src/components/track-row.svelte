@@ -1,3 +1,36 @@
+<script module lang="ts">
+    import { RHYTHM_PRESETS, type RhythmLook } from "$lib/player-bar.svelte";
+
+    /**
+     * The one row drawing the rhythm columns, across every list in the window.
+     * A track can be listed twice (history logs every play), and each row
+     * holding a backdrop would be a canvas and a frame loop apiece; the first
+     * row of the playing track to claim it draws, the others wait for it to go.
+     */
+    const rhythmRow = $state<{ holder: symbol | null }>({ holder: null });
+
+    /**
+     * The row's own fixed design, quieter than the bar's: user, "i kinda wan
+     * the bars in the song row more quiter ... The height very similar in
+     * how's the bar its in the lab", then "just the fine-tuning config
+     * affects to the bar in the player bar. In the song row using a constant
+     * design", then "make the rythm bars in song row always subtle". So
+     * neither Fine-tune nor Subtle/Strong reaches the row: it is always the
+     * Subtle design below, and only Off (or Show rhythm in) turns it off.
+     *
+     * The design lab's row drew at most 60% of the row at 6% (Subtle) without
+     * adaptive colour. The backdrop draws a look's fill at half without
+     * adaptive colour, so the row takes 0.8 of the preset's fill (Subtle
+     * 0.15 -> 6%), the lit top the lab never had at 0.6 of the preset's, and
+     * the lab's height; pitch, gap and the top line's thickness are the
+     * preset's.
+     */
+    function rowOf(look: RhythmLook): RhythmLook {
+        return { ...look, height: 0.6, fill: look.fill * 0.8, capAlpha: look.capAlpha * 0.6 };
+    }
+    const ROW_LOOK: RhythmLook = rowOf(RHYTHM_PRESETS.subtle);
+</script>
+
 <script lang="ts">
     import { Input } from "$components/ui/input";
     import { autoScrollTowards, stopAutoScroll } from "$lib/autoscroll.svelte";
@@ -9,6 +42,8 @@
     import TagChip from "$components/tag-chip.svelte";
     import CoverArt from "$components/cover-art.svelte";
     import PlayingBars from "$components/playing-bars.svelte";
+    import RhythmBackdrop from "$components/player-bar/rhythm-backdrop.svelte";
+    import { playerBar, RHYTHM_TEXT_LIFT } from "$lib/player-bar.svelte";
     import { coverSeed } from "$lib/cover";
     import { adaptive } from "$lib/adaptive.svelte";
     import { cacheStore } from "$lib/cache.svelte";
@@ -135,6 +170,34 @@
 
     const isCurrent = $derived(player.isCurrent(track.id));
     const isPlaying = $derived(isCurrent && player.state === "playing");
+
+    /**
+     * The player bar's rhythm columns behind this row while its track plays
+     * or is paused (paused, they settle flat), quieter than the bar's and
+     * fixed (`ROW_LOOK`): Rhythm on and Show rhythm in including the song row
+     * (`rowRhythmOn`) turn them on; Subtle/Strong and Fine-tune do not reach
+     * them. Read from the track, not the element, so a virtualised list
+     * that hands this row another track moves them.
+     */
+    const wantsRhythm = $derived(
+        isCurrent && player.state !== "stopped" && playerBar.rowRhythmOn,
+    );
+    const rhythmKey = Symbol("rhythm row");
+    const showsRhythm = $derived(wantsRhythm && rhythmRow.holder === rhythmKey);
+
+    // Claims the columns when they are free; tracks `holder` so a waiting row
+    // takes them over once the holder lets go.
+    $effect(() => {
+        if (wantsRhythm && rhythmRow.holder === null) rhythmRow.holder = rhythmKey;
+    });
+
+    // Lets go when this row stops wanting them, or unmounts.
+    $effect(() => {
+        if (!wantsRhythm) return;
+        return () => {
+            if (rhythmRow.holder === rhythmKey) rhythmRow.holder = null;
+        };
+    });
     const tags = $derived(tagStore.forTrack(track.id));
     const missing = $derived(track.state === "missing");
 
@@ -225,7 +288,8 @@
     class="group/row has-[:focus-visible]:ring-ring relative rounded-lg transition-colors has-[:focus-visible]:ring-2
            {reorder?.over ? 'bg-accent ring-foreground/25 ring-1' : ''}
            {selected ? 'bg-primary/10 ring-primary/30 ring-1' : ''}
-           {isCurrent ? 'bg-foreground/[0.055]' : 'hover:bg-foreground/[0.04]'}"
+           {isCurrent ? 'bg-foreground/[0.055]' : 'hover:bg-foreground/[0.04]'}
+           {showsRhythm ? `isolate overflow-hidden ${RHYTHM_TEXT_LIFT}` : ''}"
     class:opacity-50={missing}
     draggable={reorder?.enabled ? "true" : "false"}
     ondragstart={(e) => {
@@ -273,6 +337,16 @@
         menuOpen = true;
     }}
 >
+    <!--
+      The rhythm columns, first so they sit behind everything. While they show
+      the row is its own stacking context, clipped to its rounded box, and its
+      muted text is lifted as the bar's is. The focus ring is a box-shadow, so
+      the clip leaves it whole.
+    -->
+    {#if showsRhythm}
+        <RhythmBackdrop look={ROW_LOOK} />
+    {/if}
+
     <div class="flex items-center gap-3 pr-4 pl-3">
         {#if selectable && selection.active}
             <!--

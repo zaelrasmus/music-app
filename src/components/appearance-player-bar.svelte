@@ -4,7 +4,14 @@
     import SchematicInline from "$components/player-bar/schematic-inline.svelte";
     import SchematicEdge from "$components/player-bar/schematic-edge.svelte";
     import SchematicSplit from "$components/player-bar/schematic-split.svelte";
-    import { playerBar, type PlayerLayout, type PlayerRhythm, type PlayerSize } from "$lib/player-bar.svelte";
+    import AppearanceRhythmTune from "$components/appearance-rhythm-tune.svelte";
+    import {
+        playerBar,
+        type PlayerLayout,
+        type PlayerRhythm,
+        type PlayerRhythmIn,
+        type PlayerSize,
+    } from "$lib/player-bar.svelte";
     import { extras } from "$lib/extras.svelte";
     import { waveform } from "$lib/waveform.svelte";
     import { player } from "$lib/player.svelte";
@@ -81,23 +88,63 @@
             label: "Off",
             description: reducedMotion.current
                 ? "Off while your system asks for reduced motion; your choice comes back when it stops asking."
-                : "No bars, and no audio analysis.",
+                : "No columns in the bar or the playing song's row, no bars in the sidebar, and no audio analysis.",
         },
         {
             id: "subtle",
             label: "Subtle",
-            description: "Soft spectrum bars rise behind the bar with the music, kept away from its text; they settle on pause.",
+            description:
+                "Dim spectrum columns with a lit top rise with the music behind the whole player bar; they settle on pause. Whichever you choose, the playing song's row, when it shows them, is subtle.",
             disabled: reducedMotion.current,
             reason: "Your system asks for reduced motion.",
         },
         {
             id: "strong",
             label: "Strong",
-            description: "The same bars, about twice as visible.",
+            description: "The player bar's columns, brighter. The playing song's row, when it shows them, stays subtle.",
             disabled: reducedMotion.current,
             reason: "Your system asks for reduced motion.",
         },
     ]);
+
+    /**
+     * Off, or the preset the stored look is. A fine-tuned look matches neither
+     * and selects no chip: Custom, as the title bar's height does.
+     */
+    const rhythm = $derived(
+        reducedMotion.current || playerBar.rhythm === "off" ? "off" : playerBar.rhythmPreset,
+    );
+
+    /** Nowhere to show the columns while Rhythm is off, or reduced motion turns it off. */
+    const rhythmOff = $derived(rhythm === "off");
+    const offReason = $derived(reducedMotion.current ? "Your system asks for reduced motion." : "Rhythm is off.");
+
+    const RHYTHM_INS: Choice<PlayerRhythmIn>[] = $derived([
+        {
+            id: "bar",
+            label: "Player bar",
+            description: "Columns behind the player bar only; the playing song's row stays plain.",
+            disabled: rhythmOff,
+            reason: offReason,
+        },
+        {
+            id: "row",
+            label: "Song row",
+            description: "Subtle columns behind the playing song's row only; the player bar stays plain.",
+            disabled: rhythmOff,
+            reason: offReason,
+        },
+        {
+            id: "both",
+            label: "Both",
+            description: "Columns behind the player bar and, always subtle, the playing song's row.",
+            disabled: rhythmOff,
+            reason: offReason,
+        },
+    ]);
+
+    /** Subtle/Strong and Fine-tune shape the player bar's columns only. */
+    const barIncluded = $derived(playerBar.rhythmIn !== "row");
 </script>
 
 <div class="flex flex-col gap-4">
@@ -124,13 +171,36 @@
         onchoose={(id) => void chooseSeek(id)}
     />
 
-    <SettingsChoice
-        label="Rhythm"
-        choices={RHYTHMS}
-        value={reducedMotion.current ? "off" : playerBar.rhythm}
-        onchoose={(id) => {
-            // Off under reduced motion is not a choice; it keeps the stored one.
-            if (!reducedMotion.current) playerBar.setRhythm(id);
-        }}
-    />
+    <div class="flex flex-col gap-2">
+        <SettingsChoice
+            label="Rhythm"
+            choices={RHYTHMS}
+            value={rhythm}
+            onchoose={(id) => {
+                // Off under reduced motion is not a choice; it keeps the stored one.
+                if (!reducedMotion.current) playerBar.setRhythm(id);
+            }}
+        />
+        {#if rhythm === null}
+            <p class="text-muted-foreground text-xs">
+                Custom, fine-tuned from {playerBar.presetToReset === "subtle" ? "Subtle" : "Strong"}.
+            </p>
+        {/if}
+        <SettingsChoice
+            label="Show rhythm in"
+            choices={RHYTHM_INS}
+            value={playerBar.rhythmIn}
+            onchoose={(id) => {
+                if (!rhythmOff) playerBar.setRhythmIn(id);
+            }}
+        />
+        {#if !rhythmOff && !barIncluded}
+            <p class="text-muted-foreground text-xs">
+                Subtle and Strong set the player bar's columns; they apply once the player bar is included again.
+            </p>
+        {/if}
+        {#if !rhythmOff && barIncluded}
+            <AppearanceRhythmTune />
+        {/if}
+    </div>
 </div>

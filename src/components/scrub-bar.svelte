@@ -51,6 +51,8 @@
         loopPending?: number | null;
         /** The played part's colour (a CSS colour) over the default greys: the adaptive colour. */
         fill?: string;
+        /** The empty part's colour (a CSS colour) over `bg-muted`: the player bar's, over its rhythm columns. */
+        track?: string;
         class?: string;
     }
 
@@ -68,6 +70,7 @@
         loop = null,
         loopPending = null,
         fill,
+        track: trackColour,
         class: className = "",
     }: Props = $props();
 
@@ -182,6 +185,7 @@
             : compact
               ? 'h-[3px]'
               : 'h-1'}"
+        style:background-color={trackColour}
     >
         <div
             class="h-full rounded-full {active ? 'bg-primary' : 'bg-foreground/55'} {dragging
