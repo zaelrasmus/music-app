@@ -198,11 +198,12 @@
     /**
      * Docking: the band's ends keep the bar's buttons clear, at rest too, so
      * they never move on scroll. From the window's right edge the end keeps
-     * the buttons and 12px, or a docked panel in the bar and the gutter; the
+     * the window controls (`titlebar.buttonsEnd`, no longer a downloads
+     * button's slot too) and 12px, or a docked panel in the bar and the gutter; the
      * part a docked panel already takes from the page is not kept twice.
      */
     const panelReserve = $derived(
-        rightPanel.tabsPlace === "bar" && !rightPanel.floatingNow ? rightPanel.width : 0,
+        rightPanel.tabsPlace === "bar" && !rightPanel.floatingNow ? rightPanel.dockedWidth : 0,
     );
     // Nothing of the bar's lies over the page on the left: its arrows sit over the sidebar.
     const dockStart = GUTTER;

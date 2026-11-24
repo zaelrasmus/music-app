@@ -16,12 +16,18 @@
     import { player } from "$lib/player.svelte";
     import { queueStore } from "$lib/queue.svelte";
     import {
+        barRowRoom,
         CARD_GAP,
+        CLOSE_ROOM,
         DURATION,
         MAX_WIDTH,
         MIN_WIDTH,
+        RAISED_TAB_GAP,
         rightPanel,
+        TAB_ICON,
         TAB_LABELS,
+        TAB_PAD,
+        TAB_PAD_MIN,
         TABS,
         type PanelTab,
     } from "$lib/right-panel.svelte";
@@ -51,13 +57,18 @@
      *   with one 8px rounded corner (square read as rigid, 12px as too
      *   soft, S14-S15). It starts at the window's top edge, under the bar,
      *   and its header is the bar's height, the tabs in the bar's row. The
-     *   header stops short of the bar's own buttons, which stay on top
+     *   header stops short of the window controls, which stay on top
      *   (`titlebar.buttonsEnd`); its empty space drags the window, since no
-     *   part of the bar does there (`titlebar.svelte`). When the bar's row
-     *   cannot hold every tab as an icon, the tabs drop to a row of their
-     *   own under it (the bar's buttons take about 176px, so with three tabs
-     *   below 290px, with four below 314px; see `barRowRoom` below). Only the
-     *   width decides, never the tab, so switching tabs moves nothing.
+     *   part of the bar does there (`titlebar.svelte`). The panel is never
+     *   narrower than the bar's row needs for every tab as an icon
+     *   (`rightPanel.minWidth`, from the live measurement); before, a
+     *   narrower panel dropped them to a row under it ("when its smaller the
+     *   icons stays under the bar"). Since the downloads button left the bar
+     *   ("i was thinking in delete the download button completely"), the
+     *   controls and air take 136px and four tabs need 238px (no close button in that row), so the floor is
+     *   normally the plain 280px. That row stays as the fallback for buttons
+     *   too wide to leave room within `MAX_WIDTH`.
+     *   Only the width decides, never the tab, so switching tabs moves nothing.
      * - Below it: under the bar, inset `CARD_GAP`, 12px radius, a 4% lift.
      * Floating is always a card with a shadow and a faint edge: it really
      * lies over the content, and the different shape says so.
@@ -88,16 +99,8 @@
 
     let { available }: Props = $props();
 
-    /** A tab's icon and the gap between tabs in a raised header, px. */
-    const TAB_ICON = 16;
-    const RAISED_TAB_GAP = 2;
-    /** A tab's side padding: 7px when there is room, never under 3px. */
-    const TAB_PAD = 7;
-    const TAB_PAD_MIN = 3;
     /** The longest label (about 56px), its margins and a little air. */
     const LABEL_ROOM = 70;
-    /** The close button and the gap before it, px. */
-    const CLOSE_ROOM = 28 + 8;
     /** A header row of its own: its side padding and the gap between tabs, px. */
     const ROW_PADS = 12 + 8;
     const ROW_TAB_GAP = 4;
@@ -107,8 +110,6 @@
     const MONO_TINT = 25;
     /** A generated gradient is flat colour, so it is drawn at this share of the artwork's strength. */
     const GRADIENT_SHARE = 25 / 40;
-    /** Air between a raised header and the bar's buttons, px. */
-    const RESERVE_AIR = 4;
 
     /** The player bar's own icons, so the button that opened a tab and the tab look alike. */
     const TAB_ICONS: Record<PanelTab, Component<{ class?: string }>> = {
@@ -119,9 +120,9 @@
     };
 
     const floating = $derived(rightPanel.floats(available));
-    /** A floating panel keeps a margin inside a narrow window. */
+    /** A floating panel keeps a margin inside a narrow window; docked, never under `minWidth`. */
     const width = $derived(
-        floating ? Math.max(Math.min(rightPanel.width, available - 2 * CARD_GAP), 0) : rightPanel.width,
+        floating ? Math.max(Math.min(rightPanel.width, available - 2 * CARD_GAP), 0) : rightPanel.dockedWidth,
     );
     const open = $derived(rightPanel.open);
     /** Floating is always a card; docked follows the setting: in the bar a region, below it a card. */
@@ -130,21 +131,20 @@
     const raised = $derived(!card);
     const bar = $derived(titlebar.height);
 
-    /** What a raised header leaves free on its right: the bar's buttons, and a little air. */
-    const reserve = $derived(titlebar.buttonsEnd + RESERVE_AIR);
+    /** What a raised header leaves free on its right: the window controls, and a little air. */
+    const reserve = $derived(rightPanel.reserve);
 
     /**
-     * The tab strip's budget, px. In the bar's row: the reserve, the 8px
-     * start, the close button and every tab as an icon at its narrowest
-     * padding. With 176px of buttons that is 290 for three tabs and 314 for
-     * four, so four fit at the 320px default. In a row of its own (a card, or a raised panel too narrow for the
-     * bar's row): every tab at full padding, the close button and the
+     * The tab strip's budget, px. In the bar's row: the reserve and
+     * `barRowRoom` at the narrowest padding (no close button in the bar's
+     * row). With 136px of window controls and air that is 214 for three tabs
+     * and 238 for four, under the 280px a
+     * docked panel in the bar is never narrower than (`rightPanel.minWidth`). In a row of its own (a
+     * card, or the fallback of a raised panel whose bar's row would need more
+     * than `MAX_WIDTH`): every tab at full padding, the close button and the
      * selected tab's label, 224 for three tabs and 258 for four, so even four
      * keep the label at 280px.
      */
-    function barRowRoom(padding: number) {
-        return 8 + CLOSE_ROOM + TABS.length * (TAB_ICON + 2 * padding) + (TABS.length - 1) * RAISED_TAB_GAP;
-    }
     const OWN_ROW_ROOM =
         ROW_PADS + CLOSE_ROOM + TABS.length * (TAB_ICON + 2 * TAB_PAD) + (TABS.length - 1) * ROW_TAB_GAP + LABEL_ROOM;
 
@@ -157,7 +157,7 @@
     /** The bar's row has only what the reserve leaves: the tabs' padding shrinks to share it. */
     const tabPad = $derived.by(() => {
         if (!inBarRow) return TAB_PAD;
-        const room = width - reserve - 8 - CLOSE_ROOM - TABS.length * TAB_ICON - (TABS.length - 1) * RAISED_TAB_GAP;
+        const room = width - reserve - 8 - TABS.length * TAB_ICON - (TABS.length - 1) * RAISED_TAB_GAP;
         return Math.max(TAB_PAD_MIN, Math.min(TAB_PAD, Math.floor(room / (2 * TABS.length))));
     });
 
@@ -274,8 +274,11 @@
     /** The edge is on the left: ArrowLeft widens. */
     function keyResize(event: KeyboardEvent) {
         const step = event.shiftKey ? 32 : 8;
-        if (event.key === "ArrowLeft") rightPanel.drag(rightPanel.width + step);
-        else if (event.key === "ArrowRight") rightPanel.drag(rightPanel.width - step);
+        // From the width on screen: from a stored width under the docked floor,
+        // a step would land below the floor and visibly do nothing.
+        const from = floating ? rightPanel.width : rightPanel.dockedWidth;
+        if (event.key === "ArrowLeft") rightPanel.drag(from + step);
+        else if (event.key === "ArrowRight") rightPanel.drag(from - step);
         else if (event.key === "Home") rightPanel.resetWidth();
         else return;
         event.preventDefault();
@@ -334,7 +337,11 @@
         ></div>
     {/if}
 
-    <!-- Raised but too narrow for the bar's row: the bar's height stays empty and drags the window. -->
+    <!--
+      Raised but too narrow for the bar's row: the bar's height stays empty and
+      drags the window. `minWidth` keeps a docked panel wide enough, so this is
+      only the fallback for window buttons too wide to fit within MAX_WIDTH.
+    -->
     {#if raised && !inBarRow}
         <div data-tauri-drag-region class="relative shrink-0" style:height="{bar}px"></div>
     {/if}
@@ -387,15 +394,18 @@
                 </button>
             {/each}
         </div>
-        <button
-            type="button"
-            class="text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:ring-ring grid size-7 shrink-0 place-items-center rounded-md transition-colors duration-quick ease-standard focus-visible:ring-2 focus-visible:outline-none"
-            aria-label="Close the side panel"
-            title="Close"
-            onclick={close}
-        >
-            <XIcon class="size-4" />
-        </button>
+        <!-- In a row of its own only: in the bar it sat beside the window's close (`barRowRoom`). -->
+        {#if !inBarRow}
+            <button
+                type="button"
+                class="text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:ring-ring grid size-7 shrink-0 place-items-center rounded-md transition-colors duration-quick ease-standard focus-visible:ring-2 focus-visible:outline-none"
+                aria-label="Close the side panel"
+                title="Close"
+                onclick={close}
+            >
+                <XIcon class="size-4" />
+            </button>
+        {/if}
     </header>
 
     <div
@@ -427,9 +437,9 @@
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize the side panel"
-        aria-valuemin={MIN_WIDTH}
+        aria-valuemin={floating ? MIN_WIDTH : rightPanel.minWidth}
         aria-valuemax={MAX_WIDTH}
-        aria-valuenow={rightPanel.width}
+        aria-valuenow={floating ? rightPanel.width : rightPanel.dockedWidth}
         tabindex="0"
         class="group/handle absolute inset-y-0 left-0 z-20 w-1.5 cursor-col-resize touch-none focus-visible:outline-none"
         onpointerdown={startResize}

@@ -1,4 +1,5 @@
 import { readSetting, writeSetting } from "$lib/settings.svelte";
+import { titlebar } from "$lib/titlebar.svelte";
 
 /**
  * The right panel: one panel beside the open view with icon tabs (refresh
@@ -50,9 +51,39 @@ const LYRICS_BACKDROPS: LyricsBackdrop[] = ["spotlight", "mono", "cover", "plain
 /** The Queue tab's two ends of one timeline: what comes next, what already played (refresh S9). */
 export type QueueView = "next" | "history";
 
+/**
+ * The width range, px. 280 is the floor; with the tabs in the title bar a
+ * docked panel's floor is what the bar's row needs (`minWidth`), so the tabs
+ * never drop under the bar in the normal case. The user's report: "when its
+ * smaller the icons stays under the bar".
+ */
 export const MIN_WIDTH = 280;
 export const MAX_WIDTH = 480;
 export const DEFAULT_WIDTH = 320;
+
+/** A tab's icon and the gap between tabs in a raised header, px. */
+export const TAB_ICON = 16;
+export const RAISED_TAB_GAP = 2;
+/** A tab's side padding: 7px when there is room, never under 3px. */
+export const TAB_PAD = 7;
+export const TAB_PAD_MIN = 3;
+/** The close button and the gap before it, px: in a row of its own only (not in the bar's row). */
+export const CLOSE_ROOM = 28 + 8;
+/** Air between a raised header and the bar's buttons, px. */
+export const RESERVE_AIR = 4;
+
+/**
+ * A raised header's row in the bar, less the reserve: the 8px start and
+ * every tab as an icon at `padding`, 102px for four tabs at the narrowest
+ * padding. No close button there, as in the design lab: next to the
+ * window's own close it was a misclick waiting to happen (user: "the close
+ * button for the right panel its neccesary to be there in terms UX?", then
+ * "i want to remove it like in the lab"). The player bar's Queue and Lyrics
+ * buttons (Ctrl+Q, Ctrl+L) close the panel as they open it.
+ */
+export function barRowRoom(padding: number) {
+  return 8 + TABS.length * (TAB_ICON + 2 * padding) + (TABS.length - 1) * RAISED_TAB_GAP;
+}
 
 /** Hybrid (S7): docked while the content keeps this much width, floating over it otherwise. */
 export const MIN_CONTENT = 600;
@@ -168,6 +199,36 @@ class RightPanelStore {
     return true;
   }
 
+  /** What a raised header leaves free on its right: the window controls, and a little air. */
+  get reserve(): number {
+    return titlebar.buttonsEnd + RESERVE_AIR;
+  }
+
+  /**
+   * The docked panel's floor. With the tabs in the bar: what the bar's row
+   * needs for every tab as an icon, measured from the live window buttons,
+   * so it still fits if they change size. With the downloads button gone
+   * ("i was thinking in delete the download button completely") that is
+   * 132px of buttons and 4 of air: 238px for four tabs (no close button in that row), so this normally
+   * resolves to `MIN_WIDTH` and only matters for wider buttons. Never past
+   * `MAX_WIDTH`; were the buttons ever that wide, the tabs drop to a row
+   * under the bar instead. Below it: `MIN_WIDTH`. Floating ignores it: a
+   * floating panel is always a card.
+   */
+  get minWidth(): number {
+    if (this.tabsPlace !== "bar") return MIN_WIDTH;
+    return Math.min(Math.max(MIN_WIDTH, Math.ceil(this.reserve + barRowRoom(TAB_PAD_MIN))), MAX_WIDTH);
+  }
+
+  /**
+   * The width a docked panel takes: the stored one, raised to `minWidth`.
+   * The stored width is not rewritten, so switching Tabs to "Below it" goes
+   * back to a narrower one; the next resize stores what shows.
+   */
+  get dockedWidth(): number {
+    return Math.max(this.width, this.minWidth);
+  }
+
   /** The space a docked panel leaves on each side: a card's gap, or none. */
   get gap(): number {
     return this.tabsPlace === "below" ? CARD_GAP : 0;
@@ -179,12 +240,12 @@ class RightPanelStore {
    * flips the decision halfway through its own animation.
    */
   floats(available: number): boolean {
-    return available - this.width - 2 * this.gap < MIN_CONTENT;
+    return available - this.dockedWidth - 2 * this.gap < MIN_CONTENT;
   }
 
-  /** Live during a drag: clamped, and not yet a decision. */
+  /** Live during a drag: clamped (docked, to `minWidth`), and not yet a decision. */
   drag(width: number) {
-    this.width = clamp(width);
+    this.width = clamp(width, this.floatingNow ? MIN_WIDTH : this.minWidth);
   }
 
   /** The drag ended, or a key moved the edge. */
@@ -199,8 +260,8 @@ class RightPanelStore {
   }
 }
 
-function clamp(width: number) {
-  return Math.min(Math.max(Math.round(width), MIN_WIDTH), MAX_WIDTH);
+function clamp(width: number, min = MIN_WIDTH) {
+  return Math.min(Math.max(Math.round(width), min), MAX_WIDTH);
 }
 
 export const rightPanel = new RightPanelStore();
