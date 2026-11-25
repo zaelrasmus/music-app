@@ -4,6 +4,7 @@ import { covers } from "$lib/covers.svelte";
 import { readArtworkPalette } from "$lib/fullscreen/artwork-palette";
 import { oklch, oklchParts, paletteFor, type Oklch } from "$lib/fullscreen/palette";
 import { drawsAsArtist, type Playlist } from "$lib/playlists.svelte";
+import { playlistLook } from "$lib/playlist-look.svelte";
 
 /**
  * What the playlist page's backdrop and the toolbar's Hint read from the
@@ -21,17 +22,22 @@ import { drawsAsArtist, type Playlist } from "$lib/playlists.svelte";
  *   light is. A picture's colours come from the fullscreen player's reading
  *   (`readArtworkPalette`), so both read a cover the same way.
  * - `blur`, the Blurred cover backdrop: the picture pre-blurred once into a
- *   64px canvas (overscanned, saturation lifted 20%), its light evened out
- *   around `PICTURE_L` with hue and chroma kept (a dark corner behind the
- *   header would turn the page's profile upside down), shown scaled to
+ *   64px canvas (overscanned); with Even light (the default) its saturation
+ *   lifted 20% and its light evened out around `PICTURE_L` with hue and
+ *   chroma kept (a dark corner behind the header would turn the page's
+ *   profile upside down), without it the picture as drawn; shown scaled to
  *   cover the column: a heavy blur with nothing recomputed while it scrolls.
- * - `head`: how much of the window's surface goes over the blurred
- *   picture, one even shade, as the alpha that brings its brightest (98th
- *   percentile) to the grey `HEAD_TARGET`, so every cover peaks at the
- *   same level; a cover already darker gets none. The header's text sits
- *   straight on the picture (no patch behind it), so `HEAD_TARGET` is what
- *   keeps it AA. Below the header the page's sheet darkens it further
- *   (`playlist-backdrop.svelte`).
+ *   Each picture is read once per Even light setting, so switching it reads
+ *   the picture again (the other reading shows meanwhile).
+ * - `grey`: the blurred picture's brightest (98th percentile) as a grey.
+ *   `headAlpha` turns it into how much of the window's surface goes over
+ *   the picture, one even shade, the alpha that brings that brightest to
+ *   the user's Header shade (`playlistLook`, 88 by default, `HEAD_TARGET`),
+ *   so every cover peaks at the same level; a cover already darker gets
+ *   none. The header's text sits straight on the picture (no patch behind
+ *   it), so the target is what keeps it AA. Computed where it is drawn, so a
+ *   new target applies at once. Below the header the page's sheet darkens
+ *   it further (`playlist-backdrop.svelte`).
  *
  * A gradient needs no reading: its two colours are known (`coverGradient`'s
  * hues, the same hash as `paletteFor`), and it is its own blur. A picture
@@ -56,8 +62,8 @@ export type CoverTones = {
   light2: string;
   /** The Blurred cover backdrop's layer, a CSS background. */
   blur: string;
-  /** The surface's alpha over the blurred cover, 0-1. */
-  head: number;
+  /** The blurred cover's brightest, a grey (sRGB 0-255): `headAlpha`'s input. */
+  grey: number;
 };
 
 /** The Colour backdrop's lightness cap (S36a): white text keeps ~8:1 over it. */
@@ -65,15 +71,17 @@ const COLOUR_CAP = 0.42;
 /** The glow's least OKLCH lightness: a dark cover's colour still reads as light (S43c). */
 const LIGHT_FLOOR = 0.72;
 /**
- * The grey (sRGB 0-255) the brightest of a blurred cover is brought down
- * to behind the header: its brightest part, and the brightest
+ * The default Header shade (`playlistLook.headShade`): the grey (sRGB
+ * 0-255) the brightest of a blurred cover is brought down to behind the
+ * header: its brightest part, and the brightest
  * grey white text and the muted text (the foreground, grey 245, at 78% over
  * the ground) keep 4.5:1 over. Over grey g the muted text is
  * 0.78 × 245 + 0.22 × g: at 91, 211.1 against 91 is 4.54:1 (92: 4.48:1, under).
  * 88 leaves room for the alpha's rounding to whole % (≤ +1.3 grey): muted
- * 4.73:1, white 6.52:1.
+ * 4.73:1, white 6.52:1. A higher target is the user's choice, which
+ * Fine-tune allows.
  */
-const HEAD_TARGET = 88;
+export const HEAD_TARGET = 88;
 /** The dark theme's surface as a grey. */
 const SURFACE = 7;
 const BLUR = 64;
@@ -100,8 +108,9 @@ function alphaFor(grey: number, target: number): number {
   return Math.min(0.9, Math.max(0, (grey - target) / (grey - SURFACE)));
 }
 
-function levels(grey: number): Pick<CoverTones, "head"> {
-  return { head: alphaFor(grey, HEAD_TARGET) };
+/** The surface's alpha over a blurred cover, 0-1: its brightest brought down to the grey `target`. */
+export function headAlpha(tones: CoverTones, target: number): number {
+  return alphaFor(tones.grey, target);
 }
 
 /** sRGB 0-255 to OKLCH (Björn Ottosson's matrices). */
@@ -147,12 +156,12 @@ function gradientTones(seed: string): CoverTones {
     light: lit(from),
     light2: lit(to),
     blur: coverGradient(seed),
-    ...levels(greyOf(0.66 ** 3)),
+    grey: greyOf(0.66 ** 3),
   };
 }
 
-/** The picture blurred and evened out, as a data URL, and its brightest grey; null when it cannot be read. */
-async function blurred(url: string): Promise<{ blur: string; grey: number } | null> {
+/** The picture blurred (and evened out with `even`), as a data URL, and its brightest grey; null when it cannot be read. */
+async function blurred(url: string, even: boolean): Promise<{ blur: string; grey: number } | null> {
   try {
     const image = new Image();
     image.crossOrigin = "anonymous";
@@ -164,7 +173,7 @@ async function blurred(url: string): Promise<{ blur: string; grey: number } | nu
     canvas.width = canvas.height = BLUR;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return null;
-    ctx.filter = "blur(7px) saturate(1.2)";
+    ctx.filter = even ? "blur(7px) saturate(1.2)" : "blur(7px)";
     // Overscanned, so the blur does not pull in transparent edges.
     ctx.drawImage(image, -20, -20, BLUR + 40, BLUR + 40);
 
@@ -176,7 +185,9 @@ async function blurred(url: string): Promise<{ blur: string; grey: number } | nu
     const meanL = lch.reduce((sum, p) => sum + p.l, 0) / lch.length;
     const lums: number[] = [];
     lch.forEach((p, k) => {
-      const [r, g, b] = toRgb({ ...p, l: PICTURE_L + (p.l - meanL) * PICTURE_SPREAD });
+      const [r, g, b] = even
+        ? toRgb({ ...p, l: PICTURE_L + (p.l - meanL) * PICTURE_SPREAD })
+        : [data[k * 4], data[k * 4 + 1], data[k * 4 + 2]];
       data.set([r, g, b, 255], k * 4);
       lums.push(0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b));
     });
@@ -192,8 +203,8 @@ async function blurred(url: string): Promise<{ blur: string; grey: number } | nu
 }
 
 /** A picture's tones, or null when it cannot be read. */
-async function pictureTones(url: string): Promise<CoverTones | null> {
-  const [palette, picture] = await Promise.all([readArtworkPalette(url), blurred(url)]);
+async function pictureTones(url: string, even: boolean): Promise<CoverTones | null> {
+  const [palette, picture] = await Promise.all([readArtworkPalette(url), blurred(url, even)]);
   if (!picture) return null;
   // A picture with no colour of its own (grey) still blurs; its light stays white.
   const one = palette ? oklchParts(palette.vivid) : { l: 1, c: 0, h: 0 };
@@ -203,11 +214,11 @@ async function pictureTones(url: string): Promise<CoverTones | null> {
     light: lit(one),
     light2: lit(two),
     blur: picture.blur,
-    ...levels(picture.grey),
+    grey: picture.grey,
   };
 }
 
-/** Read pictures by URL, failures included (null), kept for the session. */
+/** Read pictures by Even light and URL (`readKey`), failures included (null), kept for the session. */
 const read = new SvelteMap<string, CoverTones | null>();
 const started = new Set<string>();
 
@@ -218,17 +229,26 @@ function pictureOf(playlist: Playlist): string | null {
   return drawsAsArtist(playlist) ? playlist.artistRules[0].avatarUrl : null;
 }
 
-/** A picture's tones once read (null: unreadable); undefined while it is being read (then reactive). */
+const readKey = (url: string, even: boolean) => `${even ? "even" : "plain"}|${url}`;
+
+/**
+ * A picture's tones once read (null: unreadable) at the current Even light;
+ * while that reading is under way, the other setting's if it was read (a
+ * switch keeps the backdrop up), else undefined (then reactive).
+ */
 function readTones(url: string): CoverTones | null | undefined {
-  if (!read.has(url)) {
-    if (!started.has(url)) {
-      started.add(url);
+  const even = playlistLook.look.evenLight;
+  const key = readKey(url, even);
+  if (!read.has(key)) {
+    if (!started.has(key)) {
+      started.add(key);
       // Written after the read, never while deriving.
-      void pictureTones(url).then((tones) => read.set(url, tones));
+      void pictureTones(url, even).then((tones) => read.set(key, tones));
     }
-    return undefined;
+    const other = readKey(url, !even);
+    return read.has(other) ? (read.get(other) ?? null) : undefined;
   }
-  return read.get(url) ?? null;
+  return read.get(key) ?? null;
 }
 
 /** The playlist cover's tones; undefined while its picture is being read (then reactive). */

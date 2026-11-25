@@ -16,13 +16,14 @@
     import ResultTitle from "$components/search/result-title.svelte";
     import PlaylistBackdrop from "$components/playlist/playlist-backdrop.svelte";
     import { imageTones } from "$components/playlist/cover-tones.svelte";
-    import { BACKDROP, REACH } from "$components/playlist/playlist-look";
+    import { BACKDROP } from "$components/playlist/playlist-look";
     import { followerNoun, formatCount, providerName, songs, sourceMark } from "$components/search/format";
     import { ROW_HEIGHT } from "$lib/virtual.svelte";
     import { historyStore } from "$lib/history.svelte";
     import { nav } from "$lib/nav.svelte";
     import { playlistStore } from "$lib/playlists.svelte";
     import { titlebar } from "$lib/titlebar.svelte";
+    import { playlistLook, REACH_FADE } from "$lib/playlist-look.svelte";
     import { KIND_LABELS, providerSearch, type SearchResult } from "$lib/provider-search.svelte";
     import CheckIcon from "@lucide/svelte/icons/check";
     import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
@@ -58,7 +59,9 @@
      *   <service>). The results' scroll is kept and restored on Back (the
      *   link over the cover, Alt+Left, the mouse's back button).
      *   Behind it, the playlist page's backdrop and fade (its look in
-     *   `playlist/playlist-look.ts`), read from the result's cover address
+     *   `playlist/playlist-look.ts` and the user's Fine-tune,
+     *   `$lib/playlist-look.svelte.ts`, the space above the toolbar
+     *   included), read from the result's cover address
      *   (`imageTones`): none while it is read or when it cannot be (CORS),
      *   its sheet from the toolbar's top down (the hybrid, 04), the toolbar
      *   clear over it at rest, its surface coming in as it sticks, and the
@@ -237,8 +240,7 @@
 
     // --- The opened page's backdrop (as `playlist/playlist-page.svelte`'s) ---
 
-    /** The playlist page's: the px it fades out over, the band's ramp to its surface, the scroller's gutter. */
-    const REACH_FADE = 160;
+    /** The playlist page's: the band's ramp to its surface, the scroller's gutter. */
     const CAP_RAMP = 48;
     const GUTTER = 10;
 
@@ -260,7 +262,7 @@
     );
     const kind = $derived(BACKDROP === "off" ? "blur" : BACKDROP);
     const headEnd = $derived(titleHeight + pin);
-    const reachEnd = $derived(headEnd + REACH);
+    const reachEnd = $derived(headEnd + playlistLook.look.reach);
     const mask = $derived(
         kind === "tint"
             ? null
@@ -511,6 +513,7 @@
             }}
             {bandFill}
             bandLayer={tones ? bandNeutral : undefined}
+            gap={playlistLook.look.gap}
             bind:pinHeight={pin}
             bind:titleHeight
         >

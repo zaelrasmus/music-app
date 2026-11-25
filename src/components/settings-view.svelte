@@ -22,6 +22,7 @@
     import AppearanceSidebar from "$components/appearance-sidebar.svelte";
     import AppearancePlayerBar from "$components/appearance-player-bar.svelte";
     import AppearanceRightPanel from "$components/appearance-right-panel.svelte";
+    import AppearancePlaylistPage from "$components/appearance-playlist-page.svelte";
     import { mode, userPrefersMode, setMode, resetMode } from "mode-watcher";
     import FolderIcon from "@lucide/svelte/icons/folder";
     import FolderPlusIcon from "@lucide/svelte/icons/folder-plus";
@@ -239,6 +240,7 @@
                 <AppearanceSidebar />
                 <AppearancePlayerBar />
                 <AppearanceRightPanel />
+                <AppearancePlaylistPage />
             </div>
         </SettingsSection>
 

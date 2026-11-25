@@ -17,6 +17,7 @@
 	import { titlebar } from "$lib/titlebar.svelte";
 	import { playerBar } from "$lib/player-bar.svelte";
 	import { rightPanel } from "$lib/right-panel.svelte";
+	import { playlistLook } from "$lib/playlist-look.svelte";
 	import { player } from "$lib/player.svelte";
 	import { lyricsStore } from "$lib/lyrics.svelte";
 	import { selection } from "$lib/selection.svelte";
@@ -90,6 +91,7 @@
 		void titlebar.restore();
 		void playerBar.restore();
 		void rightPanel.restore();
+		void playlistLook.restore();
 		void adaptive.restore();
 
 		return () => {

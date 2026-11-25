@@ -30,7 +30,7 @@
      * a toolbar to centre on it.
      */
     const UNDER_AIR = CARD_GAP + CARD_HEADER / 2 - ROW / 2;
-    /** The title and the toolbar, and the toolbar and the list, px apart at rest. */
+    /** The title and the toolbar (unless the page sets `gap`), and the toolbar and the list, px apart at rest. */
     const GAP = 16;
     /** The least free space the docked name shows in, px: "Library" and an ellipsis. */
     const NAME_ROOM = 72;
@@ -163,6 +163,12 @@
         toned?: boolean;
         /** Docking, Hint: the glow behind the docked name (null: none). */
         glow?: BandGlow | null;
+        /**
+         * With a band: the title block and the toolbar's row px apart at
+         * rest (the playlist page's Space above toolbar). The band's own air
+         * over its row stays, so the row comes no closer than that.
+         */
+        gap?: number;
     }
 
     let {
@@ -179,6 +185,7 @@
         bandLayer,
         toned = true,
         glow = null,
+        gap = GAP,
     }: Props = $props();
 
     const banded = $derived(!!row || !!strip);
@@ -397,6 +404,7 @@
     style:--pin-lift="{lift}px"
     style:--slack="{slack}px"
     style:--dock-pad="{dockPad}px"
+    style:--gap="{gap}px"
     bind:clientHeight={titleHeight}
 >
     {@render title()}
@@ -473,7 +481,10 @@
     /*
      * The title block, the scroller's first content, under the bar (S41).
      * With a band, its bottom padding and the band's top padding make the
-     * 16px gap; without one, the gap to the list is its own.
+     * gap (`gap`, 16px unless the page sets it), never less than the band's
+     * own top padding; without one, the 16px gap to the list is its own.
+     * The page's `titleHeight` is this block's height, so whatever the gap
+     * the band, and a backdrop's sheet, start right under it.
      */
     .title-block {
         padding: calc(var(--bar) + max(var(--head-top), 0px)) 32px 16px;
@@ -485,17 +496,17 @@
     }
 
     .title-block.banded {
-        padding-bottom: calc(16px - var(--pin-top) + var(--pin-lift));
+        padding-bottom: max(0px, calc(var(--gap) - var(--pin-top) + var(--pin-lift)));
     }
 
     /*
      * Docking: the band's top padding comes out of the gap under the title
-     * (16px and the row's slack), so at rest the toolbar sits where it does
+     * (`gap` and the row's slack), so at rest the toolbar sits where it does
      * under the bar. Not text to select: a drag on it while it passes under
      * the bar moves the window.
      */
     .title-block.docking {
-        padding-bottom: max(0px, calc(16px + var(--slack) - var(--dock-pad)));
+        padding-bottom: max(0px, calc(var(--gap) + var(--slack) - var(--dock-pad)));
         cursor: default;
         user-select: none;
     }

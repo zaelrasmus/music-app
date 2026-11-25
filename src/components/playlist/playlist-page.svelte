@@ -19,12 +19,12 @@
         GLOW_REACH,
         GLOW_SOURCE,
         GLOW_STRENGTH,
-        REACH,
         SECOND_SPOT,
         SPOT_STRENGTH,
         TOOLBAR_BACKDROP,
     } from "./playlist-look";
     import type { BandGlow } from "$components/page/page-header.svelte";
+    import { playlistLook, REACH_FADE } from "$lib/playlist-look.svelte";
     import { titlebar } from "$lib/titlebar.svelte";
     import { ROW_HEIGHT } from "$lib/virtual.svelte";
     import { drawsAsArtist, playlistStore, type PlaylistDetail } from "$lib/playlists.svelte";
@@ -65,26 +65,30 @@
      * closes (`playlistStore.removeLater`). An empty playlist says so and
      * offers the way to fill it (S35g).
      *
-     * Backdrop (S36a, S37; its look is `playlist-look.ts`, pending T24): the
+     * Backdrop (S36a, S37; its look is `playlist-look.ts`, pending T24, and
+     * the user's Fine-tune, `$lib/playlist-look.svelte.ts`): the
      * cover blurred (or its colour, or a faint tint) behind the page's
      * column, in the frame's backdrop layer (never over the sidebar; under
      * the title bar, which the page reaches up under; an Always bar's
      * backdrop covers it there). Reference 1 (S37b): it scrolls with the
      * page under one even shade (just enough for the header's text to keep
      * AA, no patch behind the text), then gone (masked over its last
-     * `REACH_FADE` px) `REACH` px below the toolbar's bottom: past that the
-     * list sits on the page's own surface. Tint is the header's only.
+     * `REACH_FADE` px) the user's Fade end (`reach`) px below the toolbar's
+     * bottom: past that the list sits on the page's own surface. Tint is the
+     * header's only.
      *
      * The sheet (the hybrid, design/playlist-header/04-hybrid.html, the
-     * user's "hybrid between A and B", at its default values): from the
-     * toolbar's top edge at rest down behind every row, one translucent
-     * surface with a straight, hairlined edge, so the toolbar and the rows
-     * share it; the toolbar's band is clear over it at rest (port L20; the
+     * user's "hybrid between A and B", at its default values until
+     * fine-tuned): from the toolbar's top edge at rest down behind every
+     * row, one translucent surface with a straight edge, so the toolbar and
+     * the rows share it; the toolbar's band is clear over it at rest (port L20; the
      * band gets its surface only as it sticks, `capped`). It is drawn in the
      * backdrop (`playlist-backdrop.svelte`, `sheet`), so it scrolls with the
      * header and fades out with the picture: no second edge. Stuck, the
      * band's surface covers its edge. The filter field on it is see-through
-     * too (`--filter-backing`), the toolbar's fill alone.
+     * too (`--filter-backing`), the toolbar's fill alone. The user's Space
+     * above toolbar is the head's `gap`; the band's place at rest, and so the
+     * sheet's top, is `titleHeight`, which follows it.
      *
      * The stuck band (S43b, Neutral and Hint): the backdrop leaves with the
      * page, so over the last `CAP_RAMP` px before the band sticks it takes
@@ -128,8 +132,6 @@
 
     // --- Backdrop -------------------------------------------------------------
 
-    /** Reference 1: the px over which it fades out, ending `REACH` below the toolbar. */
-    const REACH_FADE = 160;
     /** The band takes on the plain surface over this many px before it sticks. */
     const CAP_RAMP = 48;
     /** The scroller's gutter (`page-frame.svelte`). */
@@ -147,7 +149,7 @@
     const kind = $derived(BACKDROP === "off" ? "blur" : BACKDROP);
     /** Where the toolbar ends at rest, px from the column's top. */
     const headEnd = $derived(titleHeight + pin);
-    const reachEnd = $derived(headEnd + REACH);
+    const reachEnd = $derived(headEnd + playlistLook.look.reach);
     const mask = $derived(
         kind === "tint"
             ? null
@@ -406,6 +408,7 @@
         bandFrost={false}
         bandLayer={tones ? bandNeutral : undefined}
         {glow}
+        gap={playlistLook.look.gap}
         bind:pinHeight={pin}
         bind:titleHeight
     >
