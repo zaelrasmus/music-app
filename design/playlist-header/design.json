@@ -1,0 +1,10 @@
+{
+  "title": "Playlist header",
+  "brief": "\"that black square behind, also the background in the toolbar of the playlist feels at the edge\" — then, with two references (JMix, a Spotify theme: the blurred cover over the whole page and a translucent dark sheet from the toolbar down; Moonwalker: a heavily blurred hero banner fading to black before a plain list): \"So you can have a references, this is my list of reference for this design so you can at least see my vision. ... Both images are different and differente aproachs, but the baseline its similar. In terms UX are viable? And how we can adjust ours?\" Directions for the desktop playlist page's header and backdrop: white text straight on a blurred cover, no patch, and a deliberate split between hero and list.",
+  "artboards": [
+    { "file": "01-sheet.html", "title": "Sheet (reference A)", "tradeoff": "The clearest hero/list split with the cover alive behind every song; the sheet is a second dark layer over the whole list, so a light cover goes murky grey under it", "width": 1000, "height": 860 },
+    { "file": "02-banner.html", "title": "Banner (reference B)", "tradeoff": "The calmest, most deliberate hero, and the list on the plain surface reads best; the cover's colour stops at the banner, and the filter, Tags and Sort sit apart from Play, just under it", "width": 1000, "height": 860 },
+    { "file": "03-today.html", "title": "Today (reference)", "tradeoff": "No edge anywhere, so nothing marks where the hero ends; the picture thins out behind the first rows and the opaque filter field reads as a black block", "width": 1000, "height": 860 },
+    { "file": "04-hybrid.html", "title": "Hybrid (A + B)", "tradeoff": "One straight-edged sheet carries the toolbar and the rows and melts into the page as the cover fades, so there is no second edge; the cover's colour is gone by the lower rows", "width": 1000, "height": 860 }
+  ]
+}

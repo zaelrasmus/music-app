@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "04-hybrid.html",
+  "handoffs": {
+    "04-hybrid.html": {
+      "status": "implemented",
+      "queued": false,
+      "sentAt": "2026-11-25T00:49:47.008Z",
+      "startedAt": "2026-11-25T00:50:08.742Z",
+      "implementedAt": "2026-11-25T00:56:03.565Z",
+      "note": "Built with the artboard's defaults: even header shade (grey 88), the sheet from the toolbar down (60%, 12px frost, hairline) under the same fade, see-through filter field on the playlist and opened Search pages. Uncommitted; not yet seen in the running app.",
+      "previewUrl": "http://localhost:1420/"
+    }
+  }
+}

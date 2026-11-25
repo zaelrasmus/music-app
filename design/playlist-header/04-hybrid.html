@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1000">
+<title>Playlist header · 04 Hybrid (A + B)</title>
+<style>
+  /* Dark theme tokens, src/routes/layout.css:107-135 (.dark) */
+  :root {
+    --background: oklch(0.115 0 0);
+    --foreground: oklch(0.97 0 0);
+    --primary: oklch(0.98 0 0);
+    --primary-foreground: oklch(0.14 0 0);
+    --muted-foreground: oklch(0.63 0 0);
+    --accent: oklch(1 0 0 / 7%);
+    --border: oklch(1 0 0 / 10%);
+    --ring: oklch(0.98 0 0);
+    --radius: 0.625rem;
+    --font-sans: 'Inter Variable', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    /* The toolbar's look, src/components/page/page-look.ts:11-15 and page-frame.svelte:176-183 */
+    --lib-control: 28px; --lib-radius: 8px; --lib-pad: 12px; --lib-pad-start: 10px;
+    --lib-fill: color-mix(in oklch, var(--foreground) 8%, transparent);
+    --lib-fill-hover: color-mix(in oklch, var(--foreground) 12%, transparent);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1000px; height: 860px; overflow: hidden; }
+  body { display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; color: inherit; background: none; border: 0; }
+  button { cursor: pointer; }
+  svg.i { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  /* Artboard chrome: caption and tuning, outside the page (house style, design/player-bar-rhythm/05-columns.html) */
+  .lab { flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 16px 6px; font-size: 11px; color: var(--muted-foreground); border-bottom: 1px solid var(--border); }
+  .lab .caption { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lab .caption b { color: var(--foreground); font-weight: 500; }
+  .tune { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 24px; }
+  .tune label { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .tune input[type=range] { width: 64px; accent-color: var(--foreground); }
+  .tune input[type=checkbox] { accent-color: var(--foreground); }
+  .tune output { min-width: 30px; color: var(--foreground); font-variant-numeric: tabular-nums; }
+  .chip { flex-shrink: 0; height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 11px; color: var(--foreground); }
+  .chip:hover { background: var(--accent); }
+  .seg { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .seg .opts { display: flex; border: 1px solid var(--border); border-radius: 999px; padding: 1px; }
+  .seg .opts button { height: 20px; padding: 0 9px; border-radius: 999px; font-size: 11px; color: var(--muted-foreground); }
+  .seg .opts button[aria-pressed="true"] { background: oklch(1 0 0 / 14%); color: var(--foreground); }
+  .seg .opts button:hover { color: var(--foreground); }
+  .check { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--foreground); font-variant-numeric: tabular-nums; }
+  .check .low { color: oklch(0.8 0.14 70); }
+  .push { margin-left: auto; }
+  .status:empty { display: none; }
+
+  /* ---- The page: the column only, no sidebar or player bar ---- */
+  .page {
+    position: relative; flex: 1; min-height: 0; overflow: hidden; isolation: isolate; display: flex; flex-direction: column;
+    /* Over a backdrop the page's muted text is the foreground at 78% (playlist-page.svelte:378) */
+    --muted-foreground: color-mix(in oklch, var(--foreground) 78%, transparent);
+    /* COVER_SIZE, playlist-look.ts:48 */
+    --cover: 176px; --frost: 12px;
+  }
+  /* The backdrop, drawn at a quarter of the page's size and scaled up: it is blurred anyway, and the readout reads these pixels */
+  canvas.bd { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+
+  /* The title block under the 48px bar (titlebar.svelte.ts:16, page-look.ts:21) and 24px of air (page-header.svelte:13, :479) */
+  .head { flex-shrink: 0; padding: 72px 32px 10px; }
+  .title-row { display: flex; align-items: flex-end; gap: 24px; }
+  /* playlist-title.svelte:392-404 */
+  canvas.cover { width: var(--cover); height: var(--cover); flex-shrink: 0; border-radius: 10px; box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.55); image-rendering: pixelated; }
+  .text-block { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; }
+  .kind { font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+  h1 { margin-top: 2px; font-size: 36px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
+  h1 button { border-radius: 6px; cursor: text; }
+  .desc { margin-top: 4px; font-size: 13px; line-height: 20px; color: var(--muted-foreground); border-radius: 4px; cursor: text; }
+  .desc:hover { color: var(--foreground); }
+  .meta-line { margin-top: 4px; font-size: 13px; color: var(--muted-foreground); }
+  .adds { margin-top: 12px; display: flex; align-items: center; gap: 8px; }
+  .quiet { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); border-radius: 4px; }
+  .quiet svg.i { width: 14px; height: 14px; }
+  .quiet:hover { color: var(--foreground); }
+
+  /* page-frame.svelte:186-216: Filled controls */
+  .page-button { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 8px; height: var(--lib-control); border-radius: var(--lib-radius); background: var(--lib-fill); padding-inline: var(--lib-pad); font-size: 13px; font-weight: 500; transition: background-color 150ms; }
+  .page-button:hover { background: var(--lib-fill-hover); }
+  .page-button.square { width: var(--lib-control); padding-inline: 0; }
+  /* playlist-page.svelte:287-288: Play, the one solid control */
+  .solid { display: inline-flex; flex-shrink: 0; align-items: center; gap: 8px; height: var(--lib-control); border-radius: var(--lib-radius); background: var(--primary); color: var(--primary-foreground); padding-inline: var(--lib-pad); font-size: 13px; font-weight: 500; }
+  .solid:hover { opacity: 0.9; }
+  .solid svg.i { fill: currentColor; }
+
+  /* The sheet: from the band's top edge down, behind the toolbar and every row. Its darkness is drawn into the backdrop
+     (so the readout measures it); the element adds the frost and the hairline. Below the fade the backdrop is the plain
+     surface, so the sheet's darkness and frost change nothing there and it has no bottom edge. */
+  .sheet { position: relative; flex: 1; min-height: 0; -webkit-backdrop-filter: blur(var(--frost)); backdrop-filter: blur(var(--frost)); }
+  .sheet.hairline::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: color-mix(in oklch, var(--foreground) 14%, transparent); }
+  /* The band at rest: 10px, the 28px row, 10px (page-header.svelte:427, :530) */
+  .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 32px; }
+  .free { flex: 1 1 0; min-width: 0; }
+  /* library-filter.svelte:210: the field, here on the toolbar's fill instead of the opaque surface */
+  .field { position: relative; width: 240px; height: var(--lib-control); flex-shrink: 0; }
+  .field svg.i { position: absolute; top: 6px; left: var(--lib-pad-start); color: var(--muted-foreground); pointer-events: none; }
+  .field input { width: 100%; height: 100%; border-radius: var(--lib-radius); background: var(--lib-fill); padding: 0 10px 0 34px; font-size: 14px; outline: none; }
+  .field input::placeholder { color: var(--muted-foreground); }
+  .field input:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+  .sort svg.i:last-child { width: 14px; height: 14px; color: var(--muted-foreground); }
+
+  /* track-row.svelte:350-600, ROW_HEIGHT 64 (virtual.svelte.ts:245) */
+  .list { list-style: none; padding: 10px 20px 32px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 0 16px 0 12px; border-radius: 8px; }
+  .row:hover, .row:focus-within { background: var(--accent); }
+  .num { width: 24px; margin-left: -6px; text-align: center; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .hit { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; padding: 12px 0; text-align: left; border-radius: 6px; }
+  .hit:focus-visible { outline: none; }
+  .row:has(.hit:focus-visible) { box-shadow: 0 0 0 2px var(--ring); }
+  canvas.art { width: 40px; height: 40px; flex-shrink: 0; border-radius: 6px; image-rendering: pixelated; }
+  .meta { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+  .meta .t { font-size: 13px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .a { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.25; color: var(--muted-foreground); }
+  .badge { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 0 6px; font-size: 10px; line-height: 15px; }
+  .badge svg.i { width: 12px; height: 12px; }
+  .dur { width: 48px; margin-left: 32px; padding-right: 8px; text-align: right; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before { transition-duration: 1ms !important; }
+  }
+</style>
+</head>
+<body>
+<header class="lab">
+  <p class="caption" title="Today's backdrop: the blurred cover behind the header under one even shade, set per cover from the brightest pixel behind the header's text (no patch), and the picture masked out over REACH_FADE 160px ending REACH under the toolbar. From A: one translucent sheet with a straight top edge from the toolbar's top down, behind the toolbar and every row, instead of today's shade ease. The cover fades out under the sheet, so lower down the sheet lies on the plain surface and leaves no second edge."><b>04 · Hybrid (A + B)</b> — Tradeoff: one straight-edged sheet carries the toolbar and the rows and melts into the page as the cover fades, so there is no second edge; the cover's colour is gone by the lower rows.</p>
+  <div class="tune" role="group" aria-label="Tune this direction">
+    <div class="seg">
+      <span id="coverLabel">Cover</span>
+      <span class="opts" role="group" aria-labelledby="coverLabel">
+        <button type="button" data-cover="pink" aria-pressed="true">Bright pink</button>
+        <button type="button" data-cover="dark" aria-pressed="false">Dark</button>
+        <button type="button" data-cover="light" aria-pressed="false">Light</button>
+      </span>
+    </div>
+    <label title="At page scale; the app's 7px on its 64px picture is about 110px here">Blur <input id="blur" type="range" min="8" max="160" step="2" value="110"><output for="blur" id="blurOut"></output></label>
+    <label title="The brightest pixel behind the header's text is brought down to this grey (today's HEAD_TARGET is 88)">Header shade <input id="head" type="range" min="40" max="160" step="2" value="88"><output for="head" id="headOut"></output></label>
+    <label>Sheet darkness <input id="sheet" type="range" min="0.30" max="0.85" step="0.01" value="0.60"><output for="sheet" id="sheetOut"></output></label>
+  </div>
+  <div class="tune" role="group" aria-label="Tune the sheet and the fade">
+    <label>Sheet frost <input id="frost" type="range" min="0" max="40" step="1" value="12"><output for="frost" id="frostOut"></output></label>
+    <label title="REACH, playlist-look.ts:23: the picture is gone this far under the toolbar's bottom, faded over the last 160px">Fade end <input id="reach" type="range" min="200" max="720" step="10" value="320"><output for="reach" id="reachOut"></output></label>
+    <label><input id="hairline" type="checkbox" checked> Hairline</label>
+    <label title="cover-tones.svelte.ts:156-194: the blurred picture's light evened out around OKLCH L 0.6, hue and chroma kept"><input id="even" type="checkbox" checked> Even light (as the app)</label>
+  </div>
+  <div class="tune">
+    <span class="check" id="check" title="Each text against the brightest backdrop pixel behind it; title is large text (3:1), the muted text needs 4.5:1. The sheet's frost only lowers peaks, so it is left out (worst case)."></span>
+    <button class="chip push" id="copy" type="button">Copy as prompt</button>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </div>
+</header>
+
+<main class="page" id="page" aria-label="Playlist ONE SHOT">
+  <canvas class="bd" id="bd" aria-hidden="true"></canvas>
+
+  <section class="head" aria-label="Playlist details">
+    <div class="title-row">
+      <canvas class="cover" id="cover" role="img" aria-label="Playlist cover"></canvas>
+      <div class="text-block">
+        <span class="kind" data-m="head-muted">Playlist</span>
+        <h1><button type="button" title="Click to rename"><span data-m="title">ONE SHOT</span></button></h1>
+        <button type="button" class="desc" data-m="head-muted">Add a description</button>
+        <p class="meta-line"><span data-m="head-muted">71 songs · 2 hr 49 min</span></p>
+        <div class="adds">
+          <button type="button" class="page-button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Add songs</button>
+          <button type="button" class="quiet" data-m="head-muted"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Fill from an artist</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sheet hairline" id="sheetEl" aria-label="Songs">
+    <div class="toolbar" id="toolbarEl" role="toolbar" aria-label="Playlist tools">
+      <button type="button" class="solid"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>Play</button>
+      <button type="button" class="page-button"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></svg>Shuffle</button>
+      <span class="free"></span>
+      <label class="field"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input type="search" placeholder="Filter playlist" aria-label="Filter playlist"></label>
+      <button type="button" class="page-button square" aria-label="Tags" title="Tags"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg></button>
+      <button type="button" class="page-button sort" aria-label="Sort: Custom order">Custom order<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+      <button type="button" class="page-button square" aria-label="More for ONE SHOT" title="More for ONE SHOT"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+    </div>
+    <ol class="list" id="list" aria-label="Songs in ONE SHOT"></ol>
+  </section>
+</main>
+
+<script>
+  // ---- The songs (ONE SHOT, by Nightmargin) ----
+  const SONGS = [['My Burden Is Light', '1:56'], ['Someplace I Know', '2:59'], ['Phosphor', '3:22'], ['The Prophecy', '3:13'], ['Distant', '2:50'], ['Silverpoint', '2:11']];
+  const CROPS = [[0, 0, 22], [22, 0, 22], [11, 11, 22], [0, 22, 22], [22, 22, 22], [6, 4, 30]];
+  const CLOUD = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>';
+  document.getElementById('list').innerHTML = SONGS.map(([t, d], i) =>
+    `<li class="row"><span class="num" data-m="list-muted">${i + 1}</span><button type="button" class="hit"><canvas class="art" data-crop="${i}" aria-hidden="true"></canvas>` +
+    `<span class="meta"><span class="t">${t}</span><span class="a" data-m="list-muted">Nightmargin <span class="badge">${CLOUD}YouTube</span></span></span></button>` +
+    `<span class="dur" data-m="list-muted">${d}</span></li>`).join('');
+
+  // ---- Three generated covers, 44x44 pixel art (no image files) ----
+  const G = 44;
+  function rng(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
+  function paintCover(kind) {
+    const c = document.createElement('canvas'); c.width = c.height = G;
+    const x = c.getContext('2d'); const r = rng({ pink: 7, dark: 11, light: 23 }[kind]);
+    const rect = (i, j, w, h, col) => { x.fillStyle = col; x.fillRect(i, j, w, h); };
+    const disc = (cx, cy, rad, col) => { for (let j = -rad; j <= rad; j++) for (let i = -rad; i <= rad; i++) if (i * i + j * j <= rad * rad + rad) rect(cx + i, cy + j, 1, 1, col); };
+    const bands = (cols, from, to) => { for (let j = from; j < to; j++) rect(0, j, G, 1, cols[Math.min(cols.length - 1, Math.floor(((j - from) / (to - from)) * cols.length))]); };
+    const skyline = (base, minH, maxH, minW, maxW, col, win, chance) => {
+      let i = 0;
+      while (i < G) {
+        const w = minW + Math.floor(r() * (maxW - minW + 1)), h = minH + Math.floor(r() * (maxH - minH + 1));
+        rect(i, base - h, w, h, col);
+        for (let j = base - h + 1; j < base - 1; j += 2) for (let k = i + 1; k < i + w - 1; k += 2) if (r() < chance) rect(k, j, 1, 1, win);
+        i += w + (r() < 0.3 ? 1 : 0);
+      }
+    };
+    if (kind === 'pink') {
+      bands(['#ff2e93', '#ff3f9e', '#ff55aa', '#ff6db7', '#ff86c4', '#ff9fd1', '#ffb8de', '#ffcfe9'], 0, 36);
+      disc(30, 13, 6, '#fff0f8');
+      rect(4, 8, 9, 1, '#ffc2e2'); rect(7, 7, 4, 1, '#ffc2e2'); rect(15, 19, 10, 1, '#ffd6ec');
+      skyline(36, 8, 18, 3, 5, '#d42a8c', '#ff9fd1', 0.25);
+      rect(0, 36, G, 2, '#b01f78');
+      skyline(38, 4, 11, 2, 4, '#6b1259', '#ffd66b', 0.35);
+      rect(0, 38, G, 6, '#2e0a33');
+      for (let i = 1; i < G; i += 6) rect(i, 41, 3, 1, '#ff4fa6');
+    } else if (kind === 'dark') {
+      bands(['#050b16', '#07111f', '#0a1830', '#0c2238', '#0e2d43', '#10394c'], 0, 28);
+      for (let n = 0; n < 26; n++) rect(Math.floor(r() * G), Math.floor(r() * 22), 1, 1, r() < 0.3 ? '#cfeff0' : '#5f8fa3');
+      disc(11, 9, 3, '#cfece6');
+      let h = 3; for (let i = 0; i < G; i++) { h = Math.max(1, Math.min(6, h + (r() < 0.5 ? -1 : 1))); rect(i, 28 - h, 1, h, '#061620'); }
+      bands(['#0a2f3a', '#0b3843', '#0c414b', '#0b3843', '#082a33'], 28, G);
+      for (let j = 29; j < G; j += 2) rect(8 + Math.floor(r() * 4), j, 2 + Math.floor(r() * 3), 1, '#2f9c98');
+    } else {
+      bands(['#fff1f6', '#fdedf7', '#f7ecfc', '#f0eefe', '#eaf2ff', '#e8f7f8', '#effaf2'], 0, 36);
+      disc(31, 10, 5, '#ffe6cc');
+      const cloud = (i, j, w) => { rect(i, j, w, 2, '#ffffff'); rect(i + 2, j - 1, w - 4, 1, '#ffffff'); };
+      cloud(3, 9, 12); cloud(18, 19, 10); cloud(33, 23, 9);
+      let h = 4; for (let i = 0; i < G; i++) { h = Math.max(2, Math.min(9, h + (r() < 0.5 ? -1 : 1))); rect(i, 36 - h, 1, h, '#d6f1e3'); }
+      rect(0, 36, G, 2, '#cdeedd');
+      skyline(38, 3, 8, 3, 5, '#e4dcfb', '#fff7d6', 0.4);
+      rect(0, 38, G, 6, '#f4e6ef');
+    }
+    return c;
+  }
+  const COVERS = { pink: paintCover('pink'), dark: paintCover('dark'), light: paintCover('light') };
+  const NAMES = { pink: 'Bright pink', dark: 'Dark', light: 'Light' };
+
+  function showCover(src) {
+    const dpr = window.devicePixelRatio || 1;
+    const cover = document.getElementById('cover');
+    const size = Math.round(cover.clientWidth * dpr);
+    cover.width = cover.height = size;
+    const c = cover.getContext('2d'); c.imageSmoothingEnabled = false; c.drawImage(src, 0, 0, size, size);
+    for (const art of document.querySelectorAll('canvas.art')) {
+      const [sx, sy, sw] = CROPS[Number(art.dataset.crop)];
+      art.width = art.height = Math.round(40 * dpr);
+      const a = art.getContext('2d'); a.imageSmoothingEnabled = false; a.drawImage(src, sx, sy, sw, sw, 0, 0, art.width, art.height);
+    }
+  }
+
+  // ---- Colour math, as cover-tones.svelte.ts:89-140 ----
+  const toLinear = (v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+  const lum = (r, g, b) => 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  const greyOf = (y) => (y <= 0.0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - 0.055) * 255;
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  function toOklch(r8, g8, b8) {
+    const r = toLinear(r8), g = toLinear(g8), b = toLinear(b8);
+    const l_ = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m_ = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s_ = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const l = 0.2104542553 * l_ + 0.793617785 * m_ - 0.0040720468 * s_;
+    const a = 1.9779984951 * l_ - 2.428592205 * m_ + 0.4505937099 * s_;
+    const bb = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_;
+    return { l, c: Math.hypot(a, bb), h: ((Math.atan2(bb, a) * 180) / Math.PI + 360) % 360 };
+  }
+  function toRgb({ l, c, h }) {
+    const a = c * Math.cos((h * Math.PI) / 180), b = c * Math.sin((h * Math.PI) / 180);
+    const l_ = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m_ = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s_ = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    return [4.0767416621 * l_ - 3.3077115913 * m_ + 0.2309699292 * s_, -1.2684380046 * l_ + 2.6097574011 * m_ - 0.3413193965 * s_, -0.0041960863 * l_ - 0.7034186147 * m_ + 1.707614701 * s_]
+      .map((v) => { const x = Math.min(1, Math.max(0, v)); return Math.round((x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055) * 255); });
+  }
+  /** The dark surface and the foreground as greys (layout.css:107-108). */
+  const BG = Math.round(greyOf(0.115 ** 3));
+  const FG = Math.round(greyOf(0.97 ** 3));
+  const LUM_FG = lum(FG, FG, FG);
+  /** The muted text over a backdrop: the foreground at 78% (playlist-page.svelte:378), blended over the ground. */
+  const MUTED = 0.78;
+  /** cover-tones.svelte.ts:101-103: the surface's alpha bringing a grey down to a target, none for a darker cover. */
+  const alphaFor = (grey, target) => Math.min(0.9, Math.max(0, (grey - target) / (grey - BG)));
+
+  /** cover-tones.svelte.ts:176-185: the picture's light evened out around L 0.6, keeping 45% of each pixel's distance. */
+  function evenOut(c, w, h) {
+    const px = c.getImageData(0, 0, w, h), d = px.data, lch = [];
+    for (let i = 0; i < d.length; i += 4) lch.push(toOklch(d[i], d[i + 1], d[i + 2]));
+    const mean = lch.reduce((s, p) => s + p.l, 0) / lch.length;
+    lch.forEach((p, k) => d.set(toRgb({ ...p, l: 0.6 + (p.l - mean) * 0.45 }), k * 4));
+    c.putImageData(px, 0, 0);
+  }
+
+  /** The cover scaled to cover a w x h box, blurred (page px), overscanned so the blur pulls in no transparent edge. */
+  function blurred(src, w, h, blurPx, even) {
+    const off = document.createElement('canvas'); off.width = w; off.height = h;
+    const o = off.getContext('2d', { willReadFrequently: true });
+    const s = Math.max(w, h), m = (2 * blurPx) / S + 2;
+    o.filter = `blur(${blurPx / S}px)${even ? ' saturate(1.2)' : ''}`;
+    o.imageSmoothingEnabled = true; o.imageSmoothingQuality = 'high';
+    o.drawImage(src, (w - s) / 2 - m, (h - s) / 2 - m, s + 2 * m, s + 2 * m);
+    o.filter = 'none';
+    if (even) evenOut(o, w, h);
+    return off;
+  }
+
+  // ---- Measuring: each text against the pixels behind it ----
+  const S = 4;
+  const page = document.getElementById('page');
+  function rectsOf(sel) {
+    const p = page.getBoundingClientRect();
+    return [...document.querySelectorAll(`[data-m="${sel}"]`)].map((el) => { const r = el.getBoundingClientRect(); return { x: r.left - p.left, y: r.top - p.top, w: r.width, h: r.height }; });
+  }
+  function scan(data, W, H, rects, fn) {
+    let worst = Infinity;
+    for (const r of rects) {
+      const x0 = Math.max(0, Math.floor(r.x / S)), x1 = Math.min(W, Math.ceil((r.x + r.w) / S));
+      const y0 = Math.max(0, Math.floor(r.y / S)), y1 = Math.min(H, Math.ceil((r.y + r.h) / S));
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * W + x) * 4; worst = fn(worst, data[i], data[i + 1], data[i + 2]); }
+    }
+    return worst;
+  }
+  const brightest = (data, W, H, rects) => greyOf(-scan(data, W, H, rects, (w, r, g, b) => Math.min(w, -lum(r, g, b))));
+  const whiteOn = (data, W, H, rects) => scan(data, W, H, rects, (w, r, g, b) => Math.min(w, ratio(LUM_FG, lum(r, g, b))));
+  const mutedOn = (data, W, H, rects) => scan(data, W, H, rects, (w, r, g, b) =>
+    Math.min(w, ratio(lum(MUTED * FG + (1 - MUTED) * r, MUTED * FG + (1 - MUTED) * g, MUTED * FG + (1 - MUTED) * b), lum(r, g, b))));
+
+  // ---- This direction ----
+  const opts = { cover: 'pink', blur: 110, head: 88, sheet: 0.6, frost: 12, reach: 320, hairline: true, even: true };
+  const result = { alpha: 0, title: 0, headMuted: 0, listMuted: 0 };
+  /** playlist-page.svelte:143-148: the picture fades out over its last 160px. */
+  const REACH_FADE = 160;
+  const bd = document.getElementById('bd');
+  const sheetEl = document.getElementById('sheetEl');
+  const toolbarEl = document.getElementById('toolbarEl');
+  const check = document.getElementById('check');
+
+  function render() {
+    const p = page.getBoundingClientRect();
+    const W = Math.round(p.width / S), H = Math.round(p.height / S);
+    bd.width = W; bd.height = H;
+    const ctx = bd.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = `rgb(${BG},${BG},${BG})`; ctx.fillRect(0, 0, W, H);
+    // The cover, blurred, centred over the column.
+    ctx.drawImage(blurred(COVERS[opts.cover], W, H, opts.blur, opts.even), 0, 0);
+    // One even shade: just enough that the brightest pixel behind the header's text lands on the target grey; no patch.
+    const headText = [...rectsOf('title'), ...rectsOf('head-muted')];
+    const peak = brightest(ctx.getImageData(0, 0, W, H).data, W, H, headText);
+    result.alpha = Math.round(alphaFor(peak, opts.head) * 100) / 100;
+    ctx.fillStyle = `rgba(${BG},${BG},${BG},${result.alpha})`; ctx.fillRect(0, 0, W, H);
+    // The mask, as today: the picture gone over its last 160px, REACH under the toolbar's bottom.
+    const reachEnd = toolbarEl.getBoundingClientRect().bottom - p.top + opts.reach;
+    const m = ctx.createLinearGradient(0, (reachEnd - REACH_FADE) / S, 0, reachEnd / S);
+    m.addColorStop(0, `rgba(${BG},${BG},${BG},0)`); m.addColorStop(1, `rgb(${BG},${BG},${BG})`);
+    ctx.fillStyle = m; ctx.fillRect(0, (reachEnd - REACH_FADE) / S, W, H);
+    ctx.fillStyle = `rgb(${BG},${BG},${BG})`; ctx.fillRect(0, reachEnd / S, W, H);
+    // The sheet, from the band's top edge down; over the plain surface past the fade it adds nothing.
+    const top = Math.round((sheetEl.getBoundingClientRect().top - p.top) / S);
+    ctx.fillStyle = `rgba(${BG},${BG},${BG},${opts.sheet})`; ctx.fillRect(0, top, W, H - top);
+
+    const data = ctx.getImageData(0, 0, W, H).data;
+    result.title = whiteOn(data, W, H, rectsOf('title'));
+    result.headMuted = mutedOn(data, W, H, rectsOf('head-muted'));
+    result.listMuted = mutedOn(data, W, H, rectsOf('list-muted'));
+    const part = (name, v, need) => `<span class="${v < need ? 'low' : ''}">${name} ${v.toFixed(2)}:1 ${v >= need ? 'AA' : 'below AA'}</span>`;
+    check.innerHTML = `Head ${Math.round(result.alpha * 100)}% · sheet ${Math.round(opts.sheet * 100)}% · ` + part('Title', result.title, 3) + ' · ' + part('Header muted', result.headMuted, 4.5) + ' · ' + part('List muted', result.listMuted, 4.5);
+    document.body.dataset.contrast = JSON.stringify({ cover: opts.cover, ...result });
+  }
+
+  function promptText() {
+    return `Playlist page header, direction "Hybrid (A + B)" (design/playlist-header/04-hybrid.html): ` +
+      `keep today's backdrop: the cover blurred (${opts.blur}px at page scale${opts.even ? ", its light evened out around OKLCH L 0.6 as cover-tones' blurred() does" : ', its light as drawn'}), ` +
+      `masked out over REACH_FADE 160px so it is gone REACH ${opts.reach}px under the toolbar's bottom. ` +
+      `Over it one even shade of --background, its alpha per cover so the brightest pixel behind the header's text lands on grey ${opts.head} (today's HEAD_TARGET is 88); no patch behind any text, and drop the shade ease below the header (TOP_LIGHTER, the smoothstep to the rows, SHADE_TARGET, ROWS_KEEP): the sheet does that darkening. ` +
+      `From the toolbar band's top edge down, one sheet behind the toolbar and every row: --background at ${Math.round(opts.sheet * 100)}% over the backdrop, a straight top edge${opts.hairline ? ' with a 1px hairline of the foreground at 14%' : ', no hairline'}, backdrop-filter ${opts.frost ? `blur(${opts.frost}px)` : 'none'}; ` +
+      `no bottom edge: past the fade it lies on the plain --background and adds nothing. ` +
+      `The filter field takes the toolbar's 8% fill instead of the opaque --background. Header: cover 176px (COVER_SIZE), the rest as today. ` +
+      `Measured at these values for the ${NAMES[opts.cover]} cover: head shade ${Math.round(result.alpha * 100)}%, title ${result.title.toFixed(2)}:1, header muted ${result.headMuted.toFixed(2)}:1, list muted ${result.listMuted.toFixed(2)}:1 (each against the brightest pixel behind it).`;
+  }
+
+  // ---- Tuning ----
+  function bind(id, key, show, apply) {
+    const input = document.getElementById(id), out = document.getElementById(id + 'Out');
+    input.value = opts[key];
+    const sync = (draw) => { opts[key] = Number(input.value); out.textContent = show(opts[key]); if (apply) apply(); if (draw) render(); };
+    input.addEventListener('input', () => sync(true));
+    sync(false);
+  }
+  bind('blur', 'blur', (v) => `${v}px`);
+  bind('head', 'head', (v) => `grey ${v}`);
+  bind('sheet', 'sheet', (v) => `${Math.round(v * 100)}%`);
+  bind('frost', 'frost', (v) => `${v}px`, () => page.style.setProperty('--frost', `${opts.frost}px`));
+  bind('reach', 'reach', (v) => `${v}px`);
+  document.getElementById('hairline').addEventListener('change', (e) => { opts.hairline = e.target.checked; sheetEl.classList.toggle('hairline', opts.hairline); });
+  document.getElementById('even').addEventListener('change', (e) => { opts.even = e.target.checked; render(); });
+
+  function setCover(kind) {
+    opts.cover = kind;
+    for (const b of document.querySelectorAll('[data-cover]')) b.setAttribute('aria-pressed', String(b.dataset.cover === kind));
+    showCover(COVERS[kind]);
+    render();
+  }
+  for (const b of document.querySelectorAll('[data-cover]')) b.addEventListener('click', () => setCover(b.dataset.cover));
+
+  const status = document.getElementById('status');
+  document.getElementById('copy').addEventListener('click', async () => {
+    const text = promptText();
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const area = document.createElement('textarea');
+      area.value = text; document.body.append(area); area.select();
+      document.execCommand('copy'); area.remove();
+    }
+    status.textContent = 'Copied';
+    setTimeout(() => (status.textContent = ''), 1600);
+  });
+
+  // #cover=light opens on another cover (for checking).
+  const asked = new URLSearchParams(location.hash.slice(1)).get('cover');
+  setCover(asked in COVERS ? asked : 'pink');
+  if (document.fonts) document.fonts.ready.then(render);
+</script>
+</body>
+</html>

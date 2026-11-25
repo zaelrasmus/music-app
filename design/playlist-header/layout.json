@@ -1,0 +1,21 @@
+{
+  "arrangement": "free",
+  "positions": {
+    "01-sheet.html": {
+      "x": 0,
+      "y": 5
+    },
+    "02-banner.html": {
+      "x": 1080,
+      "y": 5
+    },
+    "03-today.html": {
+      "x": 2160,
+      "y": 5
+    },
+    "04-hybrid.html": {
+      "x": 3236,
+      "y": 0
+    }
+  }
+}
