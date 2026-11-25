@@ -25,10 +25,13 @@ import { drawsAsArtist, type Playlist } from "$lib/playlists.svelte";
  *   around `PICTURE_L` with hue and chroma kept (a dark corner behind the
  *   header would turn the page's profile upside down), shown scaled to
  *   cover the column: a heavy blur with nothing recomputed while it scrolls.
- * - `head` and `shade`: how much of the window's surface goes over the
- *   blurred picture behind the header and behind the rows, as alphas that
- *   bring its brightest (98th percentile) to the greys `HEAD_TARGET` and
- *   `SHADE_TARGET`, so every cover peaks at the same levels.
+ * - `head`: how much of the window's surface goes over the blurred
+ *   picture, one even shade, as the alpha that brings its brightest (98th
+ *   percentile) to the grey `HEAD_TARGET`, so every cover peaks at the
+ *   same level; a cover already darker gets none. The header's text sits
+ *   straight on the picture (no patch behind it), so `HEAD_TARGET` is what
+ *   keeps it AA. Below the header the page's sheet darkens it further
+ *   (`playlist-backdrop.svelte`).
  *
  * A gradient needs no reading: its two colours are known (`coverGradient`'s
  * hues, the same hash as `paletteFor`), and it is its own blur. A picture
@@ -42,7 +45,7 @@ import { drawsAsArtist, type Playlist } from "$lib/playlists.svelte";
  * rather than the gradient, whose colours would not be the picture's.
  *
  * The levels assume the dark theme's surface (`SURFACE`); in the light
- * theme the shade lightens the picture instead.
+ * theme the shade (and the sheet) lightens the picture instead.
  */
 export type CoverTones = {
   /** The Colour backdrop's colour. */
@@ -53,20 +56,24 @@ export type CoverTones = {
   light2: string;
   /** The Blurred cover backdrop's layer, a CSS background. */
   blur: string;
-  /** The surface's alpha over the blurred cover behind the header, 0-1. */
+  /** The surface's alpha over the blurred cover, 0-1. */
   head: number;
-  /** The surface's alpha over the blurred cover behind the rows, 0-1. */
-  shade: number;
 };
 
 /** The Colour backdrop's lightness cap (S36a): white text keeps ~8:1 over it. */
 const COLOUR_CAP = 0.42;
 /** The glow's least OKLCH lightness: a dark cover's colour still reads as light (S43c). */
 const LIGHT_FLOOR = 0.72;
-/** The grey (sRGB 0-255) the brightest of a blurred cover is brought down to behind the rows. */
-const SHADE_TARGET = 80;
-/** The same behind the header: plainly the brightest part of the page. */
-const HEAD_TARGET = 125;
+/**
+ * The grey (sRGB 0-255) the brightest of a blurred cover is brought down
+ * to behind the header: its brightest part, and the brightest
+ * grey white text and the muted text (the foreground, grey 245, at 78% over
+ * the ground) keep 4.5:1 over. Over grey g the muted text is
+ * 0.78 × 245 + 0.22 × g: at 91, 211.1 against 91 is 4.54:1 (92: 4.48:1, under).
+ * 88 leaves room for the alpha's rounding to whole % (≤ +1.3 grey): muted
+ * 4.73:1, white 6.52:1.
+ */
+const HEAD_TARGET = 88;
 /** The dark theme's surface as a grey. */
 const SURFACE = 7;
 const BLUR = 64;
@@ -93,8 +100,8 @@ function alphaFor(grey: number, target: number): number {
   return Math.min(0.9, Math.max(0, (grey - target) / (grey - SURFACE)));
 }
 
-function levels(grey: number): Pick<CoverTones, "head" | "shade"> {
-  return { head: alphaFor(grey, HEAD_TARGET), shade: alphaFor(grey, SHADE_TARGET) };
+function levels(grey: number): Pick<CoverTones, "head"> {
+  return { head: alphaFor(grey, HEAD_TARGET) };
 }
 
 /** sRGB 0-255 to OKLCH (Björn Ottosson's matrices). */

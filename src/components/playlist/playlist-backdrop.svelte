@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { CoverTones } from "./cover-tones.svelte";
+    import { SHEET, SHEET_FROST } from "./playlist-look";
 
     /**
      * What sits behind the playlist's page (refresh S36a, S37), ported from
@@ -15,15 +16,20 @@
      * - Tint (S35f, kept by S37a): a faint wash of the blurred cover over the
      *   surface, gone by the header's bottom whatever the fade; no shade.
      *
-     * The shade is the window's surface, translucent. Blurred, it follows
-     * reference 1's profile (S36b, L61): behind the header the cover's
-     * `head` alpha, a little lighter under the title bar (above `TEXT_TOP`);
-     * from where the band starts at rest (`rows.band`) easing over
-     * `BAND_DIP` px to the cover's `shade`, deepened by `ROWS_KEEP`, which
-     * holds on down behind the rows: dimmer than the header but plainly
-     * there. The header's text is kept readable by its own scrim
-     * (`playlist-title.svelte`), not by darkening the picture. Colour: only a
-     * little shade, deepening toward the header's bottom (`headEnd`).
+     * The shade is the window's surface, translucent. Blurred, it is one even
+     * shade, the cover's `head` alpha (dark enough for the header's text to
+     * keep AA straight on the picture, `cover-tones.svelte.ts`), with no
+     * ease below the header: the sheet does that darkening (the hybrid,
+     * design/playlist-header/04-hybrid.html, the user's "hybrid between A
+     * and B"). The sheet (`sheet`, px from the column's top: the toolbar's
+     * top edge at rest) is one surface from there down behind the toolbar
+     * and every row: the window's surface at `SHEET` %, frosted by
+     * `SHEET_FROST` px, a straight top edge with a 1px hairline. It is in
+     * this layer, so it scrolls with the page on the compositor as the
+     * picture does, and under the page's mask with it: where the picture has
+     * faded out it lies on the plain surface and changes nothing, so it has
+     * no second edge. Colour: only a little shade, deepening toward the
+     * header's bottom (`headEnd`); no sheet.
      */
     interface Props {
         tones: CoverTones;
@@ -32,45 +38,32 @@
         headEnd: number;
         /** A mask image ending the backdrop (the fade); none: the whole column. */
         mask?: string | null;
-        /** Blurred: where the band starts and the rows start at rest, px from the column's top. */
-        rows?: { band: number; top: number } | null;
+        /** Blurred: where the sheet starts (the toolbar's top at rest), px from the column's top; none: no sheet. */
+        sheet?: number | null;
     }
 
-    let { tones, kind, headEnd, mask = null, rows = null }: Props = $props();
+    let { tones, kind, headEnd, mask = null, sheet = null }: Props = $props();
 
     /** Tint: the cover's picture over the surface at the top of the header, 0-1. */
     const TINT = 0.22;
-    /** Where the header's text can start: under the tall title bar, px. */
-    const TEXT_TOP = 56;
-    /** How much lighter the strip under the title bar is than the rest of the header. */
-    const TOP_LIGHTER = 0.15;
-    /** How far into the band its dip reaches the rows' level, px. */
-    const BAND_DIP = 14;
-    /** How much of the picture's light over the surface the rows keep against the cover's `shade`. */
-    const ROWS_KEEP = 0.8;
-    const shadeRows = $derived(1 - (1 - tones.shade) * ROWS_KEEP);
-    const shadeHead = $derived(rows ? tones.head : shadeRows);
-    const shadeTop = $derived(rows ? Math.max(0, tones.head - TOP_LIGHTER) : shadeRows);
-    const bandAt = $derived(rows ? rows.band : 0);
-    const rowsAt = $derived(rows ? rows.top : 0);
 </script>
 
+<!--
+  `kind-…`, not the bare kind: a bare "blur" is Tailwind's `blur` utility
+  (filter: blur(8px)), which blurred the whole layer, the sheet's straight
+  edge included (user: "The top edge where its the toolbar with the boton
+  play"). The picture keeps that softness on its own (`.picture`).
+-->
 <div
-    class="backdrop {kind}"
-    class:rows={!!rows}
+    class="backdrop kind-{kind}"
     style:--head-end="{headEnd}px"
-    style:--text-top="{TEXT_TOP}px"
-    style:--shade-top="{Math.round(shadeTop * 100)}%"
-    style:--shade-head="{Math.round(shadeHead * 100)}%"
-    style:--shade-rows="{Math.round(shadeRows * 100)}%"
-    style:--band-top="{bandAt}px"
-    style:--band-dip="{Math.min(bandAt + BAND_DIP, rowsAt)}px"
+    style:--shade-head="{Math.round(tones.head * 100)}%"
     style:--tone={tones.colour}
     style:mask-image={mask}
     style:-webkit-mask-image={mask}
 >
     {#if kind === "blur"}
-        <div class="layer" style:background={tones.blur}></div>
+        <div class="layer picture" style:background={tones.blur}></div>
     {:else if kind === "tint"}
         <div class="layer surface"></div>
         <div class="layer wash" style:background={tones.blur} style:--tint={TINT}></div>
@@ -79,6 +72,15 @@
     {/if}
     {#if kind !== "tint"}
         <div class="layer shade"></div>
+    {/if}
+    {#if kind === "blur" && sheet !== null}
+        <!-- The frost under the sheet, starting two radii below its edge, so nothing blurs the edge itself. -->
+        <div
+            class="layer frost"
+            style:top="{Math.round(sheet) + 2 * SHEET_FROST}px"
+            style:--sheet-frost="{SHEET_FROST}px"
+        ></div>
+        <div class="layer sheet" style:top="{Math.round(sheet)}px" style:--sheet="{SHEET}%"></div>
     {/if}
 </div>
 
@@ -91,6 +93,11 @@
     .layer {
         position: absolute;
         inset: 0;
+    }
+
+    /* The blurred cover, softened 8px more as it was when the whole layer carried Tailwind's `blur`. */
+    .picture {
+        filter: blur(8px);
     }
 
     .surface {
@@ -114,24 +121,12 @@
         );
     }
 
-    /* No profile: the rows' shade all the way. */
-    .blur .shade {
-        background: color-mix(in srgb, var(--background) var(--shade-rows), transparent);
+    /* One even shade over the whole picture; the sheet darkens below the header. */
+    .kind-blur .shade {
+        background: color-mix(in srgb, var(--background) var(--shade-head), transparent);
     }
 
-    /* Reference 1's profile (S36b): lighter under the title bar, the header's level down to the band, the rows' from just inside it. */
-    .blur.rows .shade {
-        background: linear-gradient(
-            180deg,
-            color-mix(in srgb, var(--background) var(--shade-top), transparent) 0,
-            color-mix(in srgb, var(--background) var(--shade-head), transparent) var(--text-top),
-            color-mix(in srgb, var(--background) var(--shade-head), transparent) var(--band-top),
-            color-mix(in srgb, var(--background) var(--shade-rows), transparent) var(--band-dip),
-            color-mix(in srgb, var(--background) var(--shade-rows), transparent) 100%
-        );
-    }
-
-    .colour .shade {
+    .kind-colour .shade {
         background: linear-gradient(
             180deg,
             transparent 0,
@@ -139,5 +134,32 @@
             color-mix(in srgb, var(--background) 24%, transparent) var(--head-end),
             color-mix(in srgb, var(--background) 30%, transparent) 100%
         );
+    }
+
+    /*
+     * The sheet, from the toolbar's top at rest to the column's foot (the
+     * mask ends it): the surface over the picture and a hairline of the
+     * foreground at 14% along its straight, whole-pixel top edge. Nothing may
+     * filter it: an 8px blur over this whole layer (Tailwind's `blur`, see
+     * the class above) once smeared that edge into a soft band and hid the
+     * hairline (user: "the frosting i refer in the edge top. The line its
+     * blurring").
+     */
+    .sheet {
+        bottom: 0;
+        background: color-mix(in srgb, var(--background) var(--sheet), transparent);
+        box-shadow: inset 0 1px 0 color-mix(in oklch, var(--foreground) 14%, transparent);
+    }
+
+    /*
+     * The sheet's frost, on its own transparent layer from two radii under
+     * the edge down: it reads only this layer (the mask makes it the
+     * backdrop root), never the page. The strip above it is tint without
+     * frost, which over an already blurred cover looks the same.
+     */
+    .frost {
+        bottom: 0;
+        -webkit-backdrop-filter: blur(var(--sheet-frost));
+        backdrop-filter: blur(var(--sheet-frost));
     }
 </style>

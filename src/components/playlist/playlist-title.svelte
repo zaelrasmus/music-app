@@ -50,8 +50,6 @@
         filtering: boolean;
         /** Ids already in the playlist, for the picker's "Added". */
         has: (trackId: number) => boolean;
-        /** Over the Blurred cover: a scrim behind the text. */
-        scrim?: boolean;
         /** The block's last line: the docked name waits until it has scrolled out. */
         lastLine?: HTMLElement | null;
     }
@@ -63,7 +61,6 @@
         duration,
         filtering,
         has,
-        scrim = false,
         lastLine = $bindable(null),
     }: Props = $props();
 
@@ -304,7 +301,7 @@
         glyph={false}
     />
     <div class="flex min-w-0 flex-1 flex-col">
-        <div class="text-block" class:scrim class:editing={renaming || describing}>
+        <div class="text-block" class:editing={renaming || describing}>
             <span class="kind">{kindLabel}</span>
             {#if renaming}
                 <input
@@ -400,15 +397,20 @@
         margin-top: min(var(--head-top, 0px), 0px);
     }
 
+    /*
+     * A short lift that ends inside the header's bottom padding (about 10px
+     * under the cover): the old 30px shadow ran across the sheet's top edge
+     * at the toolbar and blurred it (user: "The top edge where its the
+     * toolbar with the boton play").
+     */
     .title-row :global(.cover) {
         width: var(--cover);
         height: var(--cover);
-        box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.55);
+        box-shadow: 0 4px 12px -6px rgb(0 0 0 / 0.45);
     }
 
-    /* As wide as its text (the scrim's size); the column's width while the field is open. */
+    /* As wide as its text; the column's width while the field is open. */
     .text-block {
-        position: relative;
         display: flex;
         width: fit-content;
         min-width: 0;
@@ -418,18 +420,6 @@
 
     .text-block.editing {
         width: auto;
-    }
-
-    /* Behind the text, under the cover too: a feathered patch, full strength over the text itself. */
-    .text-block.scrim::before {
-        position: absolute;
-        inset: -28px -36px -24px -20px;
-        z-index: -1;
-        border-radius: 32px;
-        background: color-mix(in srgb, var(--background) 50%, transparent);
-        filter: blur(14px);
-        content: "";
-        pointer-events: none;
     }
 
     .kind {

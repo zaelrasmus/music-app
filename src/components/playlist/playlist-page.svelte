@@ -70,12 +70,21 @@
      * column, in the frame's backdrop layer (never over the sidebar; under
      * the title bar, which the page reaches up under; an Always bar's
      * backdrop covers it there). Reference 1 (S37b): it scrolls with the
-     * page, bright behind the header, the toolbar clear over it at rest so
-     * it blends with the header and the rows (port L20; it gets its surface
-     * only as it sticks, `capped`), the picture behind the first rows, then
-     * gone (masked over its last
+     * page under one even shade (just enough for the header's text to keep
+     * AA, no patch behind the text), then gone (masked over its last
      * `REACH_FADE` px) `REACH` px below the toolbar's bottom: past that the
      * list sits on the page's own surface. Tint is the header's only.
+     *
+     * The sheet (the hybrid, design/playlist-header/04-hybrid.html, the
+     * user's "hybrid between A and B", at its default values): from the
+     * toolbar's top edge at rest down behind every row, one translucent
+     * surface with a straight, hairlined edge, so the toolbar and the rows
+     * share it; the toolbar's band is clear over it at rest (port L20; the
+     * band gets its surface only as it sticks, `capped`). It is drawn in the
+     * backdrop (`playlist-backdrop.svelte`, `sheet`), so it scrolls with the
+     * header and fades out with the picture: no second edge. Stuck, the
+     * band's surface covers its edge. The filter field on it is see-through
+     * too (`--filter-backing`), the toolbar's fill alone.
      *
      * The stuck band (S43b, Neutral and Hint): the backdrop leaves with the
      * page, so over the last `CAP_RAMP` px before the band sticks it takes
@@ -144,8 +153,6 @@
             ? null
             : `linear-gradient(to bottom, #000 ${reachEnd - REACH_FADE}px, transparent ${reachEnd}px)`,
     );
-    /** Blurred: the header's picture is bright, so its text gets a scrim of its own. */
-    const scrim = $derived(!!tones && kind === "blur");
     /** The band is clear over the backdrop at rest; its surface comes in only as it sticks (L20). */
     const bandFill = $derived(!tones ? null : "transparent");
     /** Hint (S43c, S44): the glow's colour behind the docked name, the second spot's its second colour. */
@@ -308,7 +315,6 @@
         duration={filtering ? null : formatLibraryTotal(totalSecs)}
         {filtering}
         has={(trackId) => inPlaylist.has(trackId)}
-        {scrim}
     />
 {/snippet}
 
@@ -359,7 +365,7 @@
             {kind}
             {headEnd}
             {mask}
-            rows={kind === "blur" ? { band: titleHeight, top: headEnd } : null}
+            sheet={kind === "blur" ? titleHeight : null}
         />
         <!-- The band's fill and surface under the scrollbar's gutter, which the scroller cannot paint. -->
         <div
@@ -377,6 +383,7 @@
 <div
     class="contents"
     style:--muted-foreground={tones ? "color-mix(in oklch, var(--foreground) 78%, transparent)" : undefined}
+    style:--filter-backing={tones ? "transparent" : undefined}
 >
 <PageFrame
     {pin}
@@ -481,7 +488,7 @@
 </div>
 
 <style>
-    /* Only carries the muted text's colour over a backdrop. */
+    /* Only carries the muted text's colour and the filter's backing over a backdrop. */
     .contents {
         display: contents;
     }

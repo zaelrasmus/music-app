@@ -60,8 +60,9 @@
      *   Behind it, the playlist page's backdrop and fade (its look in
      *   `playlist/playlist-look.ts`), read from the result's cover address
      *   (`imageTones`): none while it is read or when it cannot be (CORS),
-     *   and the toolbar clear over it at rest, its surface coming in as it
-     *   sticks, as there. Not the Hint glow.
+     *   its sheet from the toolbar's top down (the hybrid, 04), the toolbar
+     *   clear over it at rest, its surface coming in as it sticks, and the
+     *   filter field see-through, as there. Not the Hint glow.
      */
 
     let scroller = $state<HTMLElement>();
@@ -265,7 +266,6 @@
             ? null
             : `linear-gradient(to bottom, #000 ${reachEnd - REACH_FADE}px, transparent ${reachEnd}px)`,
     );
-    const scrim = $derived(!!tones && kind === "blur");
     const bandFill = $derived(!tones ? null : "transparent");
 
     function onscroll() {
@@ -381,7 +381,6 @@
             meta={openedMeta}
             query={answer?.query ?? ""}
             onback={back}
-            {scrim}
             bind:lastLine
         />
     {/if}
@@ -479,7 +478,7 @@
             {kind}
             {headEnd}
             {mask}
-            rows={kind === "blur" ? { band: titleHeight, top: headEnd } : null}
+            sheet={kind === "blur" ? titleHeight : null}
         />
         <!-- The band's fill and surface under the scrollbar's gutter, which the scroller cannot paint. -->
         <div
@@ -497,6 +496,7 @@
 <div
     class="contents"
     style:--muted-foreground={tones ? "color-mix(in oklch, var(--foreground) 78%, transparent)" : undefined}
+    style:--filter-backing={tones ? "transparent" : undefined}
 >
 <PageFrame {pin} bind:scroller {onscroll} backdrop={tones ? backdrop : undefined} backdropScrolls>
     {#if opened}
@@ -554,7 +554,7 @@
         box-shadow: 0 0 0 2px var(--ring);
     }
 
-    /* Only carries the muted text's colour over a backdrop. */
+    /* Only carries the muted text's colour and the filter's backing over a backdrop. */
     .contents {
         display: contents;
     }

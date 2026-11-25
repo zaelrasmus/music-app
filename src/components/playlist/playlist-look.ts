@@ -3,6 +3,8 @@
  * value here is pending the user's decision (port S11, T24). They are built
  * today as constants, one line each, so trying another is changing one
  * line; none is a Settings row. Each lists the lab's options beside it.
+ * The backdrop's reach and the sheet are the user's choice of the hybrid
+ * artboard (04), at its default values.
  */
 
 /** Behind the header (S36a, S37a). Lab: "off" / "tint" / "colour" / "blur" (Blurred cover). */
@@ -15,8 +17,26 @@ export const BACKDROP: "off" | "tint" | "colour" | "blur" = "blur";
  */
 export const FADE: "ref1" = "ref1";
 
-/** Reference 1: px below the toolbar's bottom where the backdrop is gone (S37b). Lab: 120-720. */
+/**
+ * Reference 1: px below the toolbar's bottom where the backdrop is gone
+ * (S37b), faded out over its last 160px (the page's `REACH_FADE`). Lab:
+ * 120-720; the hybrid artboard's default, 320.
+ */
 export const REACH = 320;
+
+/**
+ * The sheet (design/playlist-header/04-hybrid.html, the user's "hybrid
+ * between A and B": the blurred cover as today, "the dark surface stills
+ * behind the toolbar but stays fade like 03"): one translucent surface
+ * from the toolbar's top edge at rest down behind every row, a 1px
+ * hairline along its top (`playlist-backdrop.svelte`). Chosen, at the
+ * artboard's defaults ("use the default ones"): the window's surface at
+ * this %, over the backdrop. Lab: 30-85.
+ */
+export const SHEET = 60;
+
+/** The sheet's frost: what the backdrop shows through it blurs this many px more. Lab: 0-40. */
+export const SHEET_FROST = 12;
 
 /**
  * What the toolbar's band shows of the backdrop once stuck (S43b). Lab:

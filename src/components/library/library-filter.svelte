@@ -41,6 +41,13 @@
      * The free space is the page head's (`page-header.svelte`, `.free`), the
      * element just before the row's right group; measured from here, since
      * the head hands it to the row without its width.
+     *
+     * The field's backing is the page's surface, so it reads the same on any
+     * toolbar. Over a cover backdrop (the playlist page and an opened search
+     * result, the hybrid design) the page sets `--filter-backing` to
+     * transparent, and the field is the toolbar's fill alone, see-through
+     * like the buttons beside it. The narrow button's opened field keeps the
+     * surface: it covers the docked name.
      */
     interface Props {
         value: string;
@@ -213,7 +220,7 @@
         right: 0;
         width: 100%;
         border-radius: var(--lib-radius);
-        background: var(--background);
+        background: var(--filter-backing, var(--background));
         --field-icon: var(--lib-pad-start);
     }
 
@@ -253,6 +260,7 @@
          */
         .search-field {
             width: var(--lib-control);
+            background: var(--background);
             visibility: hidden;
             --field-icon: calc((var(--lib-control) - 16px) / 2);
             transition:
