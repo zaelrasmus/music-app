@@ -376,8 +376,8 @@
                     aria-label={TAB_LABELS[tab]}
                     title={selected ? undefined : TAB_LABELS[tab]}
                     class="focus-visible:ring-ring flex h-7 items-center rounded-full text-[13px] font-medium transition-colors duration-quick ease-standard focus-visible:ring-2 focus-visible:outline-none {selected
-                        ? 'bg-foreground/10 text-foreground'
-                        : 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground'}"
+                        ? 'bg-fill-10 text-foreground'
+                        : 'text-muted-foreground hover:bg-fill-6 hover:text-foreground'}"
                     style:padding-inline="{tabPad}px"
                     onclick={() => rightPanel.setTab(tab)}
                     onkeydown={tabKey}
@@ -398,7 +398,7 @@
         {#if !inBarRow}
             <button
                 type="button"
-                class="text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:ring-ring grid size-7 shrink-0 place-items-center rounded-md transition-colors duration-quick ease-standard focus-visible:ring-2 focus-visible:outline-none"
+                class="text-muted-foreground hover:bg-fill-10 hover:text-foreground focus-visible:ring-ring grid size-7 shrink-0 place-items-center rounded-md transition-colors duration-quick ease-standard focus-visible:ring-2 focus-visible:outline-none"
                 aria-label="Close the side panel"
                 title="Close"
                 onclick={close}

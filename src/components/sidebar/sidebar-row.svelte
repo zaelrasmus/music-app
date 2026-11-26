@@ -96,11 +96,11 @@
     bind:this={element}
     type="button"
     class="relative isolate flex shrink-0 items-center overflow-hidden rounded-lg text-left {current && fill
-        ? 'bg-foreground/[0.09] text-foreground'
+        ? 'bg-fill-9 text-foreground'
         : current || engaged
-          ? 'text-foreground hover:bg-foreground/[0.05]'
-          : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground'} {engaged && !(current && fill)
-        ? 'bg-foreground/[0.05]'
+          ? 'text-foreground hover:bg-fill-5'
+          : 'text-muted-foreground hover:bg-fill-5 hover:text-foreground'} {engaged && !(current && fill)
+        ? 'bg-fill-5'
         : ''}"
     style:width={rail ? "40px" : "100%"}
     style:height="{height}px"

@@ -171,13 +171,14 @@
      * Filled (S34b): no border (kept transparent, so the controls measure as
      * an outlined one would), the foreground at 8% under every control, a
      * step more on hover and another while pressed or open. Play stays the
-     * theme's primary (L53).
+     * theme's primary (L53). The hover and open steps are fills, in
+     * `--fill-ink` (the foreground unless Immersive colours it).
      */
     .library {
         --lib-border: transparent;
         --lib-fill: color-mix(in oklch, var(--foreground) 8%, transparent);
-        --lib-fill-hover: color-mix(in oklch, var(--foreground) 12%, transparent);
-        --lib-fill-open: color-mix(in oklch, var(--foreground) 16%, transparent);
+        --lib-fill-hover: color-mix(in oklch, var(--fill-ink) calc(12% * var(--fill-boost)), transparent);
+        --lib-fill-open: color-mix(in oklch, var(--fill-ink) calc(16% * var(--fill-boost)), transparent);
         --lib-primary: var(--primary);
         --lib-primary-fg: var(--primary-foreground);
     }

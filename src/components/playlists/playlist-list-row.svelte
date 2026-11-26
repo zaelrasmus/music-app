@@ -136,11 +136,11 @@
 
     .row:hover,
     .row:has(:global(.pill.open)) {
-        background: color-mix(in oklch, var(--foreground) 4%, transparent);
+        background: color-mix(in oklch, var(--fill-ink) calc(4% * var(--fill-boost)), transparent);
     }
 
     .row.from {
-        background: color-mix(in oklch, var(--foreground) 5.5%, transparent);
+        background: color-mix(in oklch, var(--fill-ink) calc(5.5% * var(--fill-boost)), transparent);
     }
 
     .open {

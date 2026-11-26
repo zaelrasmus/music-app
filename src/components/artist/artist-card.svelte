@@ -67,7 +67,7 @@
 
     .card:hover,
     .card:focus-within {
-        background: color-mix(in oklch, var(--foreground) 6%, transparent);
+        background: color-mix(in oklch, var(--fill-ink) calc(6% * var(--fill-boost)), transparent);
     }
 
     .card:has(.open:focus-visible) {

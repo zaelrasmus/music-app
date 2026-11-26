@@ -287,8 +287,8 @@
     bind:this={rowElement}
     class="group/row has-[:focus-visible]:ring-ring relative rounded-lg transition-colors has-[:focus-visible]:ring-2
            {reorder?.over ? 'bg-accent ring-foreground/25 ring-1' : ''}
-           {selected ? 'bg-primary/10 ring-primary/30 ring-1' : ''}
-           {isCurrent ? 'bg-foreground/[0.055]' : 'hover:bg-foreground/[0.04]'}
+           {selected ? 'bg-select-10 ring-select-ink/30 ring-1' : ''}
+           {isCurrent ? 'bg-fill-5.5' : 'hover:bg-fill-4'}
            {showsRhythm ? `isolate overflow-hidden ${RHYTHM_TEXT_LIFT}` : ''}"
     class:opacity-50={missing}
     draggable={reorder?.enabled ? "true" : "false"}

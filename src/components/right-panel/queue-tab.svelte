@@ -222,7 +222,7 @@
 {#snippet trackRow(track: RowTrack, current: boolean, onplay?: () => void, leading?: Snippet, trailing?: Snippet)}
     {@const missing = track.state === "missing"}
     <div
-        class="group/row relative flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors duration-quick ease-standard hover:bg-foreground/[0.06]"
+        class="group/row relative flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors duration-quick ease-standard hover:bg-fill-6"
         class:opacity-50={missing}
     >
         <!--
@@ -233,7 +233,7 @@
         {#if onplay && !missing && !current}
             <button
                 type="button"
-                class="focus-visible:bg-foreground/[0.06] absolute inset-0 rounded-md focus-visible:outline-none"
+                class="focus-visible:bg-fill-6 absolute inset-0 rounded-md focus-visible:outline-none"
                 aria-label="Play {track.title}"
                 onclick={onplay}
             ></button>
@@ -348,8 +348,8 @@
                                 <button
                                     type="button"
                                     class="ml-auto grid size-6 place-items-center rounded-md transition-colors duration-quick ease-standard {player.loopQueue
-                                        ? 'bg-foreground/10 text-foreground'
-                                        : 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground'}"
+                                        ? 'bg-fill-10 text-foreground'
+                                        : 'text-muted-foreground hover:bg-fill-6 hover:text-foreground'}"
                                     aria-label={player.loopQueue
                                         ? "Stop looping the queued tracks"
                                         : "Loop the queued tracks"}
@@ -412,7 +412,7 @@
                             {#snippet remove()}
                                 <button
                                     type="button"
-                                    class="text-muted-foreground hover:bg-foreground/10 hover:text-foreground grid size-6 place-items-center rounded-md transition-colors duration-quick ease-standard"
+                                    class="text-muted-foreground hover:bg-fill-10 hover:text-foreground grid size-6 place-items-center rounded-md transition-colors duration-quick ease-standard"
                                     aria-label="Remove {entry.title} from the queue"
                                     onclick={() => entry.entryId !== null && queueStore.remove(entry.entryId)}
                                 >

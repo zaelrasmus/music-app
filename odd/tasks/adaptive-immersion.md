@@ -28,13 +28,22 @@ Design first, then build.
 - **S4 Revisits refresh S45d** (`odd/tasks/desktop-ui-refresh.md:812`,
   "Layer 3 skipped (L98): no colour on body text, selection / focus"): the
   user now asks for colour in text and hover; the design shows how far.
+- **S6 Each part a switch.** User: "try that, but make each relevant setting
+  as fine-tuning option to activate or deactivate". Under Immersive, the
+  collapsed Fine-tune in Settings → Appearance → Adaptive colour has one
+  on/off switch per Steeped part, all on by default: Surfaces (background,
+  sidebar, panels, popovers), Primary text, Muted text and icons, Borders
+  and hairlines, Hover and selected fills. A part off drops just its
+  overrides (the stylesheet's tokens apply); text still tinted keeps its AA
+  lift against what is really drawn. Stored under one setting, a missing or
+  wrong value reading as on; shown only while the level is Immersive.
 
 ## Tasks
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
 | T1 | S1-S4 | worker (design) | this commit |
-| T2 | S1, S2, S4, S5 | worker | |
+| T2 | S1, S2, S4, S5, S6 | worker | |
 
 ## Log
 
@@ -61,3 +70,38 @@ Design first, then build.
   (Steeped) through the canvas handoff; Whisper and Glow stay as
   alternatives. The parent builds it as a new level after Ambient (S5),
   which the user had not ruled on: it keeps today's levels unchanged.
+- **L5** (2026-11-26) T2: Immersive built as a fourth level
+  (`src/lib/adaptive.svelte.ts`, includes Ambient); the maths in
+  `src/lib/adaptive-theme.ts` (`steeped()`, the artboard's `P`, `ensure()`
+  lift to 4.5:1, focus ring checked at 3:1), published as root overrides of
+  the stylesheet's tokens (surfaces, primary and muted text, title bar text,
+  borders / input / sidebar border, `--accent` / `--sidebar-accent`),
+  registered with `@property` in `src/routes/layout.css` so a song change
+  crossfades over `FADE`. Removed for other levels, no colour or Intensity 0;
+  a theme switch recomputes without fading. User added S6 ("try that, but
+  make each relevant setting as fine-tuning option to activate or
+  deactivate"): five switches under Fine-tune, setting `adaptiveImmersion`.
+  Hover and selected fills drawn with `bg-foreground/[α]` or `bg-primary/10`
+  in components follow `--foreground` / `--primary`, so they only take the
+  primary text's slight lean, not the colour as ink; only the token fills
+  (`--accent`, `--sidebar-accent`) do, short of per-component edits.
+- **L6** (2026-11-26) T2: L5's gap closed. `src/routes/layout.css` adds
+  `--fill-ink` (default `var(--foreground)`), `--select-ink` (default
+  `var(--primary)`, the selected row's ink; Play keeps `--primary`) and
+  `--fill-boost` (number, default 1), all registered, and the utilities
+  `bg-fill-N` / `bg-select-N`: the ink at N% times the boost, so with no
+  override they are exactly the `bg-foreground/[0.0N]` / `bg-primary/10`
+  they replace. Hover, playing, current and selected fills in the track
+  row, sidebar rows and heading, queue, right panel tabs and buttons,
+  toolbar hover / open steps (`--lib-fill-hover`, `--lib-fill-open`),
+  search, collection, artist and playlist rows, cards and menus now use
+  them (scoped styles write the same `color-mix` by hand); the selected
+  row's ring is `ring-select-ink/30`. Base toolbar fill, panel tone,
+  drag-over, placeholders, scrollbar, focus ring, Play, tags and signal are
+  unchanged. Fills (`src/lib/adaptive-theme.ts`) sets the ink to the
+  artboard's fill colour and the boost to `1 + fillBoost x t` (1.75 at
+  100), so the alpha stays in each class; the Fills switch removes all
+  three. The lift now also checks text on a pressed / open toolbar
+  control, a card hover and a menu item hover (dark, warm orange, 100:
+  primary 11.97:1, muted 4.62:1 after a 0.06 lift, both worst on the open
+  control).

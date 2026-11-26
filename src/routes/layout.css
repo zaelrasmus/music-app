@@ -83,6 +83,12 @@
 	--titlebar: oklch(0.975 0 0);
 	--titlebar-foreground: oklch(0.45 0 0);
 
+	/* The inks of the hover, playing, current and selected fills drawn at a
+	   few percent (`bg-fill-*`, `bg-select-*` below): the foreground and,
+	   for a selected row, the primary, until Immersive gives them the colour. */
+	--fill-ink: var(--foreground);
+	--select-ink: var(--primary);
+
 	/* Tag chips: lightness and chroma are fixed, only `--tag-h` varies. */
 	--tag-bg-l: 0.95;
 	--tag-bg-c: 0.05;
@@ -152,6 +158,9 @@
 	--titlebar: oklch(0.115 0 0);
 	--titlebar-foreground: oklch(0.66 0 0);
 
+	--fill-ink: var(--foreground);
+	--select-ink: var(--primary);
+
 	--tag-bg-l: 0.28;
 	--tag-bg-c: 0.06;
 	--tag-fg-l: 0.84;
@@ -160,6 +169,54 @@
 	--tag-border-c: 0.08;
 
 	color-scheme: dark;
+}
+
+/*
+ * The neutrals Adaptive colour's Immersive level steeps in the cover's hue
+ * (`$lib/adaptive-theme.ts`, adaptive immersion S5). `useAdaptiveColour`
+ * overrides them on the root while a song with a colour plays and removes the
+ * overrides otherwise, so the values above apply exactly as before.
+ *
+ * Registered as colours so a song change crossfades them (as `--adaptive`
+ * is, in JS). Every one is declared in `:root` and `.dark` above, so the
+ * initial value never shows; it is the light theme's, in case.
+ */
+@property --background { syntax: '<color>'; inherits: true; initial-value: oklch(0.975 0 0); }
+@property --sidebar { syntax: '<color>'; inherits: true; initial-value: oklch(0.975 0 0); }
+@property --titlebar { syntax: '<color>'; inherits: true; initial-value: oklch(0.975 0 0); }
+@property --card { syntax: '<color>'; inherits: true; initial-value: oklch(1 0 0); }
+@property --popover { syntax: '<color>'; inherits: true; initial-value: oklch(1 0 0); }
+@property --foreground { syntax: '<color>'; inherits: true; initial-value: oklch(0.16 0 0); }
+@property --card-foreground { syntax: '<color>'; inherits: true; initial-value: oklch(0.16 0 0); }
+@property --popover-foreground { syntax: '<color>'; inherits: true; initial-value: oklch(0.16 0 0); }
+@property --secondary-foreground { syntax: '<color>'; inherits: true; initial-value: oklch(0.22 0 0); }
+@property --accent-foreground { syntax: '<color>'; inherits: true; initial-value: oklch(0.16 0 0); }
+@property --sidebar-foreground { syntax: '<color>'; inherits: true; initial-value: oklch(0.16 0 0); }
+@property --sidebar-accent-foreground { syntax: '<color>'; inherits: true; initial-value: oklch(0.16 0 0); }
+@property --muted-foreground { syntax: '<color>'; inherits: true; initial-value: oklch(0.50 0 0); }
+@property --titlebar-foreground { syntax: '<color>'; inherits: true; initial-value: oklch(0.45 0 0); }
+@property --border { syntax: '<color>'; inherits: true; initial-value: oklch(0 0 0 / 11%); }
+@property --input { syntax: '<color>'; inherits: true; initial-value: oklch(0 0 0 / 14%); }
+@property --sidebar-border { syntax: '<color>'; inherits: true; initial-value: oklch(0 0 0 / 9%); }
+@property --accent { syntax: '<color>'; inherits: true; initial-value: oklch(0 0 0 / 5%); }
+@property --sidebar-accent { syntax: '<color>'; inherits: true; initial-value: oklch(0 0 0 / 6%); }
+@property --fill-ink { syntax: '<color>'; inherits: true; initial-value: oklch(0.16 0 0); }
+@property --select-ink { syntax: '<color>'; inherits: true; initial-value: oklch(0.16 0 0); }
+/* How much the fills' alpha grows: 1 (as drawn today) unless Immersive sets it. */
+@property --fill-boost { syntax: '<number>'; inherits: true; initial-value: 1; }
+
+/*
+ * A hover, playing, current or selected fill: its ink at N% times
+ * `--fill-boost`, so with no override `bg-fill-4` is exactly
+ * `bg-foreground/[0.04]` and `bg-select-10` is `bg-primary/10`. Scoped styles
+ * write the same `color-mix` by hand.
+ */
+@utility bg-fill-* {
+	background-color: color-mix(in oklab, var(--fill-ink) calc(--value(number) * 1% * var(--fill-boost)), transparent);
+}
+
+@utility bg-select-* {
+	background-color: color-mix(in oklab, var(--select-ink) calc(--value(number) * 1% * var(--fill-boost)), transparent);
 }
 
 /*
@@ -186,6 +243,7 @@
 	--font-sans: 'Inter Variable', sans-serif;
 
 	--color-signal: var(--signal);
+	--color-select-ink: var(--select-ink);
 	--color-titlebar: var(--titlebar);
 	--color-titlebar-foreground: var(--titlebar-foreground);
 

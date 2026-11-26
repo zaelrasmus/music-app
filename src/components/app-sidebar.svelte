@@ -626,8 +626,8 @@
                             <button
                                 bind:this={headingButton}
                                 type="button"
-                                class="group/heading focus-visible:ring-ring/50 flex h-6 items-center gap-1 rounded-md px-1 text-[10px] font-semibold tracking-[0.08em] uppercase transition-colors duration-quick ease-standard hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-1 focus-visible:outline-none {menuOpen
-                                    ? 'text-foreground bg-foreground/[0.05]'
+                                class="group/heading focus-visible:ring-ring/50 flex h-6 items-center gap-1 rounded-md px-1 text-[10px] font-semibold tracking-[0.08em] uppercase transition-colors duration-quick ease-standard hover:bg-fill-5 hover:text-foreground focus-visible:ring-1 focus-visible:outline-none {menuOpen
+                                    ? 'text-foreground bg-fill-5'
                                     : 'text-muted-foreground'}"
                                 aria-haspopup="menu"
                                 aria-expanded={menuOpen}

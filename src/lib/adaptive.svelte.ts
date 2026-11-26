@@ -1,3 +1,11 @@
+import { mode } from "mode-watcher";
+import {
+  IMMERSION_PARTS,
+  IMMERSIVE_TOKENS,
+  steeped,
+  type ImmersionPart,
+  type ImmersionParts,
+} from "$lib/adaptive-theme";
 import { coverSeed } from "$lib/cover";
 import { covers } from "$lib/covers.svelte";
 import { readArtworkPalette } from "$lib/fullscreen/artwork-palette";
@@ -22,9 +30,19 @@ import { readSetting, writeSetting } from "$lib/settings.svelte";
  * - `ambient`, Layer 1 and Layer 2: also a soft wash behind the player bar
  *   from its cover (`BAR_WASH`% at full intensity) and a tint over the right
  *   panel (`PANEL_TINT`%).
- * Layer 3 never (refresh S45d): body text, selection, focus, toggles, the
- * Play button and the window background keep their greys, and a playlist
- * page's backdrop keeps the playlist's colour (S45e).
+ * - `immersive`, Ambient and Steeped (adaptive immersion S5): the theme's
+ *   neutral tokens lean to the colour's hue, like a theme generated from the
+ *   cover: surfaces, primary text (still near-white), muted text and icons,
+ *   borders, and the hover and selected fills (`$lib/adaptive-theme`, after
+ *   `design/adaptive-immersion/03-steeped.html`). Every tinted text is lifted
+ *   until it keeps AA on the worst surface it sits on. Fine-tune switches each
+ *   part off on its own (S6, `parts`).
+ * Layer 3 (refresh S45d) kept body text, selection, focus, toggles, the Play
+ * button and the window background grey; Immersive reverses that for text,
+ * the window and hover / selected fills (adaptive immersion S4), while Play,
+ * the focus ring, destructive, `--signal` and the tag colours keep theirs.
+ * The other levels still never touch Layer 3, and a playlist page's backdrop
+ * keeps the playlist's colour (S45e).
  *
  * The colour (S45a): the cover the player bar shows, read by the fullscreen
  * player's palette code (`readArtworkPalette`), its first colour lifted to
@@ -50,11 +68,20 @@ import { readSetting, writeSetting } from "$lib/settings.svelte";
  * - `--adaptive-bar-wash`, `--adaptive-panel-tint`: Layer 2's strengths, %.
  * A place reads them only while `accents` or `ambient` is true; otherwise it
  * draws exactly what it drew before this feature.
+ *
+ * Immersive overrides the stylesheet's own tokens on the root (`--background`,
+ * `--foreground`, ... `IMMERSIVE_TOKENS`), registered in `layout.css` so they
+ * crossfade with the song; with another level, no colour (a grey cover, no
+ * track), Intensity 0 or a part switched off they are removed, and the
+ * stylesheet's tokens apply exactly as before. A theme switch recomputes them.
  */
 
-export type AdaptiveLevel = "off" | "accents" | "ambient";
+export type AdaptiveLevel = "off" | "accents" | "ambient" | "immersive";
 
-const LEVELS: AdaptiveLevel[] = ["off", "accents", "ambient"];
+const LEVELS: AdaptiveLevel[] = ["off", "accents", "ambient", "immersive"];
+
+/** Every Steeped part on: Immersive as designed. */
+const ALL_PARTS: ImmersionParts = { surfaces: true, primary: true, muted: true, borders: true, fills: true };
 
 export const INTENSITY_RANGE = { min: 0, max: 100 } as const;
 
@@ -86,9 +113,17 @@ class AdaptiveStore {
     return this.level !== "off" && this.colour !== null;
   }
 
-  /** True when Layer 2's places take the colour now. */
+  /** Steeped's parts on (Fine-tune, under Immersive). */
+  parts = $state<ImmersionParts>({ ...ALL_PARTS });
+
+  /** True when Layer 2's places take the colour now; Immersive includes Ambient. */
   get ambient(): boolean {
-    return this.level === "ambient" && this.colour !== null;
+    return (this.level === "ambient" || this.level === "immersive") && this.colour !== null;
+  }
+
+  /** True when the theme's neutrals lean to the colour now. */
+  get immersive(): boolean {
+    return this.level === "immersive" && this.colour !== null;
   }
 
   /**
@@ -102,14 +137,22 @@ class AdaptiveStore {
   }
 
   async restore() {
-    const [level, intensity] = await Promise.all([
+    const [level, intensity, parts] = await Promise.all([
       readSetting<AdaptiveLevel>("adaptiveColour", "accents"),
       readSetting<number>("adaptiveIntensity", 100),
+      readSetting<unknown>("adaptiveImmersion", {}),
     ]);
 
     // Validated rather than trusted: the settings file is on disk and editable.
     this.level = LEVELS.includes(level) ? level : "accents";
     this.intensity = Number.isFinite(intensity) ? clamp(intensity) : 100;
+    // A part missing or not a boolean is on.
+    const from = (typeof parts === "object" && parts !== null ? parts : {}) as Record<string, unknown>;
+    const restored = { ...ALL_PARTS };
+    for (const part of IMMERSION_PARTS) {
+      if (typeof from[part] === "boolean") restored[part] = from[part];
+    }
+    this.parts = restored;
   }
 
   setLevel(level: AdaptiveLevel) {
@@ -126,6 +169,12 @@ class AdaptiveStore {
   commitIntensity(intensity: number) {
     this.intensity = clamp(intensity);
     void writeSetting("adaptiveIntensity", this.intensity);
+  }
+
+  /** One Steeped part on or off. */
+  setPart(part: ImmersionPart, on: boolean) {
+    this.parts = { ...this.parts, [part]: on };
+    void writeSetting("adaptiveImmersion", $state.snapshot(this.parts));
   }
 }
 
@@ -183,6 +232,8 @@ export function useAdaptiveColour() {
     };
   });
 
+  /** The theme the tokens were last computed for, so a switch does not fade. */
+  let wasDark: boolean | null = null;
   $effect(() => {
     const root = document.documentElement.style;
     const colour = adaptive.colour;
@@ -192,12 +243,31 @@ export function useAdaptiveColour() {
     root.setProperty("--adaptive", `color-mix(in oklab, var(--adaptive-source) ${intensity}%, var(--foreground))`);
     root.setProperty("--adaptive-bar-wash", `${(BAR_WASH * intensity) / 100}%`);
     root.setProperty("--adaptive-panel-tint", `${(PANEL_TINT * intensity) / 100}%`);
+
+    // Immersive: the theme's own tokens, overridden while there is something to steep them in.
+    const dark = (mode.current ?? (document.documentElement.classList.contains("dark") ? "dark" : "light")) === "dark";
+    const tokens =
+      adaptive.immersive && colour !== null && intensity > 0
+        ? steeped(oklchParts(colour), dark ? "dark" : "light", intensity, adaptive.parts).tokens
+        : {};
+    for (const name of IMMERSIVE_TOKENS) {
+      if (name in tokens) root.setProperty(name, tokens[name]);
+      else root.removeProperty(name);
+    }
+
     // `layout.css` already shortens every transition under reduced motion; this says it here too.
+    // The theme's tokens fade only under Immersive and not on a theme switch, which is instant
+    // for every other token (mode-watcher turns transitions off for it).
+    const switched = wasDark !== null && wasDark !== dark;
+    wasDark = dark;
+    const fading = [
+      "--adaptive-source",
+      "--adaptive-glow",
+      ...(adaptive.level === "immersive" && !switched ? IMMERSIVE_TOKENS : []),
+    ];
     root.setProperty(
       "transition",
-      reducedMotion.current
-        ? "none"
-        : `--adaptive-source ${FADE}ms ease-in-out, --adaptive-glow ${FADE}ms ease-in-out`,
+      reducedMotion.current ? "none" : fading.map((name) => `${name} ${FADE}ms ease-in-out`).join(", "),
     );
   });
 }

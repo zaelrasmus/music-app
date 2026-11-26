@@ -263,7 +263,7 @@
     }
 
     .link:hover {
-        background: color-mix(in oklch, var(--foreground) 6%, transparent);
+        background: color-mix(in oklch, var(--fill-ink) calc(6% * var(--fill-boost)), transparent);
         color: var(--foreground);
     }
 

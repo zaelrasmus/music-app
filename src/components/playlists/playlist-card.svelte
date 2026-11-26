@@ -117,7 +117,7 @@
 
     .card:hover,
     .card:has(:global(.pill.open)) {
-        background: color-mix(in oklch, var(--foreground) 5%, transparent);
+        background: color-mix(in oklch, var(--fill-ink) calc(5% * var(--fill-boost)), transparent);
     }
 
     /* The card's button, over all of it; the controls and the field sit above it. */
