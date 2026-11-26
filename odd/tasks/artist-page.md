@@ -43,7 +43,7 @@ first, instead of one flat list. Design first, then the core, then the page.
 | ID | Specs | Route | Commit |
 |---|---|---|---|
 | T1 | S1-S3 | worker (design) | this commit |
-| T2 | S2, S4, S5 | worker (core, Rust) | |
+| T2 | S2, S4, S5 | worker (core, Rust) | `4951079` |
 | T3 | S4, S5 | worker (page), after T2 | |
 
 ## Log
@@ -76,3 +76,16 @@ first, instead of one flat list. Design first, then the core, then the page.
   (Tabs) through the canvas handoff; `01-sections.html` and
   `03-one-list.html` stay as alternatives. Work moves to branch
   `feat/artist-page` (from `feat/rhythm-columns`).
+- **L6** (2026-11-26) T2 done (`4951079`): `core/src/artist_page.rs` and seven
+  commands (`artistSource`, `artistOverview`, `artistSongs`, `artistVideos`,
+  `artistReleases`, `artistPlaylists`, `openRelease`; wrapper
+  `src/lib/api/artist-page.ts`). YouTube Music: one `youtubei/v1/browse`
+  for the overview (~0.6 s), Top songs see-all with continuations, album
+  browse. SoundCloud: api-v2 toptracks, tracks, albums,
+  playlists_without_albums. YouTube channel: yt-dlp `/videos` (approximate
+  dates), `/releases`, `/playlists` (~2.7 s each). Tracks are
+  `CatalogTrack` (`SearchResult` plus `release`). Sorts per list with
+  reasons. Tests: `cargo test -p music-core -j 2` all pass (759 lib, 12
+  integration files), `cargo check -p music-app`, `npm run check` 0 errors.
+  Follow-ups: list the new binding roots in `contract.rs`; widen
+  `searchYtMusic` in `src/lib/api/providers.ts` to `CatalogTrack[]`.
