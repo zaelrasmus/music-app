@@ -112,3 +112,6 @@ first, instead of one flat list. Design first, then the core, then the page.
   `backTo`; YT Music search rows show their album; `searchYtMusic` returns
   `CatalogTrack[]`. `npm run check` 0 errors, the 3 old warnings. Not run
   in the UI.
+- **L8** (2026-11-26) User, after trying the page: "i tried and its good.
+  Good job". No independent verify was run (the user had asked to hold
+  them, and chose to try it instead). Feature closed.
