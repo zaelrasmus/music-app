@@ -25,17 +25,27 @@
         onback: () => void;
         /** The block's last line: the docked name waits until it has scrolled out. */
         lastLine?: HTMLElement | null;
+        /** What it is, when the provider's own word is not enough ("Artist on YouTube Music", "Album on SoundCloud"). */
+        kindLine?: string;
+        /** Where Back goes, when it is not the results: the artist page a release was opened from. */
+        backTo?: string;
     }
 
-    let { collection, meta, query, onback, lastLine = $bindable(null) }: Props = $props();
+    let { collection, meta, query, onback, lastLine = $bindable(null), kindLine, backTo }: Props = $props();
 
     const artist = $derived(collection.kind === "artist");
     const service = $derived(collection.provider === "soundcloud" ? "SoundCloud" : "YouTube");
+    const backLabel = $derived(backTo ?? (query ? `Results for “${query.trim()}”` : "Search"));
 </script>
 
-<button type="button" class="back" onclick={onback} title="Back to the results (Alt+Left)">
+<button
+    type="button"
+    class="back"
+    onclick={onback}
+    title={backTo ? `Back to ${backTo} (Alt+Left)` : "Back to the results (Alt+Left)"}
+>
     <ArrowLeftIcon class="back-icon" />
-    <span class="truncate">{query ? `Results for “${query.trim()}”` : "Search"}</span>
+    <span class="truncate">{backLabel}</span>
 </button>
 <div class="title-row" style:--cover="{COVER_SIZE}px">
     <CoverArt
@@ -46,7 +56,7 @@
     />
     <div class="flex min-w-0 flex-1 flex-col">
         <div class="text-block">
-            <span class="kind">{artist ? "Artist" : "Playlist"} on {service}</span>
+            <span class="kind">{kindLine ?? `${artist ? "Artist" : "Playlist"} on ${service}`}</span>
             <h1 class="name selectable" title={collection.title}>{collection.title}</h1>
             <p class="text-muted-foreground mt-1 truncate text-[13px]" bind:this={lastLine}>{meta}</p>
         </div>

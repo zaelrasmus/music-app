@@ -89,3 +89,26 @@ first, instead of one flat list. Design first, then the core, then the page.
   integration files), `cargo check -p music-app`, `npm run check` 0 errors.
   Follow-ups: list the new binding roots in `contract.rs`; widen
   `searchYtMusic` in `src/lib/api/providers.ts` to `CatalogTrack[]`.
+- **L7** (2026-11-26) T3 done: the Tabs page in the app. Store
+  `src/lib/artist-page.svelte.ts` (`ArtistPage`: `artistSource`, then the
+  overview, then Songs in the background; every other tab on its first
+  visit; per-tab `Section` with its own error and Retry, load more by
+  `continuation`; sort, filter and By release groups computed on the page,
+  `shown` being exactly the visible order). `providerSearch` opens every
+  artist there (`openArtist`), keeps `opened` on the artist's collection so
+  the app's Back steps out one level, opens cards with `openRelease` as the
+  existing opened-collection view ("Album on YouTube Music", Back "to
+  <artist>"), keeps a trail of artists for Fans also like, and plays lists
+  as shown (`playFrom`, `playList`, `shuffleList`, bulk save kept);
+  playlists from Search are unchanged. Components in `src/components/artist/`:
+  tabs (ARIA tablist, arrows, Home/End, counts, "…" loading), Overview
+  (popular, latest release or upload, releases, playlists, videos, Fans
+  also like, "All …" switching tab), Songs (sort menu with reasons, the
+  filter, release-or-date cell, By release heads with Play and Open, More,
+  the capped notice), grids (cards with a play corner; release pills;
+  16:9 videos), placeholders and errors. `provider-search.svelte` keeps each
+  tab's scroll, and the page's scroll and focus across an opened release.
+  `search-row` gained `cell` and `noun`, `result-title` `kindLine` and
+  `backTo`; YT Music search rows show their album; `searchYtMusic` returns
+  `CatalogTrack[]`. `npm run check` 0 errors, the 3 old warnings. Not run
+  in the UI.

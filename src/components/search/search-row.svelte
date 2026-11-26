@@ -45,10 +45,20 @@
         mark: string;
         /** A 16:9 video frame rather than square art (a plain YouTube search). */
         wide?: boolean;
+        /**
+         * One more cell before the count, where the list has the room: the
+         * release a song is on, or the day it was uploaded (the artist page,
+         * a YT Music search). Left off, the row has no such column.
+         */
+        cell?: string | null;
+        /** What the count counts, when the provider's word is not the one (YouTube Music counts plays). */
+        noun?: string;
         onplay: () => void;
     }
 
-    let { result, mark, wide = false, onplay }: Props = $props();
+    let { result, mark, wide = false, cell, noun, onplay }: Props = $props();
+
+    const counted = $derived(noun ?? countNoun(result.provider));
 
     let menuOpen = $state(false);
 
@@ -124,12 +134,16 @@
         </span>
     </button>
 
+    {#if cell !== undefined}
+        <span class="cell" title={cell ?? undefined}>{cell ?? ""}</span>
+    {/if}
+
     <span
         class="plays"
-        title={result.viewCount === null ? undefined : `${result.viewCount.toLocaleString("en")} ${countNoun(result.provider)}`}
+        title={result.viewCount === null ? undefined : `${result.viewCount.toLocaleString("en")} ${counted}`}
     >
         {#if result.viewCount !== null}
-            {formatCount(result.viewCount)} {countNoun(result.provider)}
+            {formatCount(result.viewCount)} {counted}
         {/if}
     </span>
 
@@ -321,6 +335,18 @@
         line-height: 15px;
     }
 
+    /* The release or the upload day, in the count's type; the first to go when the row narrows. */
+    .cell {
+        width: 168px;
+        flex-shrink: 0;
+        overflow: hidden;
+        color: var(--muted-foreground);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
     .plays {
         width: 7rem;
         flex-shrink: 0;
@@ -427,6 +453,12 @@
     .row:focus-within .duration,
     .row.menu-open .duration {
         opacity: 0;
+    }
+
+    @container search-row (max-width: 680px) {
+        .cell {
+            display: none;
+        }
     }
 
     @container search-row (max-width: 520px) {

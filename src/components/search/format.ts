@@ -45,3 +45,28 @@ export function providerName(provider: string): string {
 }
 
 export const songs = (n: number) => `${n} ${n === 1 ? "song" : "songs"}`;
+
+/**
+ * An artist page's catalogue by name: YouTube Music and a plain channel are
+ * the same provider and two different catalogues (`ArtistSource`).
+ */
+export function catalogName(source: string): string {
+  if (source === "youtubeMusic") return "YouTube Music";
+  return source === "soundcloud" ? "SoundCloud" : "YouTube";
+}
+
+/** YouTube Music and SoundCloud count plays; a channel's uploads count views. */
+export function catalogCountNoun(source: string): string {
+  return source === "youtube" ? "views" : "plays";
+}
+
+/** A day, from unix seconds: "Jan 14, 2022". */
+export function formatDay(secs: number): string {
+  return new Date(secs * 1000).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export const plural = (n: number, noun: string) => `${n} ${n === 1 ? noun : `${noun}s`}`;

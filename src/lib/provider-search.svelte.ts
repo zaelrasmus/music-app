@@ -1,3 +1,4 @@
+import * as artistApi from "$lib/api/artist-page";
 import * as library from "$lib/api/library";
 import * as playback from "$lib/api/player";
 import * as playlists from "$lib/api/playlists";
@@ -10,6 +11,13 @@ import { libraryView } from "$lib/library-view.svelte";
 import { playlistStore } from "$lib/playlists.svelte";
 import { readSetting, writeSetting } from "$lib/settings.svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
+import {
+  ArtistPage,
+  releaseKindLabel,
+  type ArtistSource,
+  type Release,
+} from "$lib/artist-page.svelte";
+import { catalogName } from "$components/search/format";
 
 export type Provider = "youtube" | "soundcloud";
 
@@ -45,7 +53,8 @@ export type Answer = {
   source: SearchSource;
   kind: SearchKind;
   query: string;
-  tracks: SearchResult[];
+  /** YT Music's rows name the album they are on (`release`); the others carry none. */
+  tracks: (SearchResult & { release?: TrackRelease | null })[];
   collections: Collection[];
 };
 
@@ -79,9 +88,22 @@ export type Collection = {
 export type OpenedCollection = {
   collection: Collection;
   tracks: SearchResult[];
+  /**
+   * Opened from an artist page: its catalogue (a YouTube Music album's rows
+   * are square and count plays), what it is ("Album on YouTube Music") and
+   * whose page Back returns to.
+   */
+  source?: ArtistSource;
+  kindLine?: string;
+  backTo?: string;
 };
 
+/** What a release card or a By release head knows: enough to open it, and to title it while it opens. */
+export type ReleaseRef = Pick<Release, "id" | "title"> &
+  Partial<Pick<Release, "kind" | "year" | "url" | "thumbnailUrl" | "trackCount">>;
+
 import type { SearchResult } from "$lib/bindings/SearchResult";
+import type { TrackRelease } from "$lib/bindings/TrackRelease";
 export type { SearchResult } from "$lib/bindings/SearchResult";
 
 /** One of the people a track is credited to. */
@@ -315,7 +337,7 @@ class ProviderSearchStore {
     this.#sourcePicked = true;
     this.source = source;
     void writeSetting("searchSource", source);
-    this.opened = null;
+    this.#closeAll();
     this.error = null;
 
     // A provider that cannot be searched the current way falls back to
@@ -392,7 +414,11 @@ class ProviderSearchStore {
    * them in the meantime.
    */
   async refreshFiled() {
-    await this.#markFiled([...(this.answer?.tracks ?? []), ...(this.opened?.tracks ?? [])]);
+    await this.#markFiled([
+      ...(this.answer?.tracks ?? []),
+      ...(this.opened?.tracks ?? []),
+      ...(this.artistPage?.tracks ?? []),
+    ]);
   }
 
   /**
@@ -578,7 +604,7 @@ class ProviderSearchStore {
   /** A recent search, run again on the source and kind now chosen. */
   async useRecent(query: string) {
     this.query = query;
-    this.opened = null;
+    this.#closeAll();
     await this.searchNow();
   }
 
@@ -715,7 +741,7 @@ class ProviderSearchStore {
 
     this.kind = kind;
     this.error = null;
-    this.opened = null;
+    this.#closeAll();
 
     await this.searchNow();
   }
@@ -728,6 +754,10 @@ class ProviderSearchStore {
    * just looking at would cost seconds to arrive at the same thing.
    */
   async openCollection(collection: Collection) {
+    // An artist is a page of tabs of its own (odd/tasks/artist-page.md S5).
+    if (collection.kind === "artist") return this.openArtist(collection);
+
+    this.#closeArtist();
     this.expanding = true;
     this.error = null;
     this.opened = { collection, tracks: [] };
@@ -975,7 +1005,7 @@ class ProviderSearchStore {
   async searchArtists(name: string, provider: Provider = this.provider) {
     clearTimeout(this.#debounce);
     nav.go("search");
-    this.opened = null;
+    this.#closeAll();
 
     // The tab has to reach the right service, or the search runs against the
     // wrong one: following a SoundCloud track's artist from the library while
@@ -1014,9 +1044,198 @@ class ProviderSearchStore {
     });
   }
 
+  /**
+   * One step out: a release back to the artist page it was opened from, an
+   * artist reached from another's page back to that one, anything else back
+   * to the results.
+   */
   back() {
-    this.opened = null;
     this.error = null;
+    this.#openRequest++;
+    const page = this.artistPage;
+    if (page && this.opened && !this.artistView) {
+      this.expanding = false;
+      this.opened = { collection: page.collection, tracks: [] };
+      return;
+    }
+    const previous = this.#artistTrail.at(-1);
+    if (page && previous) {
+      this.#artistTrail = this.#artistTrail.slice(0, -1);
+      this.artistPage = previous;
+      this.opened = { collection: previous.collection, tracks: [] };
+      return;
+    }
+    this.#closeAll();
+  }
+
+  // --- the artist page ------------------------------------------------
+
+  /**
+   * The online artist page on screen, or under the release opened from it.
+   *
+   * `opened` holds the artist's own collection (and no tracks) while the page
+   * shows, so everything that steps out of an opened page -- Back in the
+   * title bar, Alt+Left, the mouse's back button -- steps out of this one
+   * too, one level at a time (`back`).
+   */
+  artistPage = $state.raw<ArtistPage | null>(null);
+  /** The artist pages an artist was opened from (Fans also like, Go to artist), for Back. */
+  #artistTrail = $state.raw<ArtistPage[]>([]);
+  /** Which release opening is the current one; Back or another opening supersedes it. */
+  #openRequest = 0;
+
+  /** The artist page Back returns to from this one, by name, when it came from another's. */
+  get artistBackTo(): string | null {
+    return this.#artistTrail.at(-1)?.header.title ?? null;
+  }
+
+  /** The artist page itself is on screen, not a release opened from it. */
+  get artistView() {
+    return this.artistPage !== null && this.opened?.collection.kind === "artist";
+  }
+
+  #closeArtist() {
+    this.artistPage = null;
+    this.#artistTrail = [];
+  }
+
+  #closeAll() {
+    this.#openRequest++;
+    this.opened = null;
+    this.#closeArtist();
+  }
+
+  /** Opens an artist's page, the one on screen kept for Back when this one comes from it. */
+  async openArtist(collection: Collection) {
+    const current = this.artistPage;
+    if (current && this.artistView && current.collection.url === collection.url) {
+      current.select("overview");
+      return;
+    }
+    this.#openRequest++;
+    this.error = null;
+    this.expanding = false;
+    if (current) this.#artistTrail = [...this.#artistTrail, current].slice(-10);
+    const page = new ArtistPage(collection, (tracks) => void this.#markFiled(tracks));
+    this.artistPage = page;
+    this.opened = { collection, tracks: [] };
+    await page.open();
+  }
+
+  /**
+   * Opens a release or playlist card of the artist page as the opened
+   * collection page; Back returns to the artist, on the same tab.
+   */
+  async openRelease(release: ReleaseRef) {
+    const page = this.artistPage;
+    const source = page?.source;
+    if (!page || !source) return;
+
+    const request = ++this.#openRequest;
+    const known = page.releaseById(release.id);
+    const kind = release.kind ?? known?.kind ?? "album";
+    const placeholder: Collection = {
+      provider: page.collection.provider,
+      kind: "playlist",
+      url: release.url ?? known?.url ?? release.id,
+      title: release.title,
+      uploader: page.header.title,
+      itemCount: release.trackCount ?? known?.trackCount ?? null,
+      followerCount: null,
+      thumbnailUrl: release.thumbnailUrl ?? known?.thumbnailUrl ?? null,
+    };
+    const look = {
+      source,
+      kindLine: `${releaseKindLabel(kind)} on ${catalogName(source)}`,
+      backTo: page.header.title,
+    };
+
+    page.returnFocus = release.id;
+    this.error = null;
+    this.expanding = true;
+    this.opened = { collection: placeholder, tracks: [], ...look };
+
+    try {
+      const expansion = await artistApi.openRelease(source, release.id);
+      if (request !== this.#openRequest) return;
+      const c = expansion.collection;
+      this.opened = {
+        collection: {
+          ...c,
+          // Never an artist: that would put the artist page back on screen.
+          kind: "playlist",
+          title: c.title || placeholder.title,
+          uploader: c.uploader ?? placeholder.uploader,
+          itemCount: c.itemCount ?? placeholder.itemCount,
+          thumbnailUrl: c.thumbnailUrl ?? placeholder.thumbnailUrl,
+        },
+        tracks: expansion.tracks,
+        ...look,
+      };
+      void this.#markFiled(expansion.tracks);
+    } catch (e) {
+      if (request !== this.#openRequest) return;
+      toast.error(`Couldn't open “${release.title}”: ${e}`);
+      this.opened = { collection: page.collection, tracks: [] };
+    } finally {
+      if (request === this.#openRequest) this.expanding = false;
+    }
+  }
+
+  /** Plays a release from its card without opening it: read in the background, then played from the top. */
+  async playRelease(release: ReleaseRef) {
+    const source = this.artistPage?.source;
+    if (!source) return;
+    this.importing = true;
+    try {
+      const expansion = await artistApi.openRelease(source, release.id);
+      await this.#playTracks(expansion.tracks, 0, expansion.collection.title || release.title);
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      this.importing = false;
+    }
+  }
+
+  /**
+   * Plays a list from one of its rows: the list exactly as the page shows it
+   * (sorted, filtered), so what follows is what the user sees under it.
+   */
+  async playFrom(tracks: SearchResult[], result: SearchResult, contextName: string) {
+    const index = tracks.findIndex((t) => t.remoteUrl === result.remoteUrl);
+    if (index < 0) return this.playResult(result);
+    this.saving = result.remoteId;
+    try {
+      await this.playList(tracks, index, contextName);
+    } finally {
+      this.saving = null;
+    }
+  }
+
+  /** Plays a list from `startIndex`, its tracks saved in one go first (as `playAll`). */
+  async playList(tracks: SearchResult[], startIndex: number, contextName: string) {
+    if (tracks.length === 0) return;
+    this.importing = true;
+    try {
+      await this.#playTracks(tracks, startIndex, contextName);
+    } catch (e) {
+      toast.error(String(e));
+    } finally {
+      this.importing = false;
+    }
+  }
+
+  /** The list shuffled, from a random track (as `shuffleAll`). */
+  async shuffleList(tracks: SearchResult[], contextName: string) {
+    if (tracks.length === 0) return;
+    if (!player.shuffle) await player.toggleShuffle();
+    await this.playList(tracks, Math.floor(Math.random() * tracks.length), contextName);
+  }
+
+  async #playTracks(tracks: SearchResult[], startIndex: number, contextName: string) {
+    const ids = await providers.saveRemoteTracks(tracks);
+    tracks.forEach((track, i) => this.#saved(track, ids[i]));
+    await playFromSearch(ids, startIndex, contextName);
   }
 
   /**
@@ -1033,9 +1252,7 @@ class ProviderSearchStore {
 
     this.importing = true;
     try {
-      const ids = await providers.saveRemoteTracks(opened.tracks);
-      opened.tracks.forEach((track, i) => this.#saved(track, ids[i]));
-      await playFromSearch(ids, startIndex, opened.collection.title);
+      await this.#playTracks(opened.tracks, startIndex, opened.collection.title);
     } catch (e) {
       toast.error(String(e));
     } finally {
@@ -1072,13 +1289,23 @@ class ProviderSearchStore {
   async importCollection(): Promise<number | null> {
     const opened = this.opened;
     if (!opened || opened.tracks.length === 0) return null;
+    return this.importTracks(opened.collection, opened.tracks);
+  }
+
+  /**
+   * Keeps a list as a playlist of the user's own, under the collection's
+   * name and address (`savedAs` finds it by that address). The artist page
+   * keeps its songs this way, in the order on screen.
+   */
+  async importTracks(collection: Collection, tracks: SearchResult[]): Promise<number | null> {
+    if (tracks.length === 0) return null;
 
     this.importing = true;
     try {
-      const trackIds = await providers.saveRemoteTracks(opened.tracks);
-      opened.tracks.forEach((track, i) => this.#saved(track, trackIds[i]));
+      const trackIds = await providers.saveRemoteTracks(tracks);
+      tracks.forEach((track, i) => this.#saved(track, trackIds[i]));
 
-      const playlist = await playlists.importPlaylist(opened.collection.title, opened.collection.provider, opened.collection.url, trackIds);
+      const playlist = await playlists.importPlaylist(collection.title, collection.provider, collection.url, trackIds);
 
       await playlistStore.load();
       toast.success(
