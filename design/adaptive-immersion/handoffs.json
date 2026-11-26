@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "03-steeped.html",
+  "handoffs": {
+    "03-steeped.html": {
+      "status": "sent",
+      "queued": false,
+      "sentAt": "2026-11-26T21:34:42.386Z",
+      "startedAt": null,
+      "implementedAt": null,
+      "feature": "odd/tasks/adaptive-immersion.md"
+    }
+  }
+}

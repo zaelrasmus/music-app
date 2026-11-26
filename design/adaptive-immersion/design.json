@@ -1,0 +1,10 @@
+{
+  "title": "Adaptive immersion",
+  "brief": "With adaptive colour on, the playing song's colour slightly tints text and hover states. User: \"i want to add more immersive colors or elements when adaptive colors are on\" and \"I was expecting changing slightly color font or hovering color to add more immersion. What you think?\" Three immersion levels on the real window, AA for all text, a grey cover changes nothing.",
+  "feature": "odd/tasks/adaptive-immersion.md",
+  "artboards": [
+    { "file": "01-whisper.html", "title": "Whisper", "tradeoff": "Calmest: only secondary text and hover/selected fills lean toward the song, so nothing reads as state; on a low-chroma cover or the light theme it is easy to miss", "width": 1280, "height": 800 },
+    { "file": "02-glow.html", "title": "Glow", "tradeoff": "The playing title, current page, links and focus rings carry the colour, readable at a glance; colour marks state again (S45d's Layer 3) and the playing title leaves S2's near-white on purpose", "width": 1280, "height": 800 },
+    { "file": "03-steeped.html", "title": "Steeped", "tradeoff": "Most immersive: every grey leans to the cover like a generated theme; loses the neutral ground, so tags, the offline signal and red stop standing out, and each song change shifts all the chrome", "width": 1280, "height": 800 }
+  ]
+}
