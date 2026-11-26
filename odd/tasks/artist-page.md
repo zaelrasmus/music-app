@@ -44,7 +44,7 @@ first, instead of one flat list. Design first, then the core, then the page.
 |---|---|---|---|
 | T1 | S1-S3 | worker (design) | this commit |
 | T2 | S2, S4, S5 | worker (core, Rust) | `4951079` |
-| T3 | S4, S5 | worker (page), after T2 | |
+| T3 | S4, S5 | worker (page), after T2 | `447f446` |
 
 ## Log
 
