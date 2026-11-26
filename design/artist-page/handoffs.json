@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "chosen": "02-tabs.html",
+  "handoffs": {
+    "02-tabs.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-11-26T00:02:22.592Z",
+      "startedAt": "2026-11-26T00:02:43.301Z",
+      "implementedAt": null,
+      "feature": "odd/tasks/artist-page.md",
+      "note": "T2 first: the core fetches each provider's artist tabs (Overview, Songs, Releases, Videos/Playlists); then T3 builds the page."
+    }
+  }
+}

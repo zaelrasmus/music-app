@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1000">
+<title>Artist page · 03 One list, many lenses</title>
+<style>
+  /* Dark theme tokens, src/routes/layout.css:107-135 (.dark); motion, layout.css:171-182 */
+  :root {
+    --background: oklch(0.115 0 0);
+    --foreground: oklch(0.97 0 0);
+    --card: oklch(0.185 0 0);
+    --primary: oklch(0.98 0 0);
+    --primary-foreground: oklch(0.14 0 0);
+    --muted-foreground: oklch(0.63 0 0);
+    --accent: oklch(1 0 0 / 7%);
+    --border: oklch(1 0 0 / 10%);
+    --ring: oklch(0.98 0 0);
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --font-sans: 'Inter Variable', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    /* The toolbar's look, src/components/page/page-look.ts:11-15 and page-frame.svelte:176-216 (Filled) */
+    --lib-control: 28px; --lib-radius: 8px; --lib-pad: 12px; --lib-pad-start: 10px;
+    --lib-fill: color-mix(in oklch, var(--foreground) 8%, transparent);
+    --lib-fill-hover: color-mix(in oklch, var(--foreground) 12%, transparent);
+    --lib-fill-open: color-mix(in oklch, var(--foreground) 16%, transparent);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1000px; height: 1100px; overflow: hidden; }
+  body { display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; color: inherit; background: none; border: 0; }
+  button { cursor: pointer; text-align: inherit; }
+  button:disabled { cursor: default; opacity: 0.4; }
+  svg.i { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  svg.i.fill { fill: currentColor; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---- Artboard chrome, outside the page (house style, design/playlist-header/04-hybrid.html:33-52) ---- */
+  .lab { flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 16px 6px; font-size: 11px; color: var(--muted-foreground); border-bottom: 1px solid var(--border); }
+  .lab .caption { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lab .caption b, .lab .notes b { color: var(--foreground); font-weight: 500; }
+  .lab .notes { line-height: 16px; }
+  .tune { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 24px; }
+  .tune label { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .tune input[type=checkbox] { accent-color: var(--foreground); }
+  .tune label[hidden] { display: none; }
+  .chip { flex-shrink: 0; height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 11px; color: var(--foreground); }
+  .chip:hover { background: var(--accent); }
+  .seg { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .seg .opts { display: flex; border: 1px solid var(--border); border-radius: 999px; padding: 1px; }
+  .seg .opts button { height: 20px; padding: 0 9px; border-radius: 999px; font-size: 11px; color: var(--muted-foreground); }
+  .seg .opts button[aria-pressed="true"] { background: oklch(1 0 0 / 14%); color: var(--foreground); }
+  .seg .opts button:hover { color: var(--foreground); }
+  .push { margin-left: auto; }
+  .status { color: var(--foreground); }
+  .status:empty { display: none; }
+
+  /* ---- The page: the column only, no sidebar or player bar ---- */
+  .page {
+    position: relative; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto;
+    /* Over a backdrop the page's muted text is the foreground at 78% (provider-search.svelte:500) */
+    --muted-foreground: color-mix(in oklch, var(--foreground) 78%, transparent);
+    /* COVER_SIZE, src/components/playlist/playlist-look.ts:45 */
+    --cover: 176px;
+  }
+  .inner { position: relative; isolation: isolate; min-height: 100%; }
+  /* The hybrid backdrop (playlist-backdrop.svelte, 04-hybrid.html): blurred picture, one shade, the sheet, the fade. Drawn at a quarter size. */
+  canvas.bd { position: absolute; top: 0; left: 0; width: 100%; z-index: -2; pointer-events: none; }
+  /* The sheet's frost, two radii under its edge (playlist-backdrop.svelte:241-247, frost 12: playlist-look.svelte.ts:51) */
+  .frost { position: absolute; left: 0; right: 0; z-index: -1; pointer-events: none; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+  /* The title block: the 48px bar and 24px of air over it (04-hybrid.html:65), 16px gap to the toolbar (playlist-look.svelte.ts:47) */
+  .head { padding: 72px 32px 16px; }
+  /* result-title.svelte:58-89 */
+  .back { display: inline-flex; max-width: 100%; align-items: center; gap: 6px; margin: 0 0 12px -6px; border-radius: 6px; padding: 3px 6px; color: var(--muted-foreground); font-size: 12px; font-weight: 500; white-space: nowrap; transition: background-color 120ms var(--ease-standard), color 120ms var(--ease-standard); }
+  .back:hover { background: color-mix(in oklch, var(--foreground) 8%, transparent); color: var(--foreground); }
+  .back:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--ring); }
+  .back svg.i { width: 14px; height: 14px; }
+  /* result-title.svelte:92-129 */
+  .title-row { display: flex; align-items: flex-end; gap: 24px; }
+  .picture { width: var(--cover); height: var(--cover); flex-shrink: 0; overflow: hidden; box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.55); }
+  .picture.round { border-radius: 50%; }
+  .picture.square { border-radius: 10px; }
+  .picture svg, .art-box svg, .cover-box svg, .thumb svg { display: block; width: 100%; height: 100%; }
+  .text-block { display: flex; min-width: 0; flex-direction: column; }
+  .kind { font-size: 12px; font-weight: 500; color: var(--muted-foreground); }
+  h1 { margin-top: 2px; font-size: 36px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta-line { margin-top: 4px; font-size: 13px; color: var(--muted-foreground); }
+
+  /* The sheet from the toolbar's top down, its hairline the foreground at 14% (playlist-backdrop.svelte:327-334) */
+  .sheet { position: relative; }
+  .sheet::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: color-mix(in oklch, var(--foreground) 14%, transparent); }
+  /* The band: clear at rest, the plain surface once stuck (provider-search.svelte:471-474) */
+  .band { position: sticky; top: 0; z-index: 5; transition: background-color 150ms var(--ease-standard), box-shadow 150ms var(--ease-standard); }
+  .band.stuck { background: var(--background); box-shadow: 0 1px 0 var(--border); }
+  /* The band at rest: 10px, the 28px row, 10px (04-hybrid.html:96-97) */
+  .toolbar { display: flex; align-items: center; gap: 8px; padding: 10px 32px; }
+  .free { flex: 1 1 0; min-width: 0; display: flex; align-items: center; padding-left: 8px; }
+  /* The docked name, once the title has scrolled out (provider-search.svelte:509-513) */
+  .docked { display: inline-flex; min-width: 0; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; opacity: 0; transition: opacity 150ms var(--ease-standard); }
+  .docked span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .band.stuck .docked { opacity: 1; }
+  .thumb { width: 20px; height: 20px; flex-shrink: 0; overflow: hidden; border-radius: 50%; }
+  .thumb.sq { border-radius: 4px; }
+
+  /* page-frame.svelte:186-216: Filled controls */
+  .page-button { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 8px; height: var(--lib-control); border-radius: var(--lib-radius); background: var(--lib-fill); padding-inline: var(--lib-pad); font-size: 13px; font-weight: 500; white-space: nowrap; transition: background-color 150ms var(--ease-standard); }
+  .page-button:hover:not(:disabled) { background: var(--lib-fill-hover); }
+  .page-button:active, .page-button[aria-expanded="true"], .page-button[aria-pressed="true"] { background: var(--lib-fill-open); }
+  .page-button.square { width: var(--lib-control); padding-inline: 0; }
+  /* provider-search.svelte:229-230: Play, the one solid control on the screen */
+  .solid { display: inline-flex; flex-shrink: 0; align-items: center; gap: 8px; height: var(--lib-control); border-radius: var(--lib-radius); background: var(--primary); color: var(--primary-foreground); padding-inline: var(--lib-pad); font-size: 13px; font-weight: 500; transition: opacity 150ms var(--ease-standard); }
+  .solid:hover { opacity: 0.9; }
+  /* library-filter.svelte:13 (240px) and :207-230; see-through over the backdrop (provider-search.svelte:501) */
+  .field { position: relative; width: 240px; height: var(--lib-control); flex-shrink: 0; }
+  .field svg.i { position: absolute; top: 6px; left: var(--lib-pad-start); color: var(--muted-foreground); pointer-events: none; }
+  .field input { width: 100%; height: 100%; border-radius: var(--lib-radius); background: var(--lib-fill); padding: 0 10px 0 34px; font-size: 14px; outline: none; }
+  .field input::placeholder { color: var(--muted-foreground); }
+  .field input:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+
+  /* ---- The body: the rows' left edge on the title's (provider-search.svelte:532-535) ---- */
+  .body { padding: 8px 20px 48px; }
+  .block { margin-top: 32px; }
+  .block:first-child { margin-top: 12px; }
+  .sec-head { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 0 12px 8px; }
+  .sec-head h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+  .sec-head .count { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
+  .link { display: inline-flex; align-items: center; gap: 2px; padding: 4px 6px; border-radius: 6px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); white-space: nowrap; transition: color 120ms var(--ease-standard), background-color 120ms var(--ease-standard); }
+  .link:hover { color: var(--foreground); background: color-mix(in oklch, var(--foreground) 6%, transparent); }
+  .link svg.i { width: 14px; height: 14px; }
+  .state { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 24px 12px; }
+  .state p:first-child { font-size: 14px; font-weight: 500; }
+  .state p + p { font-size: 13px; color: var(--muted-foreground); }
+  .state .page-button { margin-top: 8px; }
+
+  /* ---- A song: search-row.svelte:318-566 (ROW_HEIGHT 64, virtual.svelte.ts:245) ---- */
+  .list { list-style: none; display: flex; flex-direction: column; }
+  .row { position: relative; display: flex; align-items: center; gap: 12px; border-radius: 8px; padding: 0 16px 0 12px; transition: background-color 120ms var(--ease-standard); }
+  .row:hover, .row:focus-within { background: color-mix(in oklch, var(--foreground) 4%, transparent); }
+  .row.current { background: color-mix(in oklch, var(--foreground) 5.5%, transparent); }
+  .row:has(.main:focus-visible), .row:has(.add:focus-visible), .row:has(.more-btn:focus-visible) { box-shadow: 0 0 0 2px var(--ring); }
+  .num { width: 24px; margin-left: -6px; flex-shrink: 0; text-align: center; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .main { display: flex; min-width: 0; flex: 1; align-items: center; gap: 12px; padding-block: 12px; text-align: left; }
+  .main:focus-visible, .add:focus-visible, .more-btn:focus-visible { outline: none; }
+  .cover-box { position: relative; width: 40px; height: 40px; flex-shrink: 0; overflow: hidden; border-radius: 6px; }
+  .cover-box.wide { width: 71px; }
+  .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 0.55); color: white; opacity: 0; transition: opacity 120ms var(--ease-standard); }
+  .row:hover .overlay, .row:has(.main:focus-visible) .overlay, .row.current .overlay { opacity: 1; }
+  .text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+  .title { overflow: hidden; font-size: 13px; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+  .current .title { font-weight: 500; }
+  .byline { display: flex; min-width: 0; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 11px; line-height: 1.25; }
+  .artist { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mark { flex-shrink: 0; padding: 0 4px; border: 1px solid color-mix(in oklab, var(--foreground) 22%, transparent); border-radius: 3px; font-size: 9px; font-weight: 600; line-height: 13px; letter-spacing: 0.04em; }
+  .preview { flex-shrink: 0; padding: 0 6px; border-radius: 999px; background: color-mix(in oklch, var(--foreground) 8%, transparent); font-size: 10px; line-height: 15px; }
+  /* New cell for this page: the release (YouTube Music) or the upload date (SoundCloud, YouTube), in the plays column's type */
+  .cell { width: 168px; flex-shrink: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .plays { width: 7rem; flex-shrink: 0; overflow: hidden; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+  .add-slot { display: grid; width: 32px; height: 32px; flex-shrink: 0; place-items: center; }
+  .add, .filed { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 6px; color: var(--muted-foreground); }
+  .add { opacity: 0; transition: opacity 120ms var(--ease-standard), background-color 120ms var(--ease-standard), color 120ms var(--ease-standard); }
+  .row:hover .add, .add:focus-visible { opacity: 1; }
+  .add:hover { background: var(--accent); color: var(--foreground); }
+  .filed { color: var(--foreground); }
+  .end { position: relative; display: grid; width: 48px; height: 32px; flex-shrink: 0; align-items: center; justify-items: end; }
+  .duration, .more { grid-area: 1 / 1; }
+  .duration { padding-right: 8px; color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; transition: opacity 120ms var(--ease-standard); }
+  .more { opacity: 0; transition: opacity 120ms var(--ease-standard); }
+  .more-btn { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 6px; }
+  .more-btn:hover { background: var(--accent); }
+  .row:hover .more, .row:focus-within .more { opacity: 1; }
+  .row:hover .duration, .row:focus-within .duration { opacity: 0; }
+  .show-more { margin: 4px 0 0 12px; height: var(--lib-control); padding: 0 10px; border-radius: var(--lib-radius); font-size: 12px; font-weight: 500; color: var(--muted-foreground); transition: background-color 120ms var(--ease-standard), color 120ms var(--ease-standard); }
+  .show-more:hover { color: var(--foreground); background: color-mix(in oklch, var(--foreground) 6%, transparent); }
+
+  /* ---- A release, playlist or video: a card from collection-row.svelte's parts (cover, name over what it is, opens a page) ---- */
+  .cards { display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 4px; padding: 2px 4px 6px; scrollbar-width: none; scroll-behavior: smooth; }
+  .cards::-webkit-scrollbar { display: none; }
+  .card { position: relative; flex: 0 0 176px; container-type: inline-size; scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 10px; transition: background-color 120ms var(--ease-standard); }
+  .card.wide { flex-basis: 248px; }
+  .card:hover, .card:focus-within { background: color-mix(in oklch, var(--foreground) 6%, transparent); }
+  .card:has(.open:focus-visible) { box-shadow: inset 0 0 0 2px var(--ring); }
+  .art-box { position: relative; aspect-ratio: 1; overflow: hidden; border-radius: 8px; box-shadow: 0 8px 24px -14px rgb(0 0 0 / 0.7); }
+  .card.wide .art-box { aspect-ratio: 16 / 9; }
+  .open { display: flex; min-width: 0; flex-direction: column; gap: 3px; text-align: left; }
+  .open::after { content: ""; position: absolute; inset: 0; border-radius: 10px; }
+  .open:focus-visible { outline: none; }
+  .open .t { overflow: hidden; font-size: 13px; font-weight: 500; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+  .open .s { overflow: hidden; font-size: 11px; line-height: 1.25; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+  /* Play without opening: over the art's corner, on hover or focus (the card's own width, cqw) */
+  .play-dot { position: absolute; z-index: 1; top: calc(8px + 100cqw - 44px); right: 16px; display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.6); opacity: 0; transform: translateY(4px); transition: opacity 150ms var(--ease-standard), transform 150ms var(--ease-standard); }
+  .card.wide .play-dot { top: calc(8px + 100cqw * 9 / 16 - 44px); }
+  .card:hover .play-dot, .card:focus-within .play-dot { opacity: 1; transform: none; }
+  .play-dot:focus-visible { outline-offset: 2px; }
+  .arrows { display: flex; gap: 4px; }
+  .pills { display: flex; gap: 4px; }
+  /* A filter of the section's own: the toolbar's fill, a step more when on (never the solid colour, the one per screen) */
+  .pill { height: var(--lib-control); padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); transition: background-color 120ms var(--ease-standard), color 120ms var(--ease-standard); }
+  .pill:hover { color: var(--foreground); background: var(--lib-fill); }
+  .pill[aria-pressed="true"] { color: var(--foreground); background: var(--lib-fill-open); }
+  .pill .n { margin-left: 2px; font-variant-numeric: tabular-nums; opacity: 0.7; }
+  /* An artist: round, as collection-row.svelte:57 */
+  .avatars { display: flex; gap: 4px; padding: 0 4px; }
+  .avatar { display: flex; width: 112px; flex-direction: column; align-items: center; gap: 8px; padding: 8px; border-radius: 10px; text-align: center; transition: background-color 120ms var(--ease-standard); }
+  .avatar:hover { background: color-mix(in oklch, var(--foreground) 6%, transparent); }
+  .avatar:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ring); }
+  .avatar .art-box { width: 88px; height: 88px; border-radius: 50%; }
+  .avatar .t { width: 100%; overflow: hidden; font-size: 12px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+  .avatar .s { font-size: 11px; color: var(--muted-foreground); }
+
+  /* ---- A section still on its way: its shape, in place, so nothing above it moves when it lands ---- */
+  .sk { display: block; flex-shrink: 0; border-radius: 6px; background: color-mix(in oklch, var(--foreground) 8%, transparent); animation: pulse 1.4s ease-in-out infinite; }
+  .sk-row { padding-block: 12px; }
+  .sk-lines { display: flex; flex: 1; flex-direction: column; gap: 6px; }
+  .sk-card .sk.sq { aspect-ratio: 1; width: 100%; border-radius: 8px; }
+  .sk-card.wide .sk.sq { aspect-ratio: 16 / 9; }
+  .loading { display: inline-flex; align-items: center; gap: 6px; }
+  .loading::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.4; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 1ms !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+
+  /* ---- This direction ---- */
+  /* The lens row under the toolbar, in the same sticky band */
+  .lens-row { display: flex; align-items: center; gap: 12px; padding: 0 32px 10px; }
+  .lens { display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--lib-fill); }
+  .lens button { height: 24px; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--muted-foreground); white-space: nowrap; transition: background-color 120ms var(--ease-standard), color 120ms var(--ease-standard); }
+  .lens button:hover { color: var(--foreground); }
+  .lens button[aria-pressed="true"] { color: var(--foreground); background: var(--lib-fill-open); }
+  .lens button[aria-disabled="true"] { cursor: default; opacity: 0.45; }
+  .lens-row .count { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; }
+  /* The strip: every release as a 32px cover; a click jumps to its group */
+  .strip { display: flex; min-width: 0; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+  .strip::-webkit-scrollbar { display: none; }
+  .strip button { position: relative; width: 32px; height: 32px; flex-shrink: 0; overflow: hidden; border-radius: 5px; opacity: 0.7; transition: opacity 120ms var(--ease-standard), transform 120ms var(--ease-standard); }
+  .strip button:hover, .strip button:focus-visible { opacity: 1; transform: translateY(-1px); }
+  .strip button[aria-current="true"] { opacity: 1; box-shadow: 0 0 0 1.5px var(--foreground); }
+  .strip button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .strip .sep { width: 1px; height: 20px; margin: 0 6px; flex-shrink: 0; background: var(--border); }
+  .strip .lbl { flex-shrink: 0; font-size: 11px; color: var(--muted-foreground); margin-right: 2px; }
+  .strip .sk { width: 32px; height: 32px; border-radius: 5px; }
+  .strip svg { display: block; width: 100%; height: 100%; }
+  /* A group's head: sticky under the band, the plain surface once stuck */
+  .ghead { position: sticky; top: var(--band-h, 92px); z-index: 2; display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 12px; border-radius: 8px; transition: background-color 120ms var(--ease-standard); }
+  .ghead.stuck { border-radius: 0; background: var(--background); box-shadow: 0 1px 0 var(--border); }
+  .ghead:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--ring); }
+  .ghead.year { padding-block: 6px; }
+  .ghead.year .g-title { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .group + .group { margin-top: 8px; }
+  .g-text { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+  .g-title { font-size: 14px; font-weight: 600; }
+  .g-sub { font-size: 11px; color: var(--muted-foreground); }
+  .ghead.year .g-sub { font-size: 12px; }
+  .ghead.year .g-text { flex-direction: row; align-items: baseline; gap: 8px; }
+  .loading-note { padding: 8px 12px; font-size: 12px; color: var(--muted-foreground); }
+</style>
+</head>
+<body>
+<header class="lab">
+  <p class="caption" id="caption"></p>
+  <div class="tune" role="group" aria-label="Options for this direction">
+    <div class="seg">
+      <span id="provLabel">Provider</span>
+      <span class="opts" role="group" aria-labelledby="provLabel">
+        <button type="button" data-prov="ytm" aria-pressed="true">YouTube Music</button>
+        <button type="button" data-prov="sc" aria-pressed="false">SoundCloud</button>
+        <button type="button" data-prov="yt" aria-pressed="false">YouTube channel</button>
+      </span>
+    </div>
+    <div class="seg">
+      <span id="loadLabel">Loading</span>
+      <span class="opts" role="group" aria-labelledby="loadLabel">
+        <button type="button" data-load="0" aria-pressed="true">All arrived</button>
+        <button type="button" data-load="1" aria-pressed="false">Slow section</button>
+      </span>
+    </div>
+    <label id="relWrap" hidden><input type="checkbox" id="ytRel" checked> Channel has a Releases tab</label>
+    <button class="chip push" id="copy" type="button">Copy as prompt</button>
+    <span class="status" id="status" role="status" aria-live="polite"></span>
+  </div>
+  <p class="notes" id="notes"></p>
+</header>
+
+<main class="page" id="page" aria-label="Artist page">
+  <div class="inner" id="inner">
+    <canvas class="bd" id="bd" aria-hidden="true"></canvas>
+    <div class="frost" id="frost" aria-hidden="true"></div>
+    <section class="head" id="head" aria-label="Artist"></section>
+    <div class="sheet" id="sheet">
+      <div class="band" id="band">
+        <div class="toolbar" id="toolbar" role="toolbar" aria-label="Artist tools"></div>
+        <div id="bandExtra"></div>
+      </div>
+      <div class="body" id="body"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+  // ==== Shared by 01-03: data, art, rows, cards, the backdrop, an opened release ====
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const smooth = () => (reduced.matches ? 'auto' : 'smooth');
+
+  /** src/components/search/format.ts:19-24: 12.4M rather than 12400000. */
+  function fmt(n) {
+    if (n < 1e3) return `${n}`;
+    if (n < 1e6) return `${(n / 1e3).toFixed(1)}K`;
+    if (n < 1e9) return `${(n / 1e6).toFixed(1)}M`;
+    return `${(n / 1e9).toFixed(1)}B`;
+  }
+  const songsN = (n, noun = 'song') => `${n} ${n === 1 ? noun : noun + 's'}`;
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const fmtDate = (iso) => { const [y, m, d] = iso.split('-').map(Number); return `${MONTHS[m - 1]} ${d}, ${y}`; };
+  function hash(str) { let h = 2166136261; for (const ch of str) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function rng(seed) { let s = seed >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); }
+  const durOf = (t) => { const s = 170 + (hash(t) % 200); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+  const I = {
+    play: '<svg class="i fill" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>',
+    shuffle: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></svg>',
+    plus: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+    check: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+    more: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>',
+    right: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>',
+    left: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
+    down: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+    search: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+    back: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>',
+  };
+
+  // ---- Covers, drawn inline (no image files): a gradient and one motif per key ----
+  const PAL = {
+    fragments: ['#2b3a67', '#7a4f9a', '#e7c6ff', '#ffb38a'], migration: ['#0f3b3a', '#2f7f6f', '#e8d9a8', '#f4f1e1'],
+    north: ['#1b2433', '#45607e', '#c9d6e8', '#f0a35e'], black: ['#141414', '#3a2f25', '#d9b26f', '#f5e3b5'],
+    days: ['#3d1f16', '#9a4a2a', '#f2c094', '#ffe7c7'], dial: ['#1f2a1a', '#58703e', '#d5e2a8', '#f7f3d0'],
+    otomo: ['#3a0f2b', '#a3345c', '#ffc1d6', '#ffe9a8'], rosewood: ['#3b1d1d', '#8f3b3b', '#f2b8a0', '#fde2cf'],
+    linked: ['#0f1f3a', '#2d5aa0', '#a8d0ff', '#ffe08a'], kerala: ['#2a2211', '#a07a2a', '#ffe2a0', '#fff5d6'],
+    flash: ['#101828', '#344a7a', '#9fb7ff', '#ffd27a'], expander: ['#0b2a2f', '#1f6f7a', '#9ff0e8', '#fff0c2'],
+    atlas: ['#1e1b2e', '#4b3f7a', '#c7bdf5', '#f7d9a0'], fabric: ['#161616', '#444444', '#d0d0d0', '#ff8a5c'],
+    tycho: ['#3b1f0f', '#d0702a', '#ffd9a8', '#fff2d6'], four: ['#0d2b1f', '#2a7a52', '#b8f0cf', '#f2ffe0'],
+    eman: ['#1a1030', '#5a3a8a', '#d9c2ff', '#ffe6f2'], thievery: ['#2b0f0f', '#8a2a1f', '#ffb59a', '#ffe9c2'],
+    nils: ['#1a1a1a', '#5a5a5a', '#e6e6e6', '#bfa27a'], maribou: ['#0f2a3a', '#2a6f8f', '#a8e6ff', '#fff4c2'],
+    floating: ['#2a0f3a', '#7a2a8f', '#f0a8ff', '#c2fff4'], caribou: ['#102a10', '#3a8f3a', '#c2ffa8', '#fff0a8'],
+  };
+  let gid = 0;
+  function art(key, palName) {
+    const [a, b, c, d] = PAL[palName] || PAL.fabric;
+    const h = hash(key), r = rng(h), id = `g${gid++}`;
+    let s = '';
+    switch (h % 5) {
+      case 0: s = `<circle cx="${14 + r() * 12}" cy="${13 + r() * 6}" r="${6 + r() * 4}" fill="${d}"/><path d="M0 28 Q10 ${21 + r() * 5} 20 27 T40 26 V40 H0Z" fill="${c}" opacity="0.85"/>`; break;
+      case 1: for (let k = 5; k > 0; k--) s += `<circle cx="${18 + r() * 4}" cy="${18 + r() * 4}" r="${k * 3.6}" fill="none" stroke="${k % 2 ? d : c}" stroke-width="1.6" opacity="${0.35 + k * 0.1}"/>`; break;
+      case 2: for (let k = 0; k < 8; k++) s += `<rect x="${-14 + k * 8}" y="-12" width="3.4" height="64" fill="${k % 2 ? c : d}" opacity="0.7" transform="rotate(${22 + r() * 12} 20 20)"/>`; break;
+      case 3: s = `<path d="M0 32 L${7 + r() * 6} ${15 + r() * 6} L${19 + r() * 4} 29 L${27 + r() * 4} ${11 + r() * 8} L40 27 V40 H0Z" fill="${c}" opacity="0.9"/><path d="M0 36 L14 28 L26 34 L40 30 V40 H0Z" fill="${d}" opacity="0.75"/>`; break;
+      default: for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) s += `<circle cx="${6 + x * 7}" cy="${6 + y * 7}" r="${(0.8 + r() * 2.2).toFixed(2)}" fill="${(x + y) % 3 ? c : d}"/>`;
+    }
+    return `<svg viewBox="0 0 40 40" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="40" height="40" fill="url(#${id})"/>${s}</svg>`;
+  }
+  /** The artist's picture: a face-and-shoulders silhouette on a warm ground. */
+  const PORTRAIT = ['#1d1730', '#8a3f4f', '#c4844a', '#e2b07a'];
+  function portrait() {
+    const id = `p${gid++}`;
+    return `<svg viewBox="0 0 40 40" aria-hidden="true"><defs><radialGradient id="${id}" cx="0.3" cy="0.25" r="0.95"><stop offset="0" stop-color="#e9a15b"/><stop offset="0.5" stop-color="#8a3f4f"/><stop offset="1" stop-color="#1d1730"/></radialGradient></defs><rect width="40" height="40" fill="url(#${id})"/><circle cx="21" cy="17" r="7" fill="#26172a"/><path d="M5 40 C7 29 14 26 21 26 C28 26 35 29 37 40Z" fill="#26172a"/><path d="M15 13 Q21 6.5 27.5 12.5" stroke="#f3c48a" stroke-width="0.9" fill="none" opacity="0.7"/></svg>`;
+  }
+
+  // ---- The catalogue (Bonobo), per provider, as each one can give it (odd/tasks/artist-page.md L2) ----
+  const ARTIST = 'Bonobo';
+  const QUERY = 'bonobo';
+  const PROV = {
+    ytm: { label: 'YouTube Music', kind: 'Artist on YouTube Music', mark: 'YTM', service: 'YouTube Music', noun: 'plays', followers: '1.9M subscribers' },
+    sc: { label: 'SoundCloud', kind: 'Artist on SoundCloud', mark: 'SC', service: 'SoundCloud', noun: 'plays', followers: '1.1M followers' },
+    yt: { label: 'YouTube channel', kind: 'Artist on YouTube', mark: 'YT', service: 'YouTube', noun: 'views', followers: '1.6M subscribers' },
+  };
+  const REL = (id, title, type, year, pal, tracks, date) => ({ id, title, type, year, pal, tracks, date });
+  const FRAGMENTS = ['Polyghost', 'Shadows', 'Rosewood', 'Otomo', 'Tides', 'Elysian', 'Closer', 'Age of Phase', 'Sapien', 'From You', 'Counterpart', 'Day by Day'];
+  const MIGRATION = ['Migration', 'Break Apart', 'Outlier', 'Grains', 'Second Sun', 'Surface', 'Bambro Koyo Ganda', 'Kerala', 'Ontario', 'No Reason', '7th Sevens', 'Figures'];
+  const NORTH = ['First Fires', 'Emkay', 'Cirrus', 'Heaven for the Sinner', 'Sapphire', 'Jets', 'Towers', "Don't Wait", 'Know You', 'Ten Tigers', 'Antenna', 'Pieces', 'Transits'];
+  const YTM_RELEASES = [
+    REL('fragments', 'Fragments', 'Album', 2022, 'fragments', FRAGMENTS),
+    REL('otomo', 'Otomo', 'Single', 2021, 'otomo', ['Otomo (Edit)', 'Otomo (Extended Mix)']),
+    REL('rosewood', 'Rosewood', 'Single', 2021, 'rosewood', ['Rosewood (Edit)']),
+    REL('linked', 'Linked', 'Single', 2019, 'linked', ['Linked', 'Linked (Edit)']),
+    REL('migration', 'Migration', 'Album', 2017, 'migration', MIGRATION),
+    REL('kerala', 'Kerala', 'Single', 2016, 'kerala', ['Kerala (Edit)']),
+    REL('flashlight', 'Flashlight', 'EP', 2014, 'flash', ['Flashlight', 'Ten Tigers (Machinedrum Remix)']),
+    REL('north', 'The North Borders', 'Album', 2013, 'north', NORTH),
+    REL('black', 'Black Sands', 'Album', 2010, 'black', ['Prelude', 'Kiara', 'Kong', 'Eyesdown', 'El Toro', 'We Could Forever', '1009', 'All in Forms', 'The Keeper', 'Stay the Same', 'Animals', 'Black Sands']),
+    REL('days', 'Days to Come', 'Album', 2006, 'days', ['Intro', 'Days to Come', 'Between the Lines', 'The Fever', 'Ketto', 'Nightlite', 'Transmission94', 'On Your Marks', 'If You Stayed Over', 'Walk in the Sky', 'Recurring', 'Hatoa', 'Shadowtricks']),
+    REL('dial', "Dial 'M' for Monkey", 'Album', 2003, 'dial', ['Noctuary', 'D Song', 'Flutter', 'Pick Up', 'Something for Windy', 'Wayward Bob', 'Change Down', 'Light Pattern', 'Nothing Owed']),
+  ];
+  /** YouTube Music's Top songs: plays and lengths. */
+  const TOP = {
+    'Kerala': [98.4e6, '4:20'], 'Cirrus': [71.2e6, '5:49'], 'Black Sands': [42.7e6, '6:19'], 'Kong': [39.5e6, '3:54'], 'Rosewood': [24.1e6, '4:41'],
+    'Kiara': [22.8e6, '3:49'], 'Linked': [18.3e6, '4:32'], 'Break Apart': [15.6e6, '4:39'], 'Otomo': [12.4e6, '4:43'], 'Bambro Koyo Ganda': [11.9e6, '4:35'],
+    'First Fires': [9.7e6, '5:03'], 'Eyesdown': [8.8e6, '5:52'], 'Days to Come': [7.4e6, '6:10'], 'Ketto': [6.9e6, '4:59'], 'Shadows': [6.1e6, '4:31'],
+    'Migration': [5.8e6, '6:11'], 'Pick Up': [5.2e6, '5:10'], 'Recurring': [4.6e6, '4:19'], 'Flashlight': [4.3e6, '4:48'], 'No Reason': [3.9e6, '6:37'],
+    'Heaven for the Sinner': [3.1e6, '4:54'], 'Tides': [2.6e6, '4:07'],
+  };
+  const song = (o) => ({ by: ARTIST, wide: false, preview: false, date: null, rel: null, no: null, ...o });
+  function albumSongs(rels, prov, scale = 1, dateOf = () => null) {
+    const out = [];
+    for (const r of rels) r.tracks.forEach((t, i) => {
+      const top = TOP[t];
+      const plays = top ? Math.round(top[0] / scale) : Math.round((30e3 + (hash(t) % 900) * 1e3) / scale);
+      out.push(song({ key: `${prov}:${r.id}:${i}`, title: t, plays, noun: PROV[prov].noun, dur: top ? top[1] : durOf(t), rel: r, no: i + 1, year: r.year, date: dateOf(r), top: !!top, art: r.id, pal: r.pal }));
+    });
+    return out;
+  }
+
+  const SC_ALBUMS = [
+    REL('sc-fragments', 'Fragments', 'Album', 2022, 'fragments', FRAGMENTS, '2022-01-14'),
+    REL('sc-migration', 'Migration', 'Album', 2017, 'migration', MIGRATION, '2017-01-13'),
+    REL('sc-north', 'The North Borders', 'Album', 2013, 'north', NORTH, '2013-04-01'),
+  ];
+  const SC_LOOSE = [
+    ['Expander', '2026-10-02', 412e3, '5:02', 'expander'], ['Atlas (Extended)', '2026-07-18', 655e3, '7:12', 'atlas'],
+    ['Fabric Presents Bonobo (Mix)', '2025-03-03', 1.1e6, '1:12:40', 'fabric'], ['Otomo (TEED Remix)', '2023-01-11', 980e3, '5:34', 'otomo'],
+    ['Linked', '2019-06-14', 2.1e6, '4:32', 'linked'], ['Ten Tigers (Live at Ally Pally)', '2019-11-02', 318e3, '6:48', 'days'],
+  ];
+  const SC_SONGS = [
+    ...albumSongs(SC_ALBUMS, 'sc', 11, (r) => r.date).map((s) => (s.title === 'Otomo' ? { ...s, preview: true } : s)),
+    ...SC_LOOSE.map(([t, date, plays, dur, pal], i) => song({ key: `sc:loose:${i}`, title: t, date, plays, noun: 'plays', dur, year: Number(date.slice(0, 4)), art: `sc-${t}`, pal })),
+  ];
+  const SC_PLAYLISTS = [
+    { id: 'sc-live', title: 'Fragments Live', type: 'Playlist', sub: 'Playlist · 9 tracks', pal: 'north', pick: (l) => l.filter((s) => s.rel && s.rel.id === 'sc-fragments').slice(0, 9) },
+    { id: 'sc-outlier', title: 'Outlier Radio', type: 'Playlist', sub: 'Playlist · 6 tracks', pal: 'linked', pick: (l) => l.filter((s) => !s.rel) },
+    { id: 'sc-dj', title: 'Late night selections', type: 'Playlist', sub: 'Playlist · 8 tracks', pal: 'fabric', pick: (l) => l.filter((s) => s.rel && s.rel.id === 'sc-north').slice(0, 8) },
+  ];
+
+  const YT_UPLOADS = [
+    ['Bonobo : Cirrus', 63.1e6, '5:49', '2013-03-05', 'north'], ['Bonobo : Kerala (Official Video)', 41.8e6, '4:20', '2016-11-09', 'kerala'],
+    ['Bonobo : Kong', 12.6e6, '3:54', '2010-03-02', 'black'], ['Bonobo : Rosewood (Official Video)', 6.4e6, '4:41', '2021-10-06', 'rosewood'],
+    ['Bonobo : Live at Alexandra Palace (Full Set)', 5.2e6, '1:41:22', '2019-06-28', 'days'], ["Bonobo : Otomo ft. O'Flynn (Official Video)", 4.0e6, '4:43', '2021-11-17', 'otomo'],
+    ['Bonobo : Bambro Koyo Ganda (Official Video)', 3.7e6, '4:35', '2017-01-11', 'migration'], ['Bonobo : Linked (Official Video)', 3.2e6, '4:32', '2019-06-14', 'linked'],
+    ['Bonobo : Shadows ft. Jordan Rakei (Official Video)', 2.1e6, '4:31', '2022-01-12', 'fragments'], ['Bonobo : Break Apart ft. Rhye (Official Video)', 1.9e6, '4:39', '2017-02-22', 'migration'],
+    ['Bonobo : Fragments Live (Behind the Scenes)', 410e3, '12:08', '2022-07-21', 'fragments'], ['Bonobo : Tour Diary, Red Rocks', 240e3, '9:40', '2024-09-18', 'dial'],
+    ['Bonobo : Expander (Visualiser)', 186e3, '5:02', '2026-10-02', 'expander'], ['Bonobo : Atlas (Live from the Studio)', 132e3, '7:14', '2026-07-24', 'atlas'],
+  ].map(([t, plays, dur, date, pal], i) => song({ key: `yt:up:${i}`, title: t, plays, noun: 'views', dur, date, year: Number(date.slice(0, 4)), wide: true, art: `yt-${t}`, pal }));
+  const YT_RELEASES = [
+    REL('yt-fragments', 'Fragments', 'Album', 2022, 'fragments', FRAGMENTS),
+    REL('yt-rosewood', 'Rosewood', 'Single', 2021, 'rosewood', ['Rosewood (Edit)']),
+    REL('yt-migration', 'Migration', 'Album', 2017, 'migration', MIGRATION),
+  ];
+  const YT_PLAYLISTS = [
+    { id: 'yt-official', title: 'Official videos', type: 'Playlist', sub: 'Playlist · 9 videos', pal: 'kerala', pick: (l) => l.filter((s) => s.title.includes('Official') || /Cirrus$|Kong$/.test(s.title)) },
+    { id: 'yt-live', title: 'Live sessions', type: 'Playlist', sub: 'Playlist · 3 videos', pal: 'days', pick: (l) => l.filter((s) => /Live/.test(s.title)) },
+    { id: 'yt-diary', title: 'On the road', type: 'Playlist', sub: 'Playlist · 2 videos', pal: 'dial', pick: (l) => l.filter((s) => /Diary|Behind/.test(s.title)) },
+  ];
+  const YTM_VIDEOS = [
+    ['Kerala (Official Video)', '41.8M views', 'kerala'], ['Cirrus', '63.1M views', 'north'], ['Rosewood (Official Video)', '6.4M views', 'rosewood'],
+    ["Otomo ft. O'Flynn (Official Video)", '4.0M views', 'otomo'], ['Live at Alexandra Palace', '5.2M views', 'days'],
+  ].map(([title, sub, pal], i) => ({ id: `v${i}`, title, sub: `Video · ${sub}`, type: 'Video', pal, wide: true, video: true }));
+  const FANS = [['Tycho', 'tycho'], ['Four Tet', 'four'], ['Emancipator', 'eman'], ['Thievery Corporation', 'thievery'], ['Nils Frahm', 'nils'], ['Maribou State', 'maribou'], ['Floating Points', 'floating'], ['Caribou', 'caribou']];
+
+  const DATA = {
+    ytm: { songs: albumSongs(YTM_RELEASES, 'ytm'), releases: YTM_RELEASES, meta: '1.9M subscribers · 6 albums · 5 singles & EPs' },
+    sc: { songs: SC_SONGS, releases: SC_ALBUMS, playlists: SC_PLAYLISTS, meta: `1.1M followers · 3 albums · ${SC_SONGS.length} tracks` },
+    yt: { songs: YT_UPLOADS, releases: YT_RELEASES, playlists: YT_PLAYLISTS, meta: `1.6M subscribers · ${YT_UPLOADS.length} videos` },
+  };
+  DATA.yt.releaseSongs = albumSongs(YT_RELEASES, 'yt').map((s) => ({ ...s, noun: 'views' }));
+  const byPlays = (l) => [...l].sort((a, b) => b.plays - a.plays);
+  const byDate = (l, dir = -1) => [...l].sort((a, b) => dir * ((a.date || `${a.year}`).localeCompare(b.date || `${b.year}`)) || (a.no || 0) - (b.no || 0));
+  const byName = (l) => [...l].sort((a, b) => a.title.localeCompare(b.title));
+  const topYtm = () => byPlays(DATA.ytm.songs.filter((s) => s.top));
+
+  /** Everything a card can open, by id. */
+  const ITEMS = new Map();
+  for (const r of [...YTM_RELEASES, ...SC_ALBUMS, ...YT_RELEASES]) ITEMS.set(r.id, r);
+  for (const p of [...SC_PLAYLISTS, ...YT_PLAYLISTS]) ITEMS.set(p.id, p);
+  for (const v of YTM_VIDEOS) ITEMS.set(v.id, v);
+  /** An opened release's songs, as its own page lists them. */
+  function itemSongs(item) {
+    if (item.list) return item.list;
+    const prov = state.provider;
+    if (item.pick) return item.pick(DATA[prov].songs);
+    const pool = prov === 'yt' ? DATA.yt.releaseSongs : DATA[prov].songs;
+    return pool.filter((s) => s.rel === item);
+  }
+
+  // ---- State ----
+  const state = { provider: 'ytm', loading: false, ytReleases: true, open: null, openFilter: '', saved: new Set(), filed: new Set(), current: null };
+  const page = $('#page');
+  let artistScroll = 0;
+  let returnFocus = null;
+
+  // ---- A song row (search-row.svelte's anatomy, plus an optional rank and one release-or-date cell) ----
+  function row(s, o = {}) {
+    const P = PROV[state.provider];
+    const lead = o.num != null ? `<span class="num">${o.num}</span>` : '';
+    let cell = '';
+    if (o.cell === 'release') cell = s.rel ? `${s.rel.title} · ${s.rel.year}` : s.date ? fmtDate(s.date) : '';
+    if (o.cell === 'date') cell = s.date ? fmtDate(s.date) : s.rel ? `${s.rel.title} · ${s.rel.year}` : '';
+    const cellHtml = o.cell ? `<span class="cell" title="${esc(cell)}">${esc(cell)}</span>` : '';
+    const filed = state.filed.has(s.key);
+    const current = state.current === s.key;
+    return `<li class="row${current ? ' current' : ''}" data-key="${esc(s.key)}">${lead}` +
+      `<button type="button" class="main" data-song="${esc(s.key)}" aria-label="Play ${esc(s.title)}" title="${esc(s.title)}: streams from ${P.service}">` +
+      `<span class="cover-box${s.wide ? ' wide' : ''}">${art(s.art, s.pal)}<span class="overlay" aria-hidden="true">${I.play}</span></span>` +
+      `<span class="text"><span class="title">${esc(s.title)}</span><span class="byline"><span class="mark" aria-label="${P.service}">${P.mark}</span><span class="artist">${esc(s.by)}</span>` +
+      `${s.preview ? '<span class="preview" title="A 30-second snippet: SoundCloud plays only this much of a Go+ upload.">30s preview</span>' : ''}</span></span></button>` +
+      `${cellHtml}<span class="plays" title="${s.plays.toLocaleString('en')} ${s.noun}">${fmt(s.plays)} ${s.noun}</span>` +
+      `<span class="add-slot">${filed ? `<span class="filed" title="In your library" aria-label="${esc(s.title)} is in your library">${I.check}</span>` : `<button type="button" class="add" data-add="${esc(s.key)}" aria-label="Add ${esc(s.title)} to your library" title="Add to your library. Playing a song does not add it.">${I.plus}</button>`}</span>` +
+      `<span class="end"><span class="duration">${s.dur}</span><span class="more"><button type="button" class="more-btn" aria-label="More for ${esc(s.title)}">${I.more}</button></span></span></li>`;
+  }
+  const skRows = (n, wide) => Array.from({ length: n }, (_, i) => `<li class="row sk-row" aria-hidden="true"><span class="sk" style="width:${wide ? 71 : 40}px;height:40px"></span><span class="sk-lines"><span class="sk" style="width:${34 + ((i * 13) % 20)}%;height:10px"></span><span class="sk" style="width:18%;height:8px"></span></span><span class="sk" style="width:72px;height:10px"></span><span style="width:120px"></span></li>`).join('');
+
+  // ---- A card: opens the release as a page; its corner plays it ----
+  function card(item) {
+    const sub = item.sub || `${item.type} · ${item.year}`;
+    const opener = item.video
+      ? `<button type="button" class="open" data-playitem="${item.id}" aria-label="Play ${esc(item.title)}, ${esc(sub)}">`
+      : `<button type="button" class="open" data-open="${item.id}" aria-label="${esc(item.title)}, ${esc(sub)}">`;
+    return `<div class="card${item.wide ? ' wide' : ''}"><div class="art-box">${art(item.id, item.pal)}</div>${opener}<span class="t">${esc(item.title)}</span><span class="s">${esc(sub)}</span></button>` +
+      (item.video ? '' : `<button type="button" class="play-dot" data-playitem="${item.id}" aria-label="Play ${esc(item.title)}">${I.play}</button>`) + '</div>';
+  }
+  const skCards = (n, wide) => Array.from({ length: n }, () => `<div class="card sk-card${wide ? ' wide' : ''}" aria-hidden="true"><span class="sk sq"></span><span class="sk" style="width:70%;height:10px"></span><span class="sk" style="width:45%;height:8px"></span></div>`).join('');
+  const avatars = () => `<div class="avatars">${FANS.map(([n, pal]) => `<button type="button" class="avatar" data-artist="${esc(n)}" aria-label="${esc(n)}, artist"><span class="art-box">${art(`fan-${n}`, pal)}</span><span class="t">${esc(n)}</span><span class="s">Artist</span></button>`).join('')}</div>`;
+
+  // ---- The backdrop: the hybrid (playlist-backdrop.svelte; design/playlist-header/04-hybrid.html) ----
+  /** REACH 320 and REACH_FADE 160: playlist-look.svelte.ts:52, :68. Sheet 60%: :50. Blur 110px at page scale: 04-hybrid.html:140. */
+  const REACH = 320, REACH_FADE = 160, SHEET = 0.6, BLUR = 110, S = 4;
+  /** The dark surface as a grey (layout.css:107); the head's shade is per picture in the app (cover-tones headAlpha), fixed here. */
+  const BG = 5, HEAD_SHADE = 0.5;
+  function drawBackdrop() {
+    const colors = state.open ? PAL[state.open.pal] || PORTRAIT : PORTRAIT;
+    const inner = $('#inner'), sheet = $('#sheet'), band = $('#band');
+    const top = sheet.offsetTop, reachEnd = top + $('#toolbar').offsetHeight + REACH;
+    const w = Math.ceil(inner.clientWidth / S), h = Math.ceil(reachEnd / S);
+    const cv = $('#bd'); cv.width = w; cv.height = h; cv.style.height = `${h * S}px`;
+    const x = cv.getContext('2d');
+    const r = rng(hash(colors.join('')));
+    x.fillStyle = colors[0]; x.fillRect(0, 0, w, h);
+    x.filter = `blur(${BLUR / S}px)`;
+    for (let k = 0; k < 8; k++) {
+      x.fillStyle = colors[1 + (k % 3)];
+      x.beginPath(); x.arc(r() * w, r() * (top / S) * 1.2, (0.1 + r() * 0.18) * w, 0, Math.PI * 2); x.fill();
+    }
+    x.filter = 'none';
+    x.fillStyle = `rgba(${BG},${BG},${BG},${HEAD_SHADE})`; x.fillRect(0, 0, w, h);
+    const st = Math.round(top / S);
+    x.fillStyle = `rgba(${BG},${BG},${BG},${SHEET})`; x.fillRect(0, st, w, h - st);
+    const f0 = (reachEnd - REACH_FADE) / S;
+    const g = x.createLinearGradient(0, f0, 0, h);
+    g.addColorStop(0, `rgba(${BG},${BG},${BG},0)`); g.addColorStop(1, `rgb(${BG},${BG},${BG})`);
+    x.fillStyle = g; x.fillRect(0, f0, w, h - f0);
+    const fr = $('#frost'); fr.style.top = `${top + 24}px`; fr.style.height = `${Math.max(0, reachEnd - top - 24)}px`;
+    void band;
+  }
+
+  // ---- The head and the toolbar: today's opened page (result-title.svelte, provider-search.svelte:403-469) ----
+  function renderHead() {
+    const P = PROV[state.provider], o = state.open;
+    if (o) {
+      const n = itemSongs(o).length;
+      $('#head').setAttribute('aria-label', o.title);
+      $('#head').innerHTML = `<button type="button" class="back" id="backBtn" title="Back to ${ARTIST} (Alt+Left)">${I.back}<span>${o.backLabel || ARTIST}</span></button>` +
+        `<div class="title-row"><span class="picture ${o.round ? 'round' : 'square'}">${o.round ? portrait() : art(o.id, o.pal)}</span><div class="text-block">` +
+        `<span class="kind">${esc(o.kindLine || `${o.type} on ${P.service}`)}</span><h1 title="${esc(o.title)}">${esc(o.title)}</h1>` +
+        `<p class="meta-line">${esc(o.metaLine || [ARTIST, o.year, songsN(n, state.provider === 'yt' && o.pick ? 'video' : 'song')].filter(Boolean).join(' · '))}</p></div></div>`;
+    } else {
+      $('#head').setAttribute('aria-label', ARTIST);
+      $('#head').innerHTML = `<button type="button" class="back" id="backBtn" title="Back to the results (Alt+Left)">${I.back}<span>Results for “${QUERY}”</span></button>` +
+        `<div class="title-row"><span class="picture round">${portrait()}</span><div class="text-block"><span class="kind">${P.kind}</span><h1>${ARTIST}</h1><p class="meta-line">${DATA[state.provider].meta}</p></div></div>`;
+    }
+  }
+  function renderToolbar(filter) {
+    const o = state.open, name = o ? o.title : ARTIST;
+    const savedKey = `${state.provider}:${o ? o.id : 'artist'}`, saved = state.saved.has(savedKey);
+    const thumb = o && !o.round ? `<span class="thumb sq">${art(o.id, o.pal)}</span>` : `<span class="thumb">${portrait()}</span>`;
+    const field = filter ? `<label class="field">${I.search}<input type="search" id="filter" placeholder="${filter}" aria-label="${filter}" value="${esc(o ? state.openFilter : state.filter || '')}"></label>` : '';
+    $('#toolbar').setAttribute('aria-label', `${name} tools`);
+    $('#toolbar').innerHTML = `<button type="button" class="solid" data-act="play" title="${o ? `Play ${esc(name)}` : 'Play the popular songs, then the rest'}">${I.play}Play</button>` +
+      `<button type="button" class="page-button" data-act="shuffle">${I.shuffle}Shuffle</button>` +
+      `<span class="free"><span class="docked" aria-hidden="true">${thumb}<span>${esc(name)}</span></span></span>${field}` +
+      (saved ? `<button type="button" class="page-button" data-act="save" aria-pressed="true" title="In your playlists as “${esc(name)}”">${I.check}Saved</button>`
+        : `<button type="button" class="page-button" data-act="save" title="Keep it as a playlist of your own. Its songs stay out of your library until you add them.">${I.plus}Save to library</button>`) +
+      `<button type="button" class="page-button square" aria-label="More for ${esc(name)}" title="More for ${esc(name)}: Open on ${PROV[state.provider].service}">${I.more}</button>`;
+  }
+
+  // ---- An opened release or playlist: today's page, as a playlist (provider-search.svelte:347-377) ----
+  function openedList() {
+    const o = state.open, words = state.openFilter.toLowerCase().split(/\s+/).filter(Boolean);
+    const all = itemSongs(o), shown = all.filter((s) => words.every((w) => s.title.toLowerCase().includes(w)));
+    if (shown.length === 0) return `<div class="state"><p>No songs match “${esc(state.openFilter.trim())}”</p><button type="button" class="page-button" data-clear="open">Clear filter</button></div>`;
+    return `<ol class="list" aria-label="Songs in ${esc(o.title)}">${shown.map((s, i) => row(s, { num: o.pick || o.list ? i + 1 : s.no, cell: o.list ? o.cell : o.pick ? 'date' : null })).join('')}</ol>`;
+  }
+  function openItem(id, item) {
+    const it = item || ITEMS.get(id);
+    if (!it) return;
+    artistScroll = page.scrollTop;
+    returnFocus = id;
+    state.open = it;
+    state.openFilter = '';
+    renderAll();
+    page.scrollTop = 0;
+    $('#backBtn').focus();
+  }
+  function closeItem() {
+    state.open = null;
+    renderAll();
+    page.scrollTop = artistScroll;
+    const el = returnFocus && $(`[data-open="${CSS.escape(returnFocus)}"], [data-all="${CSS.escape(returnFocus)}"]`);
+    (el || $('#backBtn')).focus({ preventScroll: true });
+  }
+
+  // ---- Shared wiring ----
+  const status = $('#status');
+  let statusTimer = 0;
+  function say(text) { status.textContent = text; clearTimeout(statusTimer); statusTimer = setTimeout(() => (status.textContent = ''), 1800); }
+  function allSongs() { return state.provider === 'yt' ? DATA.yt.songs : DATA[state.provider].songs; }
+  function findSong(key) { return [...allSongs(), ...(DATA.yt.releaseSongs || [])].find((s) => s.key === key); }
+
+  const openLabel = () => (state.open.type === 'Playlist' ? 'Filter playlist' : state.open.kindLine ? 'Filter songs' : 'Filter album');
+  function renderAll() {
+    renderHead();
+    if (state.open) {
+      renderToolbar(openLabel());
+      $('#bandExtra').innerHTML = '';
+      $('#body').innerHTML = `<div id="openList">${openedList()}</div>`;
+    } else {
+      renderToolbar(DIR.toolbarFilter);
+      $('#bandExtra').innerHTML = DIR.band ? DIR.band() : '';
+      $('#body').innerHTML = DIR.body();
+    }
+    DIR.after && DIR.after();
+    drawBackdrop();
+    syncLab();
+    onScroll();
+  }
+  function syncLab() {
+    for (const b of $$('[data-prov]')) b.setAttribute('aria-pressed', String(b.dataset.prov === state.provider));
+    for (const b of $$('[data-load]')) b.setAttribute('aria-pressed', String(b.dataset.load === (state.loading ? '1' : '0')));
+    $('#relWrap').hidden = state.provider !== 'yt';
+    $('#notes').innerHTML = DIR.notes[state.provider] + (state.loading ? ` <b>Slow section:</b> ${DIR.slow[state.provider]}` : '');
+  }
+  function onScroll() {
+    const band = $('#band');
+    const stuck = page.scrollTop > 0 && band.getBoundingClientRect().top - page.getBoundingClientRect().top <= 0.5;
+    band.classList.toggle('stuck', stuck);
+    DIR.scroll && DIR.scroll();
+  }
+  page.addEventListener('scroll', onScroll, { passive: true });
+
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('button, [data-prov]');
+    if (!t) return;
+    if (t.dataset.prov) { state.provider = t.dataset.prov; state.open = null; DIR.reset && DIR.reset(); renderAll(); page.scrollTop = 0; return; }
+    if (t.dataset.load) { state.loading = t.dataset.load === '1'; renderAll(); return; }
+    if (t.id === 'copy') { copyPrompt(); return; }
+    if (t.id === 'backBtn') { if (state.open) closeItem(); else say('Back to the results for “bonobo”'); return; }
+    if (DIR.click && DIR.click(t, e)) return;
+    if (t.dataset.open) { openItem(t.dataset.open); return; }
+    if (t.dataset.playitem) { const it = ITEMS.get(t.dataset.playitem); say(`Playing ${it ? it.title : ''}`); return; }
+    if (t.dataset.artist) { say(`Opens ${t.dataset.artist}'s artist page`); return; }
+    if (t.dataset.song) {
+      const prev = state.current; state.current = t.dataset.song;
+      for (const r of $$('.row.current')) r.classList.remove('current');
+      for (const r of $$(`.row[data-key="${CSS.escape(state.current)}"]`)) r.classList.add('current');
+      const s = findSong(state.current); say(prev === state.current ? 'Paused' : `Playing ${s ? s.title : ''}`); return;
+    }
+    if (t.dataset.add) {
+      state.filed.add(t.dataset.add);
+      const s = findSong(t.dataset.add);
+      for (const slot of $$(`.row[data-key="${CSS.escape(t.dataset.add)}"] .add-slot`)) slot.innerHTML = `<span class="filed" title="In your library" aria-label="${esc(s ? s.title : '')} is in your library">${I.check}</span>`;
+      say('Added to your library'); return;
+    }
+    if (t.dataset.clear === 'open') { state.openFilter = ''; const f = $('#filter'); f.value = ''; $('#openList').innerHTML = openedList(); f.focus(); return; }
+    if (t.dataset.act === 'save') { const k = `${state.provider}:${state.open ? state.open.id : 'artist'}`; state.saved.has(k) ? state.saved.delete(k) : state.saved.add(k); renderToolbar(state.open ? openLabel() : DIR.toolbarFilter); $('[data-act="save"]').focus(); say(state.saved.has(k) ? 'Saved to your playlists' : 'Removed from your playlists'); return; }
+    if (t.dataset.act === 'play') { say(state.open ? `Playing ${state.open.title}` : 'Playing the popular songs'); return; }
+    if (t.dataset.act === 'shuffle') { say('Shuffling'); return; }
+    if (t.classList.contains('more-btn') || t.getAttribute('aria-label')?.startsWith('More for')) { say('Opens the track menu (Play next, Add to queue, Add to playlist, Go to artist, Open on …)'); }
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'filter') return;
+    if (state.open) { state.openFilter = e.target.value; $('#openList').innerHTML = openedList(); return; }
+    DIR.filter && DIR.filter(e.target.value);
+  });
+  $('#ytRel').addEventListener('change', (e) => { state.ytReleases = e.target.checked; DIR.reset && DIR.reset(); renderAll(); });
+  document.addEventListener('keydown', (e) => {
+    if (DIR.key && DIR.key(e)) return;
+    if (e.altKey && e.key === 'ArrowLeft' && state.open) { e.preventDefault(); closeItem(); }
+  });
+
+  async function copyPrompt() {
+    const text = DIR.prompt();
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      const area = document.createElement('textarea');
+      area.value = text; document.body.append(area); area.select();
+      document.execCommand('copy'); area.remove();
+    }
+    say('Copied');
+  }
+  const BASE = 'On today\'s opened-page look (provider-search.svelte, result-title.svelte): the back link "Results for “…”", the round 176px picture (COVER_SIZE), the kind line, the 36px name and the followers line; the toolbar Play (the one solid control), Shuffle, Save to library, ⋯, docking its name when stuck; behind it the hybrid backdrop (the picture blurred, one shade, a 60% sheet from the toolbar down with a 1px hairline and 12px frost, gone REACH 320px under the toolbar). Song rows keep search-row.svelte\'s anatomy (cover as the play control, title over the source mark and artist, the count column, "+", the duration that turns into ⋯ on hover). ';
+  const provNote = () => `Provider: ${PROV[state.provider].label}${state.provider === 'yt' ? (state.ytReleases ? ' (the channel has a Releases tab)' : ' (no Releases tab)') : ''}. Loading state: ${state.loading ? 'a slow section shows skeletons in its place, the sections around it already usable' : 'everything arrived'}.`;
+
+  // ==== This direction: 03 One list, many lenses ====
+  const LENSES = {
+    ytm: [['popular', 'Popular', 'by plays'], ['newest', 'Newest', 'by release year'], ['release', 'By release', '']],
+    sc: [['popular', 'Popular', 'by plays'], ['newest', 'Newest', 'by upload date'], ['release', 'By release', '']],
+    yt: [['popular', 'Most viewed', 'by views'], ['newest', 'Newest', 'by upload date'], ['release', 'By release', '']],
+  };
+  state.filter = '';
+  const DIR = {
+    get toolbarFilter() { return `Filter ${this.noun()}s`; },
+    lens: 'popular',
+    reset() { this.lens = 'popular'; state.filter = ''; },
+    notes: {
+      ytm: '<b>YouTube Music</b>: one list of every song on its releases (plays from the album pages). Popular by plays, Newest by release year in year groups, By release under each release\'s head; the strip holds all 11 releases. Loses: dates, Videos and Fans also like (one list has no place for them).',
+      sc: '<b>SoundCloud</b>: one list of every track. Popular by plays, Newest by upload date in year groups, By release under each album, then “Not on an album”; Playlists at the strip\'s end. Loses: Singles &amp; EPs, Videos, Fans also like.',
+      yt: '<b>YouTube channel</b>: one list of uploads, Most viewed or Newest (year groups, 16:9 frames). By release only with a Releases tab: each release\'s songs, then “Other uploads”. Playlists at the strip\'s end. Loses: real top songs and albums, Fans also like.',
+    },
+    slow: {
+      ytm: 'the Top songs list at once; album songs land later (skeleton rows at the end, the strip in skeletons, Newest and By release off until then).',
+      sc: 'the tracks list at once; albums land later (the strip in skeletons, By release off until then).',
+      yt: 'uploads (yt-dlp, seconds): skeleton rows in their place; the lenses and the strip of releases already work.',
+    },
+    noun() { return { ytm: 'song', sc: 'track', yt: 'upload' }[state.provider]; },
+    releases() { const p = state.provider; return p === 'ytm' ? YTM_RELEASES : p === 'sc' ? SC_ALBUMS : state.ytReleases ? YT_RELEASES : []; },
+    playlists() { return state.provider === 'ytm' ? [] : DATA[state.provider].playlists; },
+    /** Releases still on their way (the strip and By release wait). */
+    relSlow() { return state.loading && state.provider !== 'yt'; },
+    pool() {
+      const p = state.provider;
+      if (p === 'ytm') return state.loading ? DATA.ytm.songs.filter((s) => s.top) : DATA.ytm.songs;
+      return DATA[p].songs;
+    },
+    lensOff(v) {
+      const p = state.provider;
+      if (v === 'release' && p === 'yt' && !state.ytReleases) return 'This channel has no releases';
+      if (p === 'ytm' && state.loading && v !== 'popular') return 'Waits for the album songs';
+      if (p === 'sc' && state.loading && v === 'release') return 'Waits for the albums';
+      return '';
+    },
+    band() {
+      if (this.lensOff(this.lens)) this.lens = 'popular';
+      const lenses = LENSES[state.provider].map(([v, l]) => {
+        const off = this.lensOff(v);
+        return `<button type="button" data-lens="${v}" aria-pressed="${v === this.lens}"${off ? ` aria-disabled="true" title="${esc(off)}"` : ''}>${esc(l)}</button>`;
+      }).join('');
+      const rels = this.releases(), pls = this.playlists();
+      let strip = '';
+      if (this.relSlow()) strip = '<span class="lbl">Releases</span>' + Array.from({ length: 8 }, () => '<span class="sk" aria-hidden="true"></span>').join('');
+      else if (rels.length) strip = rels.map((r) => `<button type="button" data-jump="${r.id}" aria-label="Jump to ${esc(r.title)}, ${r.type}, ${r.year}" title="${esc(r.title)} · ${r.type} · ${r.year}">${art(r.id, r.pal)}</button>`).join('');
+      if (pls.length && !this.relSlow()) strip += `<span class="sep" aria-hidden="true"></span><span class="lbl">Playlists</span>` + pls.map((pl) => `<button type="button" data-open="${pl.id}" aria-label="Open the playlist ${esc(pl.title)}" title="${esc(pl.title)} · ${esc(pl.sub)}">${art(pl.id, pl.pal)}</button>`).join('');
+      return `<div class="lens-row"><div class="lens" role="group" aria-label="Order the ${this.noun()}s">${lenses}</div><span class="count" id="lensCount" aria-live="polite"></span><span class="push"></span>` +
+        (strip ? `<nav class="strip" aria-label="Releases and playlists">${strip}</nav>` : '') + '</div>';
+    },
+    body() {
+      const p = state.provider, noun = this.noun(), pool = this.pool();
+      const words = state.filter.toLowerCase().split(/\s+/).filter(Boolean);
+      const match = (s) => words.every((w) => `${s.title} ${s.rel ? s.rel.title : ''}`.toLowerCase().includes(w));
+      const ytSlow = p === 'yt' && state.loading;
+      const shown = ytSlow ? [] : pool.filter(match);
+      const lens = LENSES[p].find((l) => l[0] === this.lens);
+      const rels = this.releases();
+      const total = pool.length + (p === 'yt' && this.lens === 'release' ? DATA.yt.releaseSongs.length : 0);
+      const countText = ytSlow ? 'Loading uploads…'
+        : `${words.length ? `${shown.length} of ` : ''}${songsN(total, noun)}${p === 'ytm' && state.loading ? ' so far' : ''} · ${this.lens === 'release' ? `in ${songsN(rels.length, 'release')}` : lens[2]}`;
+      queueMicrotask(() => { const c = $('#lensCount'); if (c) c.textContent = countText; });
+      const cell = p === 'ytm' ? 'release' : 'date';
+      const tail = p === 'ytm' && state.loading ? `<p class="loading-note loading">Songs from 11 releases on their way: they slot into this order as they land</p><ol class="list" aria-hidden="true">${skRows(3)}</ol>` : '';
+      const empty = `<div class="state"><p>No ${noun}s match “${esc(state.filter.trim())}”</p><p>The filter looks at titles and release names.</p><button type="button" class="page-button" data-clear="list">Clear filter</button></div>`;
+
+      if (this.lens === 'popular') {
+        if (ytSlow) return `<ol class="list" aria-busy="true" aria-label="Loading uploads">${skRows(9, true)}</ol>`;
+        if (!shown.length) return empty;
+        return `<ol class="list" aria-label="${esc(lens[1])}">${byPlays(shown).map((s, i) => row(s, { num: i + 1, cell })).join('')}</ol>${tail}`;
+      }
+      if (this.lens === 'newest') {
+        if (ytSlow) return `<ol class="list" aria-busy="true" aria-label="Loading uploads">${skRows(9, true)}</ol>`;
+        if (!shown.length) return empty;
+        const years = new Map();
+        for (const s of byDate(shown, -1)) { if (!years.has(s.year)) years.set(s.year, []); years.get(s.year).push(s); }
+        return [...years].map(([y, l]) => `<section class="group" aria-labelledby="y-${y}"><div class="ghead year"><span class="g-text"><span class="g-title" id="y-${y}">${y}</span><span class="g-sub">${songsN(l.length, noun)}</span></span></div>` +
+          `<ol class="list">${l.map((s) => row(s, { cell })).join('')}</ol></section>`).join('');
+      }
+      // By release: each release's songs under its head, in track order; what is on none last.
+      const relPool = p === 'yt' ? DATA.yt.releaseSongs.filter(match) : shown;
+      const groups = rels.map((r) => [r, relPool.filter((s) => s.rel === r)]);
+      if (p === 'sc') groups.push([null, byDate(shown.filter((s) => !s.rel)), 'Not on an album']);
+      if (p === 'yt') groups.push([null, ytSlow ? null : byDate(shown), 'Other uploads']);
+      const html = groups.filter(([, l]) => l === null || l.length).map(([r, l, label]) => {
+        const id = r ? `rel-${r.id}` : 'rel-none';
+        const head = r
+          ? `<div class="ghead" id="${id}" tabindex="-1"><span class="cover-box">${art(r.id, r.pal)}</span><span class="g-text"><span class="g-title" id="${id}-t">${esc(r.title)}</span><span class="g-sub">${r.type} · ${r.year} · ${songsN(r.tracks.length)}${l.length < r.tracks.length ? ` (${l.length} shown)` : ''}</span></span><span class="push"></span>` +
+            `<button type="button" class="page-button square" data-playitem="${r.id}" aria-label="Play ${esc(r.title)}" title="Play ${esc(r.title)}">${I.play}</button><button type="button" class="link" data-open="${r.id}" aria-label="Open ${esc(r.title)}">Open${I.right}</button></div>`
+          : `<div class="ghead" id="${id}" tabindex="-1"><span class="g-text"><span class="g-title" id="${id}-t">${label}</span><span class="g-sub">${l === null ? 'Loading…' : `${songsN(l.length, p === 'yt' ? 'video' : 'track')}, newest first`}</span></span></div>`;
+        const rows = l === null ? `<ol class="list" aria-busy="true">${skRows(4, true)}</ol>` : `<ol class="list">${l.map((s) => row(s, { num: r ? s.no : null, cell: r ? null : 'date' })).join('')}</ol>`;
+        return `<section class="group" aria-labelledby="${id}-t">${head}${rows}</section>`;
+      }).join('');
+      return html || empty;
+    },
+    after() {
+      page.style.setProperty('--band-h', `${$('#band').offsetHeight}px`);
+    },
+    scroll() {
+      if (state.open) return;
+      const bandBottom = $('#band').getBoundingClientRect().bottom;
+      let current = null;
+      for (const h of $$('.ghead')) {
+        const top = h.getBoundingClientRect().top;
+        h.classList.toggle('stuck', Math.abs(top - bandBottom) < 1 && page.scrollTop > 0);
+        if (top <= bandBottom + 1) current = h;
+      }
+      if (this.lens !== 'release') return;
+      for (const b of $$('.strip [data-jump]')) b.setAttribute('aria-current', String(!!current && current.id === `rel-${b.dataset.jump}`));
+    },
+    rerender() {
+      $('#bandExtra').innerHTML = this.band();
+      $('#body').innerHTML = this.body();
+      this.after();
+      onScroll();
+    },
+    setLens(v) {
+      const off = this.lensOff(v);
+      if (off) { say(off); return; }
+      this.lens = v;
+      const top = $('#sheet').offsetTop, y = page.scrollTop;
+      this.rerender();
+      // The list starts again under the band; the band stays where it was.
+      page.scrollTop = Math.min(y, top);
+      $(`[data-lens="${v}"]`).focus({ preventScroll: true });
+    },
+    click(t) {
+      if (t.dataset.lens) { this.setLens(t.dataset.lens); return true; }
+      if (t.dataset.jump) {
+        if (this.lens !== 'release') { if (this.lensOff('release')) { say(this.lensOff('release')); return true; } this.lens = 'release'; this.rerender(); }
+        const g = $(`#rel-${CSS.escape(t.dataset.jump)}`);
+        if (!g) { say('No songs of that release match the filter'); return true; }
+        const bandH = $('#band').offsetHeight;
+        const y = g.parentElement.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop - bandH;
+        page.scrollTo({ top: y, behavior: smooth() });
+        g.focus({ preventScroll: true });
+        return true;
+      }
+      if (t.dataset.clear === 'list') { state.filter = ''; const f = $('#filter'); f.value = ''; this.rerender(); f.focus(); return true; }
+      return false;
+    },
+    filter(v) { state.filter = v; $('#body').innerHTML = this.body(); onScroll(); },
+    prompt() {
+      const p = state.provider, lens = LENSES[p].find((l) => l[0] === this.lens);
+      return `Artist page, direction "One list, many lenses" (design/artist-page/03-one-list.html). ${BASE}` +
+        `No sections: today's toolbar keeps its filter field, and under it, in the same sticky band, one row: a lens control (${LENSES[p].map((l) => l[1]).join(' · ')}) that reorders and regroups one list in place, a count naming the order, and a slim strip of 32px release covers${p === 'ytm' ? '' : ' then the playlists'} on the right. ` +
+        `${LENSES[p][0][1]}: one ranked list with a release or date cell. Newest: groups by ${p === 'ytm' ? 'release year' : 'upload year'} with slim year heads. By release: each release's songs in track order under a head row (cover, title, type · year · songs, Play, Open)${p === 'sc' ? ', then "Not on an album"' : p === 'yt' ? ', then "Other uploads"' : ''}; heads stick under the band. ` +
+        `A strip cover jumps to its release (switching to By release first) and is marked while its group is on screen. The filter works across every lens; a lens switch keeps the band where it is. ${provNote()} Current lens: ${lens[1]}${state.filter ? `, filter "${state.filter}"` : ''}.`;
+    },
+  };
+
+  $('#caption').innerHTML = '<b>03 · One list, many lenses</b> — Tradeoff: densest and calmest, every song one scroll away and reordered in place; no showcase for releases or videos beyond a slim strip, a weaker first impression.';
+  $('#caption').title = 'No sections: the header, then a lens control (Popular · Newest · By release) that reorders and regroups one list in place; a slim strip of release covers jumps to each release group.';
+  const asked = new URLSearchParams(location.hash.slice(1));
+  if (PROV[asked.get('provider')]) state.provider = asked.get('provider');
+  if (asked.get('loading') === '1') state.loading = true;
+  renderAll();
+  if (document.fonts) document.fonts.ready.then(drawBackdrop);
+</script>
+</body>
+</html>

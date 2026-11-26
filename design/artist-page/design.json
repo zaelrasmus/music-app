@@ -1,0 +1,10 @@
+{
+  "title": "Artist page",
+  "brief": "The online artist page opened from Search (YouTube Music, SoundCloud, a plain YouTube channel). User: \"I enter to a artist online and i wanna look for more songs. Usually its a flat list but its difficult to navigate, where his more popular tracks, the most viewed, or tracks order by albums, or by date.\" and \"i dont want simply spotify look, its more like the best in terms for UX while stay clean, so three different directions in the design could help me to choose\".",
+  "feature": "odd/tasks/artist-page.md",
+  "artboards": [
+    { "file": "01-sections.html", "title": "Sections", "tradeoff": "Most scannable: popular songs and the newest releases with zero clicks; the full catalogue is one click away and the page grows long", "width": 1000, "height": 1100 },
+    { "file": "02-tabs.html", "title": "Tabs", "tradeoff": "Deepest browsing: every kind of content gets its own full, sortable view; anything past Overview costs a click and the other tabs are out of sight", "width": 1000, "height": 1100 },
+    { "file": "03-one-list.html", "title": "One list, many lenses", "tradeoff": "Densest and calmest: every song one scroll away, reordered in place; no showcase for releases or videos beyond a slim strip, a weaker first impression", "width": 1000, "height": 1100 }
+  ]
+}
