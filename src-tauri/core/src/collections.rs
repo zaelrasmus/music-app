@@ -220,7 +220,7 @@ async fn expand_youtube(
 ///
 /// The same gap on SoundCloud is filled by `hydrate`, which asks its API for
 /// the missing fields. Here the page has already said it.
-fn credit_the_page(kind: SearchKind, collection: &Collection, tracks: &mut [SearchResult]) {
+pub(crate) fn credit_the_page(kind: SearchKind, collection: &Collection, tracks: &mut [SearchResult]) {
     if kind != SearchKind::Artist {
         return;
     }

@@ -42,6 +42,7 @@ fn committed_bindings_match_the_core() {
         }
         fs::create_dir_all(&committed).unwrap();
         music_core::contract::export_bindings(&committed).unwrap();
+        music_core::artist_page::export_bindings(&committed).unwrap();
         return;
     }
 
@@ -49,6 +50,7 @@ fn committed_bindings_match_the_core() {
     let _ = fs::remove_dir_all(&fresh);
     fs::create_dir_all(&fresh).unwrap();
     music_core::contract::export_bindings(&fresh).unwrap();
+    music_core::artist_page::export_bindings(&fresh).unwrap();
     let expected = read_bindings(&fresh);
     let _ = fs::remove_dir_all(&fresh);
 

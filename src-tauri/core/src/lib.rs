@@ -6,6 +6,7 @@
 //! crate's handles, translate their own requests into calls on it, and turn
 //! its ports (`events`) into whatever traffic their UI understands.
 
+pub mod artist_page;
 pub mod audio_cache;
 pub mod collections;
 pub mod contract;

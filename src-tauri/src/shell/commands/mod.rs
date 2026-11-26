@@ -5,6 +5,7 @@
 //! orchestration stay with the domain, so a different shell can call the same
 //! functions without a Tauri app to extract them from.
 
+pub mod artist_page;
 pub mod audio_cache;
 pub mod collections;
 pub mod covers;

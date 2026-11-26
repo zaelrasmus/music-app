@@ -1,5 +1,6 @@
 use tauri::State;
 
+use music_core::artist_page::CatalogTrack;
 use music_core::db::Db;
 use music_core::paths::AppPaths;
 use music_core::providers::Provider;
@@ -42,6 +43,8 @@ pub async fn search_yt_music(
     paths: State<'_, AppPaths>,
     query: String,
     limit: Option<u32>,
-) -> Result<Vec<SearchResult>, String> {
-    music_core::youtube::search_yt_music(&paths, query, limit).await
+) -> Result<Vec<CatalogTrack>, String> {
+    // Search rows with the album each song is on; the JSON is a
+    // `SearchResult` plus a `release` key, so every reader is unaffected.
+    music_core::youtube::search_yt_music_catalog(&paths, query, limit).await
 }

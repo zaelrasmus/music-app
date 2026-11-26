@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
+use crate::artist_page::{CatalogTrack, Release, ReleaseKind};
 use crate::collections::Collection;
 use crate::paths::AppPaths;
 use crate::providers::{Provider, SearchKind};
@@ -264,6 +265,17 @@ pub(crate) async fn flat_playlist_at(
     target: &str,
     limit: Option<u32>,
 ) -> Result<SearchResponse, String> {
+    flat_playlist_with(yt_dlp, target, limit, &[]).await
+}
+
+/// Same, with extra arguments for yt-dlp -- an `--extractor-args` switch, say.
+/// `extra` is fixed by the caller, never user input.
+async fn flat_playlist_with(
+    yt_dlp: YtDlp,
+    target: &str,
+    limit: Option<u32>,
+    extra: &[&str],
+) -> Result<SearchResponse, String> {
     let mut args = vec![
         target.to_string(),
         "--flat-playlist".to_string(),
@@ -275,6 +287,7 @@ pub(crate) async fn flat_playlist_at(
         args.push("--playlist-end".to_string());
         args.push(limit.to_string());
     }
+    args.extend(extra.iter().map(|arg| arg.to_string()));
 
     let json = run_at(yt_dlp, args).await?;
 
@@ -2022,5 +2035,240 @@ pub async fn search_yt_music(
     match crate::ytmusic::search(&query, limit).await {
         Ok(results) => Ok(results),
         Err(_) => search_provider(paths, Provider::YouTube, query, Some(limit)).await,
+    }
+}
+
+/// The same search, keeping the album each song is on.
+///
+/// What the app's own search command returns: the rows are `SearchResult`s
+/// with one more key, so everything that reads them is unaffected. The
+/// yt-dlp fallback knows no albums, and its rows say so with `None`.
+pub async fn search_yt_music_catalog(
+    paths: &AppPaths,
+    query: String,
+    limit: Option<u32>,
+) -> Result<Vec<CatalogTrack>, String> {
+    let limit = limit.unwrap_or(10).clamp(1, MAX_RESULTS);
+
+    match crate::ytmusic::search_catalog(&query, limit).await {
+        Ok(results) => Ok(results),
+        Err(_) => Ok(search_provider(paths, Provider::YouTube, query, Some(limit))
+            .await?
+            .into_iter()
+            .map(CatalogTrack::loose)
+            .collect()),
+    }
+}
+
+// --- a channel's tabs, for the artist page --------------------------------
+
+/// Asks yt-dlp to date flat entries from YouTube's "3 weeks ago".
+///
+/// Without it `--flat-playlist` dates nothing on YouTube (see
+/// `SearchEntry::timestamp`). Measured on `@bonobo/videos`: every entry came
+/// back with a `timestamp`, at no extra cost (2.7 s with or without), exact
+/// to the day for recent uploads and coarser for old ones -- "8 years ago" is
+/// a year, not a date.
+const APPROXIMATE_DATES: [&str; 2] = ["--extractor-args", "youtubetab:approximate_date"];
+
+/// A channel's uploads, newest first, as its Uploads tab shows them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ChannelUploads {
+    /// The header: the channel's name, avatar and subscribers.
+    pub(crate) collection: Collection,
+    pub(crate) tracks: Vec<CatalogTrack>,
+    /// Whether the cap was reached, so there are likely more upstream.
+    pub(crate) capped: bool,
+}
+
+/// Lists `channel`'s uploads (one yt-dlp process, ~2.7 s, capped at
+/// [`crate::collections::max_expanded_tracks`]).
+///
+/// `/videos` first, because it is the tab that always means uploads, newest
+/// first; the bare channel second, for the auto-generated "- Topic" channels
+/// that have no videos tab -- the reverse of `expand_collection`'s order, which
+/// wants the owner's landing page when it holds songs.
+pub(crate) async fn channel_uploads(paths: &AppPaths, channel: &str) -> Result<ChannelUploads, String> {
+    let cap = crate::collections::max_expanded_tracks();
+    let yt_dlp = YtDlp::resolve(paths)?;
+    let videos = format!("{channel}/videos");
+
+    let response = match flat_playlist_with(yt_dlp.clone(), &videos, Some(cap), &APPROXIMATE_DATES).await {
+        Ok(response) => response,
+        Err(_) => flat_playlist_with(yt_dlp, channel, Some(cap), &APPROXIMATE_DATES).await?,
+    };
+    Ok(read_channel_uploads(response, channel, cap))
+}
+
+fn read_channel_uploads(response: SearchResponse, channel: &str, cap: u32) -> ChannelUploads {
+    let collection = response.collection(Provider::YouTube, SearchKind::Artist, channel);
+    let listed = response.entries.len();
+    let mut tracks: Vec<SearchResult> = response
+        .entries
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.normalize(Provider::YouTube))
+        .collect();
+    crate::collections::credit_the_page(SearchKind::Artist, &collection, &mut tracks);
+
+    ChannelUploads {
+        collection,
+        tracks: tracks.into_iter().map(CatalogTrack::loose).collect(),
+        capped: listed >= cap as usize,
+    }
+}
+
+/// A channel's Releases or Playlists tab, as cards.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ChannelListing {
+    /// The header, from the tab's envelope; `None` when the channel has no
+    /// such tab.
+    pub(crate) collection: Option<Collection>,
+    pub(crate) items: Vec<Release>,
+}
+
+/// Lists one of `channel`'s collection tabs (`releases` or `playlists`):
+/// one yt-dlp process each, ~2.7 s, measured.
+///
+/// A channel without the tab is not an error: it is the ordinary case for
+/// Releases, and it comes back empty so the page leaves the tab out.
+pub(crate) async fn channel_listing(
+    paths: &AppPaths,
+    channel: &str,
+    tab: &str,
+    releases: bool,
+) -> Result<ChannelListing, String> {
+    let target = format!("{channel}/{tab}");
+    let cap = crate::collections::max_expanded_tracks();
+
+    match flat_playlist(paths, &target, Some(cap)).await {
+        Ok(response) => Ok(read_channel_listing(response, channel, releases)),
+        // yt-dlp's words for it: "This channel does not have a releases tab".
+        // Assumed from its source rather than seen, since Bonobo has one.
+        Err(message) if message.to_lowercase().contains("does not have a") => Ok(ChannelListing {
+            collection: None,
+            items: Vec::new(),
+        }),
+        Err(message) => Err(message),
+    }
+}
+
+fn read_channel_listing(response: SearchResponse, channel: &str, releases: bool) -> ChannelListing {
+    let collection = response.collection(Provider::YouTube, SearchKind::Artist, channel);
+    let items = response
+        .entries
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.into_collection(Provider::YouTube, SearchKind::Playlist))
+        .map(|playlist| Release {
+            source: crate::artist_page::ArtistSource::YouTube,
+            id: playlist.url.clone(),
+            url: Some(playlist.url),
+            title: playlist.title,
+            // A Releases tab lists albums and singles alike and says which
+            // of them nothing: measured, its entries are an id, a title and
+            // a URL, with no picture and no count.
+            kind: if releases { ReleaseKind::Other } else { ReleaseKind::Playlist },
+            year: None,
+            released_at: None,
+            thumbnail_url: playlist.thumbnail_url,
+            track_count: playlist.item_count,
+        })
+        .collect();
+
+    ChannelListing { collection: Some(collection), items }
+}
+
+#[cfg(test)]
+mod channel_tests {
+    use super::*;
+
+    const CHANNEL: &str = "https://www.youtube.com/@bonobo";
+
+    /// Cut down from a live `@bonobo/videos --flat-playlist -J` with
+    /// `approximate_date` (yt-dlp 2026.11.24).
+    const VIDEOS: &str = r#"{
+        "title": "Bonobo - Videos", "channel": "Bonobo", "channel_follower_count": 348000,
+        "thumbnails": [ { "url": "https://yt3.googleusercontent.com/avatar=s900", "width": 900, "height": 900 } ],
+        "entries": [
+            { "id": "efLx7KeGnWA", "ie_key": "Youtube", "_type": "url",
+              "url": "https://www.youtube.com/watch?v=efLx7KeGnWA",
+              "title": "Bonobo - Memory Signal (Official Video)", "duration": 287,
+              "view_count": 103000, "timestamp": 1794528000, "channel_url": null },
+            { "id": "WBDqBeNpboA", "ie_key": "Youtube", "_type": "url",
+              "url": "https://www.youtube.com/watch?v=WBDqBeNpboA",
+              "title": "Bonobo x Ichiko Aoba - Tokyo Studio Session", "duration": 110,
+              "view_count": null, "timestamp": 1792972800 },
+            null
+        ]
+    }"#;
+
+    /// Cut down from a live `@bonobo/releases`: no pictures, no counts.
+    const RELEASES: &str = r#"{
+        "title": "Bonobo - Releases", "channel": "Bonobo",
+        "entries": [
+            { "id": "OLAK5uy_nESY_T-OJe6AeGeZXWSuNbN6ZhAwThHU8", "ie_key": "YoutubeTab", "_type": "url",
+              "url": "https://www.youtube.com/playlist?list=OLAK5uy_nESY_T-OJe6AeGeZXWSuNbN6ZhAwThHU8",
+              "title": "Distance in Static" },
+            { "id": "efLx7KeGnWA", "ie_key": "Youtube", "url": "https://www.youtube.com/watch?v=efLx7KeGnWA" }
+        ]
+    }"#;
+
+    fn uploads(cap: u32) -> ChannelUploads {
+        read_channel_uploads(serde_json::from_str(VIDEOS).unwrap(), CHANNEL, cap)
+    }
+
+    #[test]
+    fn uploads_carry_views_and_approximate_dates() {
+        let uploads = uploads(200);
+        let first = &uploads.tracks[0].track;
+        assert_eq!(first.view_count, Some(103_000));
+        assert_eq!(first.uploaded_at, Some(1_794_528_000));
+    }
+
+    #[test]
+    fn uploads_are_credited_to_the_channel() {
+        let uploads = uploads(200);
+        assert_eq!(uploads.tracks[0].track.channel.as_deref(), Some("Bonobo"));
+        assert_eq!(uploads.collection.title, "Bonobo");
+        assert_eq!(uploads.collection.follower_count, Some(348_000));
+    }
+
+    #[test]
+    fn a_vanished_entry_is_skipped_but_counted_toward_the_cap() {
+        assert_eq!(uploads(200).tracks.len(), 2);
+        assert!(uploads(3).capped);
+        assert!(!uploads(200).capped);
+    }
+
+    #[test]
+    fn uploads_are_on_no_release() {
+        assert!(uploads(200).tracks.iter().all(|t| t.release.is_none()));
+    }
+
+    #[test]
+    fn releases_are_cards_that_open_by_their_playlist() {
+        let listing = read_channel_listing(serde_json::from_str(RELEASES).unwrap(), CHANNEL, true);
+
+        assert_eq!(listing.items.len(), 1, "a video is not a release");
+        let release = &listing.items[0];
+        assert_eq!(release.title, "Distance in Static");
+        assert_eq!(release.kind, ReleaseKind::Other);
+        assert_eq!(
+            release.id,
+            "https://www.youtube.com/playlist?list=OLAK5uy_nESY_T-OJe6AeGeZXWSuNbN6ZhAwThHU8"
+        );
+    }
+
+    #[test]
+    fn a_playlists_tab_lists_playlists() {
+        let listing = read_channel_listing(serde_json::from_str(RELEASES).unwrap(), CHANNEL, false);
+        assert_eq!(listing.items[0].kind, ReleaseKind::Playlist);
+    }
+
+    #[test]
+    fn an_empty_tab_is_an_empty_listing() {
+        let listing = read_channel_listing(serde_json::from_str(r#"{ "entries": [] }"#).unwrap(), CHANNEL, true);
+        assert!(listing.items.is_empty());
     }
 }

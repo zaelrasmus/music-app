@@ -26,6 +26,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use tokio::sync::Mutex;
 
+use crate::artist_page::{CatalogTrack, Release, ReleaseKind, TrackRelease};
 use crate::collections::Collection;
 use crate::providers::{Provider, SearchKind};
 use crate::youtube::SearchResult;
@@ -234,6 +235,12 @@ async fn send_json<T: serde::de::DeserializeOwned>(
 /// A set or a user, as `/resolve` describes it.
 #[derive(Debug, Deserialize)]
 struct Resolved {
+    /// The numeric id every per-user endpoint is addressed by.
+    #[serde(default)]
+    id: Option<u64>,
+    /// `"user"`, `"playlist"` or `"track"`.
+    #[serde(default)]
+    kind: Option<String>,
     /// A set's name.
     #[serde(default)]
     title: Option<String>,
@@ -363,6 +370,12 @@ pub async fn hydrate(tracks: &mut [SearchResult]) {
                     .as_ref()
                     .and_then(|user| user.permalink_url.clone());
             }
+            if track.view_count.is_none() {
+                track.view_count = detail.playback_count;
+            }
+            if track.uploaded_at.is_none() {
+                track.uploaded_at = detail.uploaded_at();
+            }
             track.thumbnail_url = detail
                 .artwork_url
                 .clone()
@@ -458,6 +471,15 @@ struct TrackDetail {
     /// not at all. Even a set's stubs carry it.
     #[serde(default)]
     policy: Option<String>,
+    /// How many times it has been played: SoundCloud's equivalent of a view
+    /// count, and what "Popular" ranks by.
+    #[serde(default)]
+    playback_count: Option<u64>,
+    /// When it was uploaded, `"2026-11-11T11:57:06Z"`. Not `release_date`,
+    /// which most uploads leave empty and which is a label's claim rather
+    /// than the moment it appeared.
+    #[serde(default)]
+    created_at: Option<String>,
 }
 
 impl TrackDetail {
@@ -467,12 +489,19 @@ impl TrackDetail {
         self.policy.as_deref() == Some("SNIP")
     }
 
+    fn uploaded_at(&self) -> Option<i64> {
+        self.created_at
+            .as_deref()
+            .and_then(crate::artist_page::parse_utc_timestamp)
+    }
+
     /// The row this track will be, before hydration fills the gaps.
     ///
     /// A stub becomes a result with an id and nothing else, which is exactly
     /// what `hydrate` needs and what it matches on.
     fn into_result(self) -> SearchResult {
         let preview = self.is_preview();
+        let uploaded_at = self.uploaded_at();
         let user = self.user;
 
         SearchResult {
@@ -487,11 +516,11 @@ impl TrackDetail {
             title: self.title.unwrap_or_else(|| "(untitled)".to_string()),
             channel: user.as_ref().and_then(|user| user.username.clone()),
             duration_secs: self.duration.map(|ms| ms as f64 / 1000.0),
-            view_count: None,
+            view_count: self.playback_count,
             thumbnail_url: self.artwork_url,
             channel_url: user.and_then(|user| user.permalink_url),
             is_live: false,
-            uploaded_at: None,
+            uploaded_at,
             // SoundCloud has no co-owned uploads: a track belongs to the one
             // account that posted it, and `user` above is that account.
             artists: Vec::new(),
@@ -1622,4 +1651,479 @@ async fn fetch_related(
         // be played.
         .filter(|track| Provider::SoundCloud.accepts_url(&track.remote_url))
         .collect())
+}
+
+// --- artist pages -------------------------------------------------------
+
+/// The API every per-user endpoint lives under.
+const API_V2: &str = "https://api-v2.soundcloud.com";
+
+/// How many tracks or sets one page asks for. The existing cap on an opened
+/// collection, so a SoundCloud tab is never longer per page than the flat
+/// list it replaces; `next_href` reaches the rest.
+const PAGE: u32 = 200;
+
+/// One `api-v2` GET, with the one retry a rotated key earns.
+///
+/// `url` is complete but for the key, which is appended here so that no
+/// caller -- and no continuation token handed back by the webview -- ever
+/// carries one.
+async fn get_v2<T: serde::de::DeserializeOwned>(url: &str) -> Result<T, String> {
+    let client = client()?;
+    let keyed = |client_id: &str| {
+        let joiner = if url.contains('?') { '&' } else { '?' };
+        format!(
+            "{url}{joiner}client_id={}",
+            crate::providers::percent_encode(client_id)
+        )
+    };
+
+    match send_json::<T>(&client, &keyed(&cached_client_id(&client).await?)).await {
+        Ok(value) => Ok(value),
+        Err(Rejected::Stale) => {
+            forget_client_id().await;
+            let fresh = cached_client_id(&client).await?;
+            send_json::<T>(&client, &keyed(&fresh))
+                .await
+                .map_err(Rejected::into_message)
+        }
+        Err(other) => Err(other.into_message()),
+    }
+}
+
+/// An artist, as every SoundCloud tab needs them.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct User {
+    /// What `users/{id}/…` is addressed by. Only `/resolve` knows it.
+    pub(crate) id: u64,
+    /// The header: name, avatar, followers.
+    pub(crate) collection: Collection,
+    pub(crate) track_count: Option<u64>,
+}
+
+/// Resolves an artist URL to the user behind it.
+pub(crate) async fn user(url: &str) -> Result<User, String> {
+    let client = client()?;
+    let resolved = resolve(&client, url).await?;
+    read_user(resolved, url)
+}
+
+fn read_user(resolved: Resolved, url: &str) -> Result<User, String> {
+    // A set or a track resolves too, and has an id of its own that would
+    // happily be fed to `users/{id}/tracks` -- listing a stranger's uploads.
+    if resolved.kind.as_deref().is_some_and(|kind| kind != "user") {
+        return Err("That SoundCloud link is not an artist.".to_string());
+    }
+    let id = resolved
+        .id
+        .ok_or_else(|| "SoundCloud did not say who that is.".to_string())?;
+    let track_count = resolved.track_count;
+
+    Ok(User {
+        id,
+        track_count,
+        collection: resolved.into_collection(SearchKind::Artist, url),
+    })
+}
+
+/// One page of a paged `api-v2` listing.
+#[derive(Debug, Deserialize)]
+struct Page<T> {
+    #[serde(default = "Vec::new")]
+    collection: Vec<T>,
+    /// The next page, complete but for the key. Absent or null on the last
+    /// page -- and always absent on `toptracks`, which is one page of
+    /// thirty whatever `limit` says (measured).
+    #[serde(default)]
+    next_href: Option<String>,
+}
+
+/// The URL for one page of `path` (`users/8962073/tracks`): its first, or
+/// the one `next` names.
+///
+/// `next` arrives back from the webview, so it is only accepted as the
+/// continuation of this very listing: SoundCloud's own `next_href` for it,
+/// on its own host, carrying no key. Anything else would make this an open
+/// proxy for whatever URL the page sent.
+fn page_url(path: &str, next: Option<&str>) -> Result<String, String> {
+    let Some(next) = next else {
+        return Ok(format!("{API_V2}/{path}?limit={PAGE}&linked_partitioning=1"));
+    };
+
+    let prefix = format!("{API_V2}/{path}?");
+    let plain = next
+        .chars()
+        .all(|c| c.is_ascii_graphic() && c != '#' && c != '\\');
+    if !next.starts_with(&prefix) || !plain || next.contains("client_id=") {
+        return Err("That is not the next page of this list.".to_string());
+    }
+    Ok(next.to_string())
+}
+
+/// One page of tracks: `users/{id}/tracks` (newest first) or
+/// `users/{id}/toptracks` (most played first).
+pub(crate) async fn track_page(
+    path: &str,
+    next: Option<&str>,
+) -> Result<(Vec<CatalogTrack>, Option<String>), String> {
+    let page: Page<TrackDetail> = get_v2(&page_url(path, next)?).await?;
+    Ok(read_track_page(page))
+}
+
+fn read_track_page(page: Page<TrackDetail>) -> (Vec<CatalogTrack>, Option<String>) {
+    let tracks = page
+        .collection
+        .into_iter()
+        .map(TrackDetail::into_result)
+        // These listings carry whole tracks, never stubs, so a row without a
+        // page is not waiting to be hydrated: it is unplayable.
+        .filter(|track| Provider::SoundCloud.accepts_url(&track.remote_url))
+        .map(CatalogTrack::loose)
+        .collect();
+    (tracks, page.next_href.filter(|next| !next.is_empty()))
+}
+
+/// One page of sets: an artist's albums or their other playlists.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SetsPage {
+    pub(crate) sets: Vec<SetRelease>,
+    pub(crate) next: Option<String>,
+}
+
+/// A set as a card, and which tracks are on it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SetRelease {
+    pub(crate) release: Release,
+    /// Every track's id, in order. The set lists all of them, if mostly as
+    /// `{id}` stubs past the first few, which is all placing a track needs.
+    pub(crate) track_ids: Vec<String>,
+}
+
+impl SetsPage {
+    /// Names the release each track is on, where one of these sets has it.
+    ///
+    /// The track listings say nothing about albums; the albums say which
+    /// tracks are theirs. A track on both a single and the album it came
+    /// from is placed on the album, which is the release the "By release"
+    /// sort means.
+    pub(crate) fn place(&self, tracks: &mut [CatalogTrack]) {
+        let rank = |set: &SetRelease| match set.release.kind {
+            ReleaseKind::Album => 0,
+            ReleaseKind::Ep => 1,
+            _ => 2,
+        };
+        let mut sets: Vec<&SetRelease> = self.sets.iter().collect();
+        sets.sort_by_key(|set| rank(set));
+
+        for track in tracks.iter_mut().filter(|track| track.release.is_none()) {
+            track.release = sets
+                .iter()
+                .find(|set| set.track_ids.contains(&track.track.remote_id))
+                .map(|set| TrackRelease {
+                    id: set.release.id.clone(),
+                    title: set.release.title.clone(),
+                    year: set.release.year,
+                });
+        }
+    }
+}
+
+/// One set as `users/{id}/albums` and `…/playlists_without_albums` list it.
+#[derive(Debug, Deserialize)]
+struct SetEntry {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    permalink_url: Option<String>,
+    #[serde(default)]
+    artwork_url: Option<String>,
+    #[serde(default)]
+    track_count: Option<u64>,
+    /// `"album"`, `"ep"`, `"single"`, `"compilation"`, or empty on a plain
+    /// playlist.
+    #[serde(default)]
+    set_type: Option<String>,
+    /// The label's release date, when the set is a release. Null on a
+    /// playlist, whose date is `published_at`.
+    #[serde(default)]
+    release_date: Option<String>,
+    #[serde(default)]
+    published_at: Option<String>,
+    #[serde(default)]
+    created_at: Option<String>,
+    #[serde(default)]
+    tracks: Vec<SetTrack>,
+}
+
+#[derive(Debug, Deserialize)]
+struct SetTrack {
+    id: u64,
+    #[serde(default)]
+    artwork_url: Option<String>,
+}
+
+/// One page of an artist's sets. `albums` says which listing this is, which
+/// decides what a set with no `set_type` counts as.
+pub(crate) async fn sets_page(path: &str, next: Option<&str>, albums: bool) -> Result<SetsPage, String> {
+    let page: Page<SetEntry> = get_v2(&page_url(path, next)?).await?;
+    Ok(read_sets_page(page, albums))
+}
+
+fn read_sets_page(page: Page<SetEntry>, albums: bool) -> SetsPage {
+    SetsPage {
+        sets: page
+            .collection
+            .into_iter()
+            .filter_map(|entry| entry.into_release(albums))
+            .collect(),
+        next: page.next_href.filter(|next| !next.is_empty()),
+    }
+}
+
+impl SetEntry {
+    fn into_release(self, albums: bool) -> Option<SetRelease> {
+        // The card's id is its page, which `expand_collection` opens; a set
+        // whose page is not SoundCloud's cannot be opened, so is not shown.
+        let url = self
+            .permalink_url
+            .filter(|url| Provider::SoundCloud.accepts_url(url))?;
+
+        let kind = match (albums, self.set_type.as_deref()) {
+            (false, _) => ReleaseKind::Playlist,
+            (true, Some("single")) => ReleaseKind::Single,
+            (true, Some("ep")) => ReleaseKind::Ep,
+            // An album, a compilation, or a set listed under albums that
+            // does not say: the endpoint already said it is one.
+            (true, _) => ReleaseKind::Album,
+        };
+        let date = self.release_date.or(self.published_at).or(self.created_at);
+
+        Some(SetRelease {
+            track_ids: self.tracks.iter().map(|track| track.id.to_string()).collect(),
+            release: Release {
+                source: crate::artist_page::ArtistSource::SoundCloud,
+                id: url.clone(),
+                url: Some(url),
+                title: self.title.unwrap_or_else(|| "(untitled)".to_string()),
+                kind,
+                year: date.as_deref().and_then(crate::artist_page::year_in),
+                released_at: date.as_deref().and_then(crate::artist_page::parse_utc_timestamp),
+                // A set without a cover borrows its first track's, as
+                // SoundCloud's own player shows it.
+                thumbnail_url: self
+                    .artwork_url
+                    .or_else(|| self.tracks.into_iter().find_map(|track| track.artwork_url)),
+                track_count: self.track_count,
+            },
+        })
+    }
+}
+
+#[cfg(test)]
+mod artist_tests {
+    use super::*;
+
+    /// Cut down from a live `users/8962073/tracks?limit=2` answer (Bonobo,
+    /// November 2026): two whole tracks and a `next_href` cursor.
+    const TRACKS: &str = r#"{
+        "collection": [
+            { "id": 2436052794, "kind": "track", "title": "Vakata",
+              "permalink_url": "https://soundcloud.com/bonobo/vakata-1",
+              "created_at": "2026-11-11T11:57:06Z", "display_date": "2026-11-12T15:00:00Z",
+              "release_date": "2026-11-12T00:00:00Z", "playback_count": 4773, "duration": 271934,
+              "artwork_url": "https://i1.sndcdn.com/artworks-HJWFnyoFaSUR-0-large.png",
+              "policy": "ALLOW",
+              "user": { "username": "bonobo", "permalink_url": "https://soundcloud.com/bonobo" } },
+            { "id": 2436049260, "kind": "track", "title": "Memory Signal",
+              "permalink_url": "https://soundcloud.com/bonobo/memory-signal",
+              "created_at": "2026-11-11T11:54:56Z", "playback_count": 3983, "duration": 285871,
+              "policy": "SNIP",
+              "user": { "username": "bonobo", "permalink_url": "https://soundcloud.com/bonobo" } }
+        ],
+        "next_href": "https://api-v2.soundcloud.com/users/8962073/tracks?offset=2026-11-12T15%3A00%3A00.000Z%2Ctracks%2C00000000002436049260&limit=2",
+        "query_urn": null
+    }"#;
+
+    /// Cut down from a live `users/8962073/albums?limit=2` answer: the set's
+    /// first tracks whole, the rest as stubs.
+    const ALBUMS: &str = r#"{
+        "collection": [
+            { "id": 2327689845, "kind": "playlist", "title": "Memory Signal / Vakata",
+              "permalink_url": "https://soundcloud.com/bonobo/sets/memory-signal-vakata",
+              "created_at": "2026-11-11T13:47:46Z", "release_date": "2026-11-12T00:00:00Z",
+              "published_at": "2026-11-12T00:00:00Z",
+              "artwork_url": "https://i1.sndcdn.com/artworks-ccb2ff6d-0-large.jpg",
+              "track_count": 5, "set_type": "single", "is_album": true,
+              "tracks": [ { "id": 2436049260, "title": "Memory Signal" },
+                          { "id": 2436052794, "kind": "track", "policy": "ALLOW" } ] },
+            { "id": 2296079160, "kind": "playlist", "title": "Distance in Static",
+              "permalink_url": "https://soundcloud.com/bonobo/sets/distance-in-static",
+              "release_date": "2026-09-11T00:00:00Z", "artwork_url": null,
+              "track_count": 14, "set_type": "album", "is_album": true,
+              "tracks": [ { "id": 2436052794, "artwork_url": "https://i1.sndcdn.com/first.png" } ] }
+        ],
+        "next_href": "https://api-v2.soundcloud.com/users/8962073/albums?offset=2&limit=2"
+    }"#;
+
+    fn tracks() -> (Vec<CatalogTrack>, Option<String>) {
+        read_track_page(serde_json::from_str(TRACKS).expect("the fixture parses"))
+    }
+
+    fn albums() -> SetsPage {
+        read_sets_page(serde_json::from_str(ALBUMS).expect("the fixture parses"), true)
+    }
+
+    #[test]
+    fn tracks_carry_their_play_counts() {
+        let (tracks, _) = tracks();
+        let plays: Vec<Option<u64>> = tracks.iter().map(|t| t.track.view_count).collect();
+        assert_eq!(plays, [Some(4773), Some(3983)]);
+    }
+
+    #[test]
+    fn tracks_are_dated_by_their_upload() {
+        let (tracks, _) = tracks();
+        assert_eq!(tracks[0].track.uploaded_at, Some(1_794_398_226));
+    }
+
+    #[test]
+    fn a_track_page_hands_back_its_continuation() {
+        let (_, next) = tracks();
+        assert!(next.is_some_and(|next| {
+            next.starts_with("https://api-v2.soundcloud.com/users/8962073/tracks?offset=")
+        }));
+    }
+
+    /// `toptracks` is one page: no `next_href` at all.
+    #[test]
+    fn the_last_page_has_no_continuation() {
+        let page = r#"{ "collection": [], "next_href": null, "query_urn": null }"#;
+        let (tracks, next) = read_track_page(serde_json::from_str(page).unwrap());
+        assert!(tracks.is_empty());
+        assert_eq!(next, None);
+    }
+
+    #[test]
+    fn an_empty_answer_is_an_empty_page() {
+        let (tracks, next) = read_track_page(serde_json::from_str("{}").unwrap());
+        assert!(tracks.is_empty());
+        assert_eq!(next, None);
+    }
+
+    #[test]
+    fn a_snippet_is_still_marked_on_an_artist_page() {
+        let (tracks, _) = tracks();
+        assert!(tracks[1].track.preview);
+    }
+
+    #[test]
+    fn a_track_with_no_soundcloud_page_is_dropped() {
+        let page = r#"{ "collection": [ { "id": 1, "permalink_url": "https://evil.example/x" } ] }"#;
+        let (tracks, _) = read_track_page(serde_json::from_str(page).unwrap());
+        assert!(tracks.is_empty());
+    }
+
+    #[test]
+    fn albums_say_what_kind_of_release_they_are() {
+        let kinds: Vec<ReleaseKind> = albums().sets.iter().map(|set| set.release.kind).collect();
+        assert_eq!(kinds, [ReleaseKind::Single, ReleaseKind::Album]);
+    }
+
+    #[test]
+    fn an_album_is_dated_by_its_release() {
+        let page = albums();
+        assert_eq!(page.sets[1].release.year, Some(2026));
+        assert_eq!(page.sets[1].release.released_at, Some(1_789_084_800));
+    }
+
+    #[test]
+    fn an_album_opens_by_its_page() {
+        let page = albums();
+        assert_eq!(
+            page.sets[0].release.id,
+            "https://soundcloud.com/bonobo/sets/memory-signal-vakata"
+        );
+        assert_eq!(
+            page.next.as_deref(),
+            Some("https://api-v2.soundcloud.com/users/8962073/albums?offset=2&limit=2")
+        );
+    }
+
+    #[test]
+    fn a_coverless_album_borrows_its_first_tracks_artwork() {
+        assert_eq!(
+            albums().sets[1].release.thumbnail_url.as_deref(),
+            Some("https://i1.sndcdn.com/first.png")
+        );
+    }
+
+    #[test]
+    fn a_playlist_listing_makes_playlists_whatever_the_set_says() {
+        let page = read_sets_page(serde_json::from_str(ALBUMS).unwrap(), false);
+        assert!(page.sets.iter().all(|set| set.release.kind == ReleaseKind::Playlist));
+    }
+
+    /// The single and the album both hold Vakata; it belongs to the album.
+    #[test]
+    fn a_track_on_a_single_and_an_album_is_placed_on_the_album() {
+        let (mut tracks, _) = tracks();
+        albums().place(&mut tracks);
+
+        let placed: Vec<Option<&str>> = tracks
+            .iter()
+            .map(|t| t.release.as_ref().map(|r| r.title.as_str()))
+            .collect();
+        assert_eq!(placed, [Some("Distance in Static"), Some("Memory Signal / Vakata")]);
+    }
+
+    #[test]
+    fn the_first_page_url_asks_for_a_full_page() {
+        assert_eq!(
+            page_url("users/8962073/tracks", None).as_deref(),
+            Ok("https://api-v2.soundcloud.com/users/8962073/tracks?limit=200&linked_partitioning=1")
+        );
+    }
+
+    #[test]
+    fn a_continuation_of_this_listing_is_accepted() {
+        let next = "https://api-v2.soundcloud.com/users/8962073/tracks?offset=x&limit=200";
+        assert_eq!(page_url("users/8962073/tracks", Some(next)).as_deref(), Ok(next));
+    }
+
+    /// The token comes back from the webview; it may only continue this list.
+    #[test]
+    fn a_continuation_elsewhere_is_refused() {
+        for next in [
+            "https://evil.example/users/8962073/tracks?offset=x",
+            "https://api-v2.soundcloud.com/users/1/tracks?offset=x",
+            "https://api-v2.soundcloud.com/users/8962073/albums?offset=x",
+            "https://api-v2.soundcloud.com/users/8962073/tracks?offset=x&client_id=stolen",
+            "https://api-v2.soundcloud.com/users/8962073/tracks?offset=x#frag",
+        ] {
+            assert!(page_url("users/8962073/tracks", Some(next)).is_err(), "{next}");
+        }
+    }
+
+    #[test]
+    fn a_user_resolves_to_its_id_and_header() {
+        let resolved: Resolved = serde_json::from_str(
+            r#"{ "id": 8962073, "kind": "user", "username": "bonobo", "followers_count": 1106566,
+                 "track_count": 229, "avatar_url": "https://i1.sndcdn.com/avatars-x-large.jpg" }"#,
+        )
+        .unwrap();
+        let user = read_user(resolved, "https://soundcloud.com/bonobo").unwrap();
+
+        assert_eq!(user.id, 8962073);
+        assert_eq!(user.track_count, Some(229));
+        assert_eq!(user.collection.title, "bonobo");
+        assert_eq!(user.collection.follower_count, Some(1106566));
+    }
+
+    /// A set resolves too, to an id that is not a user's.
+    #[test]
+    fn a_set_link_is_not_an_artist() {
+        let resolved: Resolved =
+            serde_json::from_str(r#"{ "id": 5, "kind": "playlist", "title": "x" }"#).unwrap();
+        assert!(read_user(resolved, "https://soundcloud.com/bonobo/sets/x").is_err());
+    }
 }
