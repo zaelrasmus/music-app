@@ -7,6 +7,7 @@
     import VirtualList from "$components/virtual-list.svelte";
     import { ROW_HEIGHT } from "$lib/virtual.svelte";
     import { historyStore, type Play } from "$lib/history.svelte";
+    import { collapseRuns } from "$lib/history-runs";
     import { cacheStore } from "$lib/cache.svelte";
     import { playlistStore } from "$lib/playlists.svelte";
     import { player } from "$lib/player.svelte";
@@ -16,9 +17,11 @@
 
     /**
      * The listening history (refresh S39d; port S15 W2.3): every play from
-     * the core's log (migration 0031), newest first, repeats included, under
-     * day headings (Today, Yesterday, then the date). Each row says when it
-     * played and where from, in the row's detail column. The field searches
+     * the core's log (migration 0031), newest first, under day headings
+     * (Today, Yesterday, then the date). Back-to-back plays of one song are
+     * one row with a count, at the latest play, never across a heading
+     * (history S1; `history-runs.ts`). Each row says when it played and
+     * where from, in the row's detail column. The field searches
      * the whole log by title or artist, not only the rows read so far; older
      * plays are read as the list nears its end.
      *
@@ -30,7 +33,7 @@
 
     type Item =
         | { kind: "heading"; key: string; label: string }
-        | { kind: "play"; key: string; play: Play; index: number };
+        | { kind: "play"; key: string; play: Play; count: number; index: number };
 
     function startOfDay(at: Date): number {
         return new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
@@ -77,40 +80,48 @@
         }
     }
 
-    function detail(play: Play) {
+    function detail(play: Play, count: number) {
         const time = new Date(play.playedAt * 1000).toLocaleTimeString(undefined, {
             hour: "2-digit",
             minute: "2-digit",
         });
+        const when = count > 1 ? `${time} ×${count}` : time;
+        const times = count > 1 ? `, ${count} times in a row` : "";
         const mark = from(play);
         return {
-            text: mark ? `${time} · ${mark}` : time,
-            title: mark ? `Played at ${time}, from ${mark}` : `Played at ${time}`,
+            text: mark ? `${when} · ${mark}` : when,
+            title: mark ? `Played at ${time}${times}, from ${mark}` : `Played at ${time}${times}`,
         };
     }
 
     const plays = $derived(historyStore.plays);
 
+    /** The rows shown: the plays with back-to-back repeats folded, per day. */
+    const runs = $derived.by(() => {
+        const now = new Date();
+        return collapseRuns(plays, (play) => dayLabel(play.playedAt, now));
+    });
+
     const items = $derived.by((): Item[] => {
         const now = new Date();
         const out: Item[] = [];
         let last: string | null = null;
-        plays.forEach((play, index) => {
+        runs.forEach(({ play, count }, index) => {
             const label = dayLabel(play.playedAt, now);
             if (label !== last) {
                 out.push({ kind: "heading", key: `day-${play.id}`, label });
                 last = label;
             }
-            out.push({ kind: "play", key: `play-${play.id}`, play, index });
+            out.push({ kind: "play", key: `play-${play.id}`, play, count, index });
         });
         return out;
     });
 
     /**
-     * Playing a row carries on into what was played before it, repeats and
-     * all, in the order shown.
+     * Playing a row carries on into what was played before it, in the order
+     * shown: one entry per row, so a folded repeat is queued once.
      */
-    const queueIds = $derived(plays.map((p) => p.track.id));
+    const queueIds = $derived(runs.map((r) => r.play.track.id));
 
     /** Each song once, newest play first: what Play and Shuffle put on. */
     const songs = $derived.by(() => {
@@ -284,7 +295,7 @@
                         {queueIds}
                         index={item.index}
                         contextName="recently played"
-                        detail={detail(item.play)}
+                        detail={detail(item.play, item.count)}
                     />
                 {/if}
             {/snippet}

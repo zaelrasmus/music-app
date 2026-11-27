@@ -33,6 +33,7 @@
     import { coverSeed } from "$lib/cover";
     import { songs } from "$lib/fullscreen/queue-summary";
     import { historyStore } from "$lib/history.svelte";
+    import { collapseRuns } from "$lib/history-runs";
     import { nav } from "$lib/nav.svelte";
     import { player } from "$lib/player.svelte";
     import { queueStore } from "$lib/queue.svelte";
@@ -50,9 +51,10 @@
      * redraw from the queue the core sends back.
      *
      * Recently played: the newest `RECENT_PLAYS` plays of the core's log
-     * (migration 0031), one row per play, repeats included, and "See all",
-     * which opens the full history page. Playing from it queues these rows in
-     * their order, so playback carries on into what came before.
+     * (migration 0031), back-to-back plays of one song as one row with a
+     * count (history S1), and "See all", which opens the full history page.
+     * Playing from it queues these rows in their order, each once, so
+     * playback carries on into what came before.
      *
      * The sleep timer is the tab's fixed footer, under both views
      * (`sleep-footer.svelte`, refresh S28a): the list scrolls above it.
@@ -203,7 +205,8 @@
     // ---- Recently played
 
     const recent = $derived(historyStore.recent);
-    const historyIds = $derived(recent.map((p) => p.track.id));
+    const recentRuns = $derived(collapseRuns(recent));
+    const historyIds = $derived(recentRuns.map((r) => r.play.track.id));
 
     // The store reloads on every track change; this catches up with plays made elsewhere.
     $effect(() => {
@@ -219,7 +222,14 @@
     <h3 class="text-muted-foreground text-[10px] font-semibold tracking-[0.08em] uppercase">{text}</h3>
 {/snippet}
 
-{#snippet trackRow(track: RowTrack, current: boolean, onplay?: () => void, leading?: Snippet, trailing?: Snippet)}
+{#snippet trackRow(
+    track: RowTrack,
+    current: boolean,
+    onplay?: () => void,
+    leading?: Snippet,
+    trailing?: Snippet,
+    count = 1,
+)}
     {@const missing = track.state === "missing"}
     <div
         class="group/row relative flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors duration-quick ease-standard hover:bg-fill-6"
@@ -264,7 +274,17 @@
         </div>
 
         <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span class="truncate text-[13px] leading-tight font-medium">{track.title}</span>
+            <span class="flex min-w-0 items-baseline gap-1.5">
+                <span class="truncate text-[13px] leading-tight font-medium">{track.title}</span>
+                {#if count > 1}
+                    <span
+                        class="text-muted-foreground shrink-0 text-[11px] leading-tight tabular-nums"
+                        title="Played {count} times in a row"
+                    >
+                        ×{count}
+                    </span>
+                {/if}
+            </span>
             <span class="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs leading-tight">
                 <ArtistLink trackId={track.trackId} artist={track.artist} source={track.source} class="relative" />
                 <SourceBadge
@@ -428,7 +448,7 @@
             </VirtualList>
         {:else if recent.length > 0}
             <ul class="pt-1.5">
-                {#each recent as play, index (play.id)}
+                {#each recentRuns as { play, count }, index (play.id)}
                     {@const track = play.track}
                     {@const current = track.id === player.trackId}
                     <li>
@@ -436,6 +456,9 @@
                             { ...track, trackId: track.id },
                             current,
                             () => player.playQueue(historyIds, index, "recently played"),
+                            undefined,
+                            undefined,
+                            count,
                         )}
                     </li>
                 {/each}
