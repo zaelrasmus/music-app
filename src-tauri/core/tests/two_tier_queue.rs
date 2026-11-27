@@ -81,6 +81,25 @@ impl Recorder {
         order
     }
 
+    /// The order tracks actually reached Playing, with repeats collapsed.
+    ///
+    /// Unlike [`Self::played`], a track that only ever showed Loading -- one
+    /// that failed -- is not in it.
+    fn sounded(&self) -> Vec<i64> {
+        let mut order: Vec<i64> = Vec::new();
+        for status in self.0.states.lock().unwrap().iter() {
+            if status.state != PlaybackState::Playing {
+                continue;
+            }
+            if let Some(id) = status.track_id {
+                if order.last() != Some(&id) {
+                    order.push(id);
+                }
+            }
+        }
+        order
+    }
+
     fn progress(&self) -> Vec<f64> {
         self.0.progress.lock().unwrap().clone()
     }
@@ -334,6 +353,118 @@ async fn skipping_an_unplayable_track_still_honours_the_queue() {
     assert!(
         played.contains(&ids[3]),
         "the queued track was consumed while skipping a dead one: {played:?}"
+    );
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// A load that fails once is tried again before the track counts as dead.
+///
+/// The reported bug: an uncached song fails its first load for a transient
+/// reason, the player skips it, and a second click plays it fine. Here the
+/// file appears only after the first attempt has already failed, which is
+/// that same transient failure without the network.
+#[tokio::test]
+async fn a_track_that_fails_once_is_tried_again_before_it_is_skipped() {
+    let base = std::env::temp_dir().join("music-app-load-retry");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+
+    let (db, ids) = fixture(&base, 1000).await;
+
+    let late = base.join("late.wav");
+    sqlx::query("UPDATE tracks SET local_path = ? WHERE id = ?")
+        .bind(late.to_str().unwrap())
+        .bind(ids[0])
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    let recorder = Recorder::default();
+    let handle = player::spawn(recorder.clone(), db.pool.clone(), ffmpeg(), None, None, Default::default());
+
+    handle
+        .send(PlayerCommand::PlayQueue {
+            track_ids: vec![ids[0], ids[1]],
+            start_index: 0,
+            context_name: None,
+        })
+        .unwrap();
+
+    // After the first attempt has failed, well before the retry.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    write_wav(&late, 1000);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+
+    if recorder.no_audio_device() {
+        eprintln!("SKIP: no audio device on this machine");
+        return;
+    }
+
+    assert_eq!(
+        recorder.sounded().first(),
+        Some(&ids[0]),
+        "the track was skipped on its first failure: {:?}",
+        recorder.sounded()
+    );
+    assert!(
+        recorder.0.errors.lock().unwrap().is_empty(),
+        "a load that recovered still reported an error"
+    );
+
+    db.pool.close().await;
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// A track that fails its retry says so, by name, and the next one plays.
+///
+/// Silently moving on looked like the app deciding a song was inaccessible
+/// for no reason. The user asked for the error first, then the skip.
+#[tokio::test]
+async fn a_track_that_fails_again_is_reported_by_name_then_skipped() {
+    let base = std::env::temp_dir().join("music-app-load-reported");
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+
+    let (db, ids) = fixture(&base, 1000).await;
+
+    sqlx::query("UPDATE tracks SET title = 'Gone Song', local_path = ? WHERE id = ?")
+        .bind(base.join("gone.wav").to_str().unwrap())
+        .bind(ids[0])
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    let recorder = Recorder::default();
+    let handle = player::spawn(recorder.clone(), db.pool.clone(), ffmpeg(), None, None, Default::default());
+
+    handle
+        .send(PlayerCommand::PlayQueue {
+            track_ids: vec![ids[0], ids[1]],
+            start_index: 0,
+            context_name: None,
+        })
+        .unwrap();
+
+    tokio::time::sleep(Duration::from_millis(2000)).await;
+
+    if recorder.no_audio_device() {
+        eprintln!("SKIP: no audio device on this machine");
+        return;
+    }
+
+    let errors = recorder.0.errors.lock().unwrap().clone();
+    assert_eq!(errors.len(), 1, "expected exactly one error: {errors:?}");
+    assert!(
+        errors[0].contains("Gone Song"),
+        "the error does not name the song: {errors:?}"
+    );
+    assert_eq!(
+        recorder.sounded().first(),
+        Some(&ids[1]),
+        "the next song did not play after the error: {:?}",
+        recorder.sounded()
     );
 
     db.pool.close().await;

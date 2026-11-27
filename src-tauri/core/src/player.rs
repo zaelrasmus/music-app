@@ -1695,7 +1695,7 @@ impl<E: PlayerEvents> Coordinator<E> {
     /// outcome whose epoch has moved on is discarded the same way a stale
     /// `Finished` is.
     fn start(&mut self, first: Option<i64>) {
-        self.begin_load(first, 0);
+        self.begin_load(first, 0, false);
     }
 
     /// Reserves an epoch nothing else will be given.
@@ -1704,7 +1704,9 @@ impl<E: PlayerEvents> Coordinator<E> {
         self.issued
     }
 
-    fn begin_load(&mut self, candidate: Option<i64>, attempt: usize) {
+    /// `retried` marks the second try of a track whose first load failed:
+    /// it waits [`LOAD_RETRY_DELAY`] first, and a failure after it is final.
+    fn begin_load(&mut self, candidate: Option<i64>, attempt: usize, retried: bool) {
         let Some(track_id) = candidate else {
             self.halt();
             self.emit_state();
@@ -1775,6 +1777,7 @@ impl<E: PlayerEvents> Coordinator<E> {
                     track_id,
                     start_at: Duration::ZERO,
                     attempt,
+                    retried,
                     result,
                 });
             });
@@ -1800,6 +1803,10 @@ impl<E: PlayerEvents> Coordinator<E> {
         let yt_dlp = self.yt_dlp.clone();
         let loads = self.loads.clone();
         crate::runtime::spawn(async move {
+            if retried {
+                tokio::time::sleep(LOAD_RETRY_DELAY).await;
+            }
+
             let result = load_track(
                 &pool,
                 &engine,
@@ -1817,6 +1824,7 @@ impl<E: PlayerEvents> Coordinator<E> {
                 track_id,
                 start_at,
                 attempt,
+                retried,
                 result,
             });
         });
@@ -1871,6 +1879,21 @@ impl<E: PlayerEvents> Coordinator<E> {
             Err(e) if e == SUPERSEDED => {}
 
             Err(e) => {
+                let missing_decoder = crate::sidecar::is_missing_decoder(&e);
+
+                // Most first failures of a stream are transient: a cold
+                // yt-dlp, a refused fetch, a link that needed asking for
+                // again. Clicking the song a second time used to play it, so
+                // the player does that itself before giving up on it. Still
+                // "loading" meanwhile, and nothing is said yet.
+                if !outcome.retried && !missing_decoder {
+                    if !outcome.start_at.is_zero() {
+                        self.resume_at = Some(outcome.start_at);
+                    }
+                    self.begin_load(Some(outcome.track_id), outcome.attempt, true);
+                    return;
+                }
+
                 let next_attempt = outcome.attempt + 1;
 
                 // Skipping a dead track goes through the same priority rule as
@@ -1883,20 +1906,30 @@ impl<E: PlayerEvents> Coordinator<E> {
                 // walks two innocent tracks out of the queue and leaves the
                 // listener reading an error about the third. Stop on the one
                 // they actually asked for, and say why.
-                let candidate = (next_attempt < MAX_LOAD_ATTEMPTS
-                    && !crate::sidecar::is_missing_decoder(&e))
+                let candidate = (next_attempt < MAX_LOAD_ATTEMPTS && !missing_decoder)
                     .then(|| self.queue.on_next())
                     .flatten();
 
+                // Said before moving on, never silently: a song that vanishes
+                // from under the cursor looks like the app deciding it is
+                // inaccessible for no reason. A missing decoder is not about
+                // the song, so it is reported as it is.
+                let message = if missing_decoder {
+                    e
+                } else {
+                    self.failure_naming(outcome.track_id, &e).await
+                };
+
                 match candidate {
                     Some(_) => {
-                        self.begin_load(candidate, next_attempt);
+                        self.events.error(message);
+                        self.begin_load(candidate, next_attempt, false);
                         self.emit_queue().await;
                     }
                     None => {
                         self.halt();
                         self.emit_state();
-                        self.events.error(e);
+                        self.events.error(message);
                     }
                 }
             }
@@ -2117,6 +2150,24 @@ impl<E: PlayerEvents> Coordinator<E> {
         self.emit_state();
         self.emit_queue().await;
         self.prefetch_next();
+    }
+
+    /// A load failure, prefixed with the song it happened to.
+    ///
+    /// The reason alone ("That track is no longer available.") does not say
+    /// which track once the player has already moved on to the next one.
+    async fn failure_naming(&mut self, track_id: i64, reason: &str) -> String {
+        let title: Option<String> = sqlx::query_scalar("SELECT title FROM tracks WHERE id = ?")
+            .bind(track_id)
+            .fetch_optional(&self.pool)
+            .await
+            .ok()
+            .flatten();
+
+        match title.filter(|t| !t.trim().is_empty()) {
+            Some(title) => format!("Couldn't play \"{title}\": {reason}"),
+            None => reason.to_string(),
+        }
     }
 
     /// How long a track runs for, as the database has it.
@@ -2883,6 +2934,12 @@ impl<E: PlayerEvents> Coordinator<E> {
 /// dead links would leave playback stalled for minutes with no explanation.
 const MAX_LOAD_ATTEMPTS: usize = 3;
 
+/// How long a failed load waits before its one retry.
+///
+/// Long enough for a refused fetch or a cold yt-dlp to stop being the
+/// answer, short enough that the retry still reads as the same load.
+const LOAD_RETRY_DELAY: Duration = Duration::from_secs(1);
+
 /// A loudness reading that arrived while a track was already playing.
 ///
 /// Carries the track it belongs to because it is answered from a spawned task
@@ -2987,6 +3044,9 @@ pub struct LoadOutcome {
     /// How many tracks have already been skipped in this run, so the retry
     /// stays bounded across the tasks it is now spread over.
     attempt: usize,
+    /// Whether this was the track's second try, after which a failure is
+    /// reported and skipped rather than tried again.
+    retried: bool,
     result: Result<(), String>,
 }
 
