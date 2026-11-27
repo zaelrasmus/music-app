@@ -18,15 +18,32 @@ use crate::sidecar::YtDlp;
 /// coordinator, which deliberately has none, and a test needs to be able to
 /// point this at a real binary without a running app.
 async fn run_at(yt_dlp: YtDlp, args: Vec<String>) -> Result<String, String> {
+    run_within(yt_dlp, args, None).await
+}
+
+/// [`run_at`], giving up -- and killing yt-dlp -- once `limit` has passed.
+///
+/// `None` waits as long as it takes, exactly as `run_at` always has.
+async fn run_within(
+    yt_dlp: YtDlp,
+    args: Vec<String>,
+    limit: Option<std::time::Duration>,
+) -> Result<String, String> {
     // yt-dlp takes seconds -- ~4 for a search, ~7 to resolve a stream -- and is
     // a blocking process spawn. Running it inline would park a runtime worker
     // for that whole time, stalling every other command including playback.
     let output = crate::runtime::spawn_blocking(move || {
-        yt_dlp.command().args(&args).output()
+        let mut command = yt_dlp.command();
+        command.args(&args);
+        match limit {
+            None => command.output().map(Some),
+            Some(limit) => output_within(command, limit),
+        }
     })
     .await
     .map_err(|e| format!("yt-dlp task failed: {e}"))?
-    .map_err(|e| format!("Could not start yt-dlp: {e}"))?;
+    .map_err(|e| format!("Could not start yt-dlp: {e}"))?
+    .ok_or_else(|| "The provider took too long to answer.".to_string())?;
 
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -42,6 +59,62 @@ async fn run_at(yt_dlp: YtDlp, args: Vec<String>) -> Result<String, String> {
 
     String::from_utf8(output.stdout).map_err(|_| "yt-dlp returned invalid UTF-8.".to_string())
 }
+
+/// `Command::output`, except that the process is killed once `limit` has
+/// passed, which is answered with `None`.
+fn output_within(
+    mut command: std::process::Command,
+    limit: std::time::Duration,
+) -> std::io::Result<Option<std::process::Output>> {
+    use std::io::Read;
+    use std::process::Stdio;
+
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+
+    // Drained on their own threads: a child that fills a pipe nobody reads
+    // blocks forever, which would look exactly like the hang this exists to
+    // end.
+    let drain = |mut pipe: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = pipe.read_to_end(&mut bytes);
+            bytes
+        })
+    };
+    let stdout = drain(Box::new(child.stdout.take().expect("stdout is piped")));
+    let stderr = drain(Box::new(child.stderr.take().expect("stderr is piped")));
+
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(std::process::Output {
+                status,
+                stdout: stdout.join().unwrap_or_default(),
+                stderr: stderr.join().unwrap_or_default(),
+            }));
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            // The readers are left to finish on their own rather than joined:
+            // anything yt-dlp started can still hold the pipes open, and
+            // waiting on that would bring the hang straight back.
+            return Ok(None);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// How long resolving a stream link may take before it counts as failed.
+///
+/// A resolve is ~7s, more on a cold start. Past this it is not going to
+/// answer, and the player retries the track once rather than showing
+/// "loading" for as long as the process cares to hang.
+const RESOLVE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Turns yt-dlp's stderr into something worth showing a user.
 ///
@@ -618,7 +691,7 @@ pub async fn resolve_stream_url(
         return Err("That track has no usable source URL.".to_string());
     }
 
-    let stdout = run_at(
+    let stdout = run_within(
         yt_dlp.clone(),
         vec![
             "-f".to_string(),
@@ -646,6 +719,7 @@ pub async fn resolve_stream_url(
             "--no-playlist".to_string(),
             page_url.to_string(),
         ],
+        Some(RESOLVE_TIMEOUT),
     )
     .await?;
 
@@ -2270,5 +2344,67 @@ mod channel_tests {
     fn an_empty_tab_is_an_empty_listing() {
         let listing = read_channel_listing(serde_json::from_str(r#"{ "entries": [] }"#).unwrap(), CHANNEL, true);
         assert!(listing.items.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+
+    /// A program that would sit there for half a minute, with the arguments
+    /// that make it do so.
+    fn hang() -> (std::path::PathBuf, Vec<String>) {
+        if cfg!(windows) {
+            (
+                std::path::PathBuf::from(r"C:\Windows\System32\PING.EXE"),
+                ["-n", "30", "127.0.0.1"].map(String::from).to_vec(),
+            )
+        } else {
+            (std::path::PathBuf::from("sleep"), vec!["30".to_string()])
+        }
+    }
+
+    /// A resolve that hangs fails, rather than leaving the track loading for
+    /// as long as the process cares to hang.
+    #[tokio::test]
+    async fn a_run_that_outlives_its_limit_is_killed_and_fails() {
+        let (program, args) = hang();
+        let started = std::time::Instant::now();
+
+        let result = run_within(
+            YtDlp::at(program),
+            args,
+            Some(std::time::Duration::from_millis(500)),
+        )
+        .await;
+
+        assert_eq!(result, Err("The provider took too long to answer.".to_string()));
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "waited {:?} for a process that should have been killed",
+            started.elapsed()
+        );
+    }
+
+    /// No limit is the old behaviour: the run is waited for, however long.
+    #[tokio::test]
+    async fn a_run_within_its_limit_answers_as_before() {
+        let (program, _) = hang();
+        let args = if cfg!(windows) {
+            ["-n", "1", "127.0.0.1"].map(String::from).to_vec()
+        } else {
+            vec!["0".to_string()]
+        };
+
+        let limited = run_within(
+            YtDlp::at(program.clone()),
+            args.clone(),
+            Some(std::time::Duration::from_secs(20)),
+        )
+        .await;
+        let unlimited = run_at(YtDlp::at(program), args).await;
+
+        assert!(limited.is_ok(), "{limited:?}");
+        assert_eq!(limited.is_ok(), unlimited.is_ok());
     }
 }
