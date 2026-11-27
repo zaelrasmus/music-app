@@ -4,27 +4,36 @@ import { describe, expect, test } from "bun:test";
 import { largeArtCandidates } from "./large-art";
 
 describe("largeArtCandidates", () => {
-    test("a YouTube Music cover is asked for at 1200px, flags kept", () => {
+    test("a YouTube Music cover is asked for at 1400px, flags kept", () => {
         const url = "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj";
         expect(largeArtCandidates(url)).toEqual([
-            "https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj",
+            "https://lh3.googleusercontent.com/abc=w1400-h1400-l90-rj",
             url,
         ]);
     });
 
     test("a square-sized Google URL is enlarged too", () => {
         const url = "https://yt3.ggpht.com/abc=s88-c-k-c0x00ffffff-no-rj";
-        expect(largeArtCandidates(url)[0]).toBe("https://yt3.ggpht.com/abc=s1200-c-k-c0x00ffffff-no-rj");
+        expect(largeArtCandidates(url)[0]).toBe("https://yt3.ggpht.com/abc=s1400-c-k-c0x00ffffff-no-rj");
     });
 
-    test("a SoundCloud thumbnail becomes its 500px copy", () => {
+    test("a SoundCloud thumbnail tries the original, then its 500px copy", () => {
+        // The original's extension is not in the thumbnail's URL, and the
+        // wrong one is a 404 rather than a redirect, so both are tried.
         for (const size of ["large", "t300x300"]) {
             const url = `https://i1.sndcdn.com/artworks-000123-abc-${size}.jpg`;
             expect(largeArtCandidates(url)).toEqual([
+                "https://i1.sndcdn.com/artworks-000123-abc-original.jpg",
+                "https://i1.sndcdn.com/artworks-000123-abc-original.png",
                 "https://i1.sndcdn.com/artworks-000123-abc-t500x500.jpg",
                 url,
             ]);
         }
+    });
+
+    test("a SoundCloud original is left as it is", () => {
+        const url = "https://i1.sndcdn.com/artworks-000123-abc-original.png";
+        expect(largeArtCandidates(url)).toEqual([url]);
     });
 
     test("a YouTube video thumbnail falls back from maxres to sd to hq", () => {

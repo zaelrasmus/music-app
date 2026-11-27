@@ -444,6 +444,7 @@ pub fn run() {
             shell::commands::covers::cover_dir,
             shell::commands::covers::set_playlist_cover,
             shell::commands::covers::clear_playlist_cover,
+            shell::commands::covers::upgrade_track_cover,
             shell::commands::transfer::export_library,
             shell::commands::transfer::export_playlist,
             shell::commands::transfer::import_library_file,

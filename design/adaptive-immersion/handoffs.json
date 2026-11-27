@@ -3,12 +3,13 @@
   "chosen": "03-steeped.html",
   "handoffs": {
     "03-steeped.html": {
-      "status": "sent",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-11-26T21:34:42.386Z",
-      "startedAt": null,
-      "implementedAt": null,
-      "feature": "odd/tasks/adaptive-immersion.md"
+      "startedAt": "2026-11-26T21:35:24.794Z",
+      "implementedAt": "2026-11-26T21:50:59.292Z",
+      "feature": "odd/tasks/adaptive-immersion.md",
+      "note": "Built as the Immersive level (d016645): theme tokens and fills lean to the cover with the artboard's AA lift; five Fine-tune switches. Type-checked; not yet seen running."
     }
   }
 }

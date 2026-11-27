@@ -1,4 +1,6 @@
 import * as library from "$lib/api/library";
+import { upgradeTrackCover } from "$lib/api/covers";
+import { SvelteMap } from "svelte/reactivity";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { on } from "$lib/api/ipc";
 
@@ -22,6 +24,12 @@ class CoverStore {
   /** Absolute path to the covers directory. Empty until `load` resolves. */
   #dir = $state("");
 
+  /** Tracks whose cover upgrade has been asked for this session. */
+  #asked = new Set<number>();
+
+  /** Upgraded keys by track id, ahead of the lists that reload on `cover-ready`. */
+  #upgraded = new SvelteMap<number, string>();
+
   async load() {
     if (this.#dir !== "") return;
     try {
@@ -44,6 +52,36 @@ class CoverStore {
     // A forward slash even on Windows: the OS accepts it, and it keeps this
     // from being the one line that would have to change elsewhere.
     return convertFileSrc(`${this.#dir}/${key}`);
+  }
+
+  /**
+   * The key to draw for a track: its upgraded cover once one has landed this
+   * session, else the key the caller has.
+   *
+   * The lists catch up on `cover-ready`, but a view holding a row it fetched
+   * by id would keep the old key until something reloaded it.
+   */
+  latest(trackId: number | null, key: string | null | undefined): string | null {
+    return (trackId !== null ? this.#upgraded.get(trackId) : undefined) ?? key ?? null;
+  }
+
+  /**
+   * Asks the core for a sharper stored cover, for a large view showing a
+   * saved provider track (one with a stored cover and a thumbnail URL).
+   *
+   * The stored cover stays on screen meanwhile; the core downloads, keeps
+   * the larger copy only when it is strictly larger, and stores it so it is
+   * used offline too. Once per track per session; any failure is silent.
+   */
+  upgrade(trackId: number | null, track: { coverKey: string | null; remoteThumbnailUrl: string | null; source: string }) {
+    if (trackId === null || !track.coverKey || !track.remoteThumbnailUrl || track.source === "local") return;
+    if (this.#asked.has(trackId)) return;
+    this.#asked.add(trackId);
+    void upgradeTrackCover(trackId)
+      .then((key) => {
+        if (key) this.#upgraded.set(trackId, key);
+      })
+      .catch((e) => console.debug("cover upgrade failed", e));
   }
 
   /**

@@ -3,13 +3,13 @@
   "chosen": "02-tabs.html",
   "handoffs": {
     "02-tabs.html": {
-      "status": "in_progress",
+      "status": "implemented",
       "queued": false,
       "sentAt": "2026-11-26T00:02:22.592Z",
       "startedAt": "2026-11-26T00:02:43.301Z",
-      "implementedAt": null,
+      "implementedAt": "2026-11-26T19:48:48.050Z",
       "feature": "odd/tasks/artist-page.md",
-      "note": "T2 first: the core fetches each provider's artist tabs (Overview, Songs, Releases, Videos/Playlists); then T3 builds the page."
+      "note": "Core (4951079) and page (447f446) built: tabs per provider, lazy tabs with Retry, sorts with reasons, release grid opening like a playlist. Type-checked only; not yet seen running."
     }
   }
 }

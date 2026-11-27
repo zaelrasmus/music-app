@@ -28,6 +28,7 @@
     import { paletteFor, type Palette } from "$lib/fullscreen/palette";
     import { playlistCover } from "$lib/fullscreen/playlist-cover";
     import { lyricsStore } from "$lib/lyrics.svelte";
+    import { player } from "$lib/player.svelte";
     import { useVisualizer } from "$lib/visualizer-hub.svelte";
 
     /**
@@ -73,9 +74,14 @@
         fromPlaylist && fullscreen.cover === "playlist" && track
             ? fromPlaylist.url
             : track
-              ? (covers.url(track.coverKey) ?? track.remoteThumbnailUrl)
+              ? (covers.url(covers.latest(player.trackId, track.coverKey)) ?? track.remoteThumbnailUrl)
               : null,
     );
+    // A saved song's stored cover may predate the larger copies; the core
+    // fetches and stores a sharper one, and `art` follows once it lands.
+    $effect(() => {
+        if (track) covers.upgrade(player.trackId, track);
+    });
     const centred = $derived(fullscreen.mode === "visualizer");
 
     /*

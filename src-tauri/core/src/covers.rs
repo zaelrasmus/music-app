@@ -16,6 +16,7 @@
 use std::collections::HashSet;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use image::codecs::jpeg::JpegEncoder;
 use sha2::{Digest, Sha256};
@@ -27,11 +28,12 @@ use crate::paths::AppPaths;
 /// The longest edge of a stored cover, in pixels.
 ///
 /// Sized for the largest place one is drawn: the fullscreen hero and the song
-/// details panel, where a 600px cap was visibly soft. 1200 is still far under
-/// the 3000x3000 originals tags routinely embed; keeping those would mean
-/// decoding nine megapixels to paint forty pixels every time a row scrolls
-/// past.
-const MAX_EDGE: u32 = 1200;
+/// details panel, where a 600px cap was visibly soft. 1400 is the largest copy
+/// Google serves of a YouTube Music cover (measured: `s0` answers 1400), and
+/// still far under the 3000x3000 originals tags routinely embed; keeping those
+/// would mean decoding nine megapixels to paint forty pixels every time a row
+/// scrolls past.
+const MAX_EDGE: u32 = 1400;
 
 /// Quality of the stored JPEG.
 ///
@@ -49,11 +51,31 @@ const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
 #[derive(Clone)]
 pub struct CoverStore {
     dir: PathBuf,
+    /// Tracks whose stored cover has been offered an upgrade this session.
+    /// Shared by every clone, so the fullscreen hero and the details panel
+    /// asking for the same track cost one download between them.
+    upgraded: Arc<Mutex<HashSet<i64>>>,
 }
 
 impl CoverStore {
     pub fn new(dir: PathBuf) -> Self {
-        Self { dir }
+        Self {
+            dir,
+            upgraded: Arc::default(),
+        }
+    }
+
+    /// Whether this is the first upgrade asked for `track_id` this session.
+    ///
+    /// Claimed before the fetch rather than after it, so a second ask while
+    /// the first is still downloading is turned away too. A failed attempt
+    /// is not retried until the next launch: offline, every reopening of
+    /// fullscreen would otherwise spawn ffmpeg to fail again.
+    pub fn first_upgrade(&self, track_id: i64) -> bool {
+        self.upgraded
+            .lock()
+            .map(|mut seen| seen.insert(track_id))
+            .unwrap_or(false)
     }
 
     pub fn dir(&self) -> &Path {
@@ -310,11 +332,17 @@ pub async fn fetch_remote_cover(
         .map_err(|e| e.to_string())?
 }
 
-/// What a saved track asks Google's image host for, in pixels.
-const GOOGLE_LARGE: u32 = 1200;
+/// What a saved track asks Google's image host for, in pixels: the largest it
+/// serves (`s0` answers 1400 too).
+const GOOGLE_LARGE: u32 = 1400;
 
-/// SoundCloud's largest fixed size; `-original` can be any size at all.
+/// SoundCloud's largest fixed size, tried after the uploaded original.
 const SOUNDCLOUD_LARGE: &str = "t500x500";
+
+/// The uploaded artwork, at whatever size it was uploaded. Its extension is
+/// not in the thumbnail's URL and the wrong one is a 404, not a redirect
+/// (measured), so both are tried; JPEG first, as most uploads are.
+const SOUNDCLOUD_ORIGINALS: [&str; 2] = ["original.jpg", "original.png"];
 
 /// YouTube's missing-image placeholder, which it can serve in place of a
 /// larger copy it does not have.
@@ -378,22 +406,26 @@ fn google_sized(url: &str) -> Option<String> {
 }
 
 /// `-large.jpg`, `-t300x300.png` and the other sized names SoundCloud uses,
-/// rewritten to its largest fixed size. The first such name in the URL wins.
-fn soundcloud_sized(url: &str) -> Option<String> {
-    url.match_indices('-').find_map(|(at, _)| {
-        let rest = &url[at + 1..];
-        let token = soundcloud_size_len(rest)?;
-        let after_dot = rest[token..].strip_prefix('.')?;
-        let ext = ["jpg", "jpeg", "png"]
-            .into_iter()
-            .find(|ext| after_dot.starts_with(ext))?;
-        let end = at + 1 + token + 1 + ext.len();
-        Some(format!(
-            "{}-{SOUNDCLOUD_LARGE}.{ext}{}",
-            &url[..at],
-            &url[end..]
-        ))
-    })
+/// rewritten to the uploaded original, then to the largest fixed size. The
+/// first such name in the URL wins.
+fn soundcloud_sized(url: &str) -> Vec<String> {
+    url.match_indices('-')
+        .find_map(|(at, _)| {
+            let rest = &url[at + 1..];
+            let token = soundcloud_size_len(rest)?;
+            let after_dot = rest[token..].strip_prefix('.')?;
+            let ext = ["jpg", "jpeg", "png"]
+                .into_iter()
+                .find(|ext| after_dot.starts_with(ext))?;
+            let (head, tail) = (&url[..at], &url[at + 1 + token + 1 + ext.len()..]);
+            let mut sized: Vec<String> = SOUNDCLOUD_ORIGINALS
+                .iter()
+                .map(|original| format!("{head}-{original}{tail}"))
+                .collect();
+            sized.push(format!("{head}-{SOUNDCLOUD_LARGE}.{ext}{tail}"));
+            Some(sized)
+        })
+        .unwrap_or_default()
 }
 
 /// Length of the size name `rest` starts with: one of the named sizes, or
@@ -443,6 +475,14 @@ fn video_id(path: &str) -> Option<&str> {
 /// touches an image that small, so its size survives the store.
 fn is_placeholder(covers: &CoverStore, key: &str) -> bool {
     image::image_dimensions(covers.path(key)).is_ok_and(|size| size == PLACEHOLDER)
+}
+
+/// The longest edge of a stored cover, read from its header; `None` when the
+/// file is missing or unreadable.
+fn longest_edge(covers: &CoverStore, key: &str) -> Option<u32> {
+    image::image_dimensions(covers.path(key))
+        .ok()
+        .map(|(width, height)| width.max(height))
 }
 
 /// The announcement that a track's artwork has landed.
@@ -514,30 +554,12 @@ pub async fn ensure_for_track(
         return;
     };
 
-    // Largest first. A copy the provider does not have fails the fetch (a
-    // missing YouTube maxres is a 404) or comes back as the placeholder, and
-    // either way the next one down is tried. The original URL, last, is kept
-    // whatever it is: it is the thumbnail the search already chose.
-    let variants = large_variants(&url);
-    let last = variants.len() - 1;
-    let mut found = None;
-    let mut failure = String::new();
-    for (index, variant) in variants.into_iter().enumerate() {
-        match fetch_remote_cover(ffmpeg.path.clone(), variant, covers.clone()).await {
-            Ok(key) if index < last && is_placeholder(&covers, &key) => {
-                failure = "the larger copy was only a placeholder".to_string();
-            }
-            Ok(key) => {
-                found = Some(key);
-                break;
-            }
-            Err(e) => failure = e,
+    let key = match fetch_largest(ffmpeg.path.clone(), &covers, &url).await {
+        Ok(key) => key,
+        Err(failure) => {
+            eprintln!("cover art skipped for track {track_id}: {failure}");
+            return;
         }
-    }
-
-    let Some(key) = found else {
-        eprintln!("cover art skipped for track {track_id}: {failure}");
-        return;
     };
 
     if sqlx::query("UPDATE tracks SET cover_key = ? WHERE id = ?")
@@ -554,6 +576,140 @@ pub async fn ensure_for_track(
         track_id,
         cover_key: key,
     }));
+}
+
+/// Fetches the largest copy of a thumbnail the provider has into the store.
+///
+/// Largest first. A copy the provider does not have fails the fetch (a
+/// missing YouTube maxres is a 404) or comes back as the placeholder, and
+/// either way the next one down is tried. The original URL, last, is kept
+/// whatever it is: it is the thumbnail the search already chose.
+async fn fetch_largest(ffmpeg: PathBuf, covers: &CoverStore, url: &str) -> Result<String, String> {
+    let variants = large_variants(url);
+    let last = variants.len() - 1;
+    let mut failure = String::new();
+    for (index, variant) in variants.into_iter().enumerate() {
+        match fetch_remote_cover(ffmpeg.clone(), variant, covers.clone()).await {
+            Ok(key) if index < last && is_placeholder(covers, &key) => {
+                failure = "the larger copy was only a placeholder".to_string();
+            }
+            Ok(key) => return Ok(key),
+            Err(e) => failure = e,
+        }
+    }
+    Err(failure)
+}
+
+/// The thumbnail URL worth fetching to upgrade a row's stored cover, if any.
+///
+/// Only a cover that came from that thumbnail is ever replaced. A track's
+/// `cover_key` has two writers: the scanner, which stores the picture
+/// embedded in a local file (`source = 'local'` rows only), and
+/// [`ensure_for_track`], which stores a provider row's thumbnail. Nothing lets
+/// the user pick a track's cover -- `TrackEdit` carries title, artist and
+/// album only -- so a provider row's stored cover is always its thumbnail and
+/// a local row's is always the file's own.
+fn upgrade_wanted(
+    source: &str,
+    cover_key: Option<&str>,
+    thumbnail_url: Option<&str>,
+) -> Option<String> {
+    if source == "local" || cover_key.is_none() {
+        return None;
+    }
+    thumbnail_url
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+        .map(str::to_string)
+}
+
+/// Whether a fetched cover replaces the stored one: only when its longest
+/// edge is strictly larger. A stored file that is gone loses to anything
+/// readable; an unreadable fetch never wins.
+fn is_sharper(stored: Option<u32>, fetched: Option<u32>) -> bool {
+    match (stored, fetched) {
+        (_, None) => false,
+        (None, Some(_)) => true,
+        (Some(stored), Some(fetched)) => fetched > stored,
+    }
+}
+
+/// Replaces a saved track's stored cover with the provider's larger copy.
+///
+/// Asked for by the large views (fullscreen, the details panel), which show
+/// the stored cover until this lands. Covers stored before the larger copies
+/// were fetched are 600px at most, and the stored copy is the one drawn,
+/// offline included, so the upgrade has to be stored too. Once per track per
+/// session, see [`CoverStore::first_upgrade`].
+///
+/// Returns the new key when the cover was replaced, after announcing it with
+/// [`CoverReady`]. Every failure is silent, as in [`ensure_for_track`]: the
+/// stored cover is still there and still fine.
+pub async fn upgrade_for_track(
+    paths: AppPaths,
+    events: Events,
+    pool: sqlx::SqlitePool,
+    covers: CoverStore,
+    track_id: i64,
+) -> Option<String> {
+    if !covers.first_upgrade(track_id) {
+        return None;
+    }
+
+    let row = sqlx::query("SELECT source, cover_key, remote_thumbnail_url FROM tracks WHERE id = ?")
+        .bind(track_id)
+        .fetch_optional(&pool)
+        .await
+        .ok()??;
+
+    let stored: String = row.get::<Option<String>, _>("cover_key")?;
+    let url = upgrade_wanted(
+        row.get::<String, _>("source").as_str(),
+        Some(&stored),
+        row.get::<Option<String>, _>("remote_thumbnail_url").as_deref(),
+    )?;
+
+    // Already as large as the store keeps: nothing to download.
+    let stored_edge = longest_edge(&covers, &stored);
+    if stored_edge.is_some_and(|edge| edge >= MAX_EDGE) {
+        return None;
+    }
+
+    let ffmpeg = crate::sidecar::resolve(&paths, crate::sidecar::Tool::Ffmpeg).ok()?;
+    let key = match fetch_largest(ffmpeg.path.clone(), &covers, &url).await {
+        Ok(key) => key,
+        Err(failure) => {
+            eprintln!("cover upgrade skipped for track {track_id}: {failure}");
+            return None;
+        }
+    };
+
+    // A copy no larger is left as an orphan for the next sweep.
+    if !is_sharper(stored_edge, longest_edge(&covers, &key)) {
+        return None;
+    }
+
+    // Guarded on the key read above, so a cover written meanwhile is kept.
+    let outcome = sqlx::query("UPDATE tracks SET cover_key = ? WHERE id = ? AND cover_key = ?")
+        .bind(&key)
+        .bind(track_id)
+        .bind(&stored)
+        .execute(&pool)
+        .await;
+    match outcome {
+        Ok(done) if done.rows_affected() == 1 => {}
+        Ok(_) => return None,
+        Err(e) => {
+            eprintln!("cover upgrade not saved for track {track_id}: {e}");
+            return None;
+        }
+    }
+
+    events.emit(AppEvent::CoverReady(CoverReady {
+        track_id,
+        cover_key: key.clone(),
+    }));
+    Some(key)
 }
 
 /// Spawns [`ensure_for_track`], so keeping a track never waits on a picture.
@@ -670,11 +826,11 @@ mod tests {
     // frontend half, so both sides ask for the same addresses.
 
     #[test]
-    fn a_youtube_music_cover_is_asked_for_at_1200px_flags_kept() {
+    fn a_youtube_music_cover_is_asked_for_at_1400px_flags_kept() {
         let url = "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj";
         assert_eq!(
             large_variants(url),
-            ["https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj", url]
+            ["https://lh3.googleusercontent.com/abc=w1400-h1400-l90-rj", url]
         );
     }
 
@@ -683,22 +839,32 @@ mod tests {
         let url = "https://yt3.ggpht.com/abc=s88-c-k-c0x00ffffff-no-rj";
         assert_eq!(
             large_variants(url)[0],
-            "https://yt3.ggpht.com/abc=s1200-c-k-c0x00ffffff-no-rj"
+            "https://yt3.ggpht.com/abc=s1400-c-k-c0x00ffffff-no-rj"
         );
     }
 
     #[test]
-    fn a_soundcloud_thumbnail_becomes_its_500px_copy() {
+    fn a_soundcloud_thumbnail_tries_the_original_then_its_500px_copy() {
+        // The original's extension is not in the thumbnail's URL, and the
+        // wrong one is a 404 rather than a redirect, so both are tried.
         for size in ["large", "t300x300"] {
             let url = format!("https://i1.sndcdn.com/artworks-000123-abc-{size}.jpg");
             assert_eq!(
                 large_variants(&url),
                 [
+                    "https://i1.sndcdn.com/artworks-000123-abc-original.jpg".to_string(),
+                    "https://i1.sndcdn.com/artworks-000123-abc-original.png".to_string(),
                     "https://i1.sndcdn.com/artworks-000123-abc-t500x500.jpg".to_string(),
                     url.clone()
                 ]
             );
         }
+    }
+
+    #[test]
+    fn a_soundcloud_original_is_left_as_it_is() {
+        let url = "https://i1.sndcdn.com/artworks-000123-abc-original.png";
+        assert_eq!(large_variants(url), [url]);
     }
 
     #[test]
@@ -816,6 +982,16 @@ mod tests {
         );
     }
 
+    /// Google serves its covers up to 1400px; the store keeps all of it.
+    #[test]
+    fn a_1400px_cover_is_kept_at_1400px() {
+        let store = store("keep-1400");
+        let key = store.store(&png(1400, 1400)).unwrap();
+
+        let stored = image::open(store.path(&key)).unwrap();
+        assert_eq!((stored.width(), stored.height()), (1400, 1400));
+    }
+
     #[test]
     fn a_small_cover_is_not_enlarged() {
         let store = store("small");
@@ -902,7 +1078,67 @@ mod tests {
             fetch_wanted(None, Some("https://i.ytimg.com/vi/x/hq.jpg")),
             Some("https://i.ytimg.com/vi/x/hq.jpg".to_string())
         );
-    }}
+    }
+
+    #[test]
+    fn a_saved_provider_cover_is_offered_for_an_upgrade() {
+        for source in ["youtube", "soundcloud"] {
+            assert_eq!(
+                upgrade_wanted(source, Some("abc.jpg"), Some(" https://i.ytimg.com/vi/x/hq.jpg ")),
+                Some("https://i.ytimg.com/vi/x/hq.jpg".to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn art_embedded_in_a_local_file_is_never_upgraded() {
+        // The scanner is the only writer of a local row's cover, and what it
+        // writes is the file's own picture.
+        assert_eq!(
+            upgrade_wanted("local", Some("abc.jpg"), Some("https://i.ytimg.com/vi/x/hq.jpg")),
+            None
+        );
+    }
+
+    #[test]
+    fn only_a_stored_cover_with_a_thumbnail_url_is_upgraded() {
+        // No stored cover: that is `ensure_for_track`'s job, not this one.
+        assert_eq!(upgrade_wanted("youtube", None, Some("https://i.ytimg.com/vi/x/hq.jpg")), None);
+        assert_eq!(upgrade_wanted("youtube", Some("abc.jpg"), None), None);
+        assert_eq!(upgrade_wanted("youtube", Some("abc.jpg"), Some("  ")), None);
+    }
+
+    #[test]
+    fn only_a_strictly_larger_cover_replaces_the_stored_one() {
+        assert!(is_sharper(Some(600), Some(1400)));
+        assert!(!is_sharper(Some(600), Some(600)));
+        assert!(!is_sharper(Some(1400), Some(720)));
+        // Unreadable download: nothing to compare, so nothing changes.
+        assert!(!is_sharper(Some(600), None));
+        // The stored file is gone (swept, or never written): anything readable wins.
+        assert!(is_sharper(None, Some(300)));
+    }
+
+    #[test]
+    fn the_longest_edge_is_read_from_the_stored_file() {
+        let store = store("edge");
+        let wide = store.store(&png(320, 180)).unwrap();
+
+        assert_eq!(longest_edge(&store, &wide), Some(320));
+        assert_eq!(longest_edge(&store, "missing.jpg"), None);
+    }
+
+    #[test]
+    fn a_track_is_upgraded_once_per_session() {
+        let store = store("once");
+        let shared = store.clone();
+
+        assert!(store.first_upgrade(7));
+        assert!(!store.first_upgrade(7), "reopening fullscreen must not refetch");
+        assert!(!shared.first_upgrade(7), "every handle to the store shares the record");
+        assert!(shared.first_upgrade(8));
+    }
+}
 
 /// That a sweep does not take the media panel's placeholder art with it.
 ///

@@ -23,9 +23,11 @@ export function largeArtCandidates(url: string): string[] {
     if (host.endsWith("googleusercontent.com") || host.endsWith("ggpht.com")) {
         const larger = googleSized(url);
         if (larger) candidates.push(larger);
-    } else if (host.endsWith("sndcdn.com")) {
-        const larger = url.replace(SOUNDCLOUD_SIZE, `-t${SOUNDCLOUD_LARGE}.$2`);
-        if (larger !== url) candidates.push(larger);
+    } else if (host.endsWith("sndcdn.com") && SOUNDCLOUD_SIZE.test(url)) {
+        for (const original of SOUNDCLOUD_ORIGINALS) {
+            candidates.push(url.replace(SOUNDCLOUD_SIZE, `-${original}`));
+        }
+        candidates.push(url.replace(SOUNDCLOUD_SIZE, `-t${SOUNDCLOUD_LARGE}.$2`));
     } else if (/^i\d?\.ytimg\.com$/.test(host)) {
         // `/vi/<id>/hqdefault.jpg?sqp=…` or `/vi_webp/<id>/…`. maxres is
         // missing for many videos, so sd and hq follow it.
@@ -46,11 +48,18 @@ export function largeArtCandidates(url: string): string[] {
  */
 export const PLACEHOLDER_WIDTH = 120;
 
-/** What a large view asks Google's image host for, in pixels. */
-const GOOGLE_LARGE = 1200;
+/** What a large view asks Google's image host for, in pixels: the largest it serves. */
+const GOOGLE_LARGE = 1400;
 
-/** SoundCloud's largest fixed size; `-original` can be any size at all. */
+/** SoundCloud's largest fixed size, tried after the uploaded original. */
 const SOUNDCLOUD_LARGE = "500x500";
+
+/**
+ * The uploaded artwork, at whatever size it was uploaded. Its extension is not
+ * in the thumbnail's URL and the wrong one is a 404, not a redirect (measured),
+ * so both are tried; JPEG first, as most uploads are.
+ */
+const SOUNDCLOUD_ORIGINALS = ["original.jpg", "original.png"];
 
 /** `-large.jpg`, `-t300x300.png` and the other sized names SoundCloud uses. */
 const SOUNDCLOUD_SIZE = /-(large|t\d+x\d+|crop|small|tiny|badge|mini)\.(jpg|jpeg|png)/;

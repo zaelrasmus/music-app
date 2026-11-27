@@ -50,6 +50,18 @@ const WAVEFORM_SPAN: usize = WAVEFORM_POINTS * WAVEFORM_STRIDE;
 /// scope's height is far under a pixel.
 const WAVEFORM_STEPS: f32 = 1000.0;
 
+/// The trigger looks at a copy of the signal with what is above this cut
+/// away: a real scope's HF-reject coupling. The fast parts riding on a slow
+/// wave -- hats, hiss, a bright synth -- cross zero going up near the slow
+/// wave's falling edge too, and a trigger on the raw signal flips between
+/// the slow wave's two edges from frame to frame.
+const TRIGGER_CUTOFF_HZ: f32 = 500.0;
+
+/// How far below zero, as a share of the trigger copy's peak, it must go
+/// before a rising crossing counts: a real scope's hysteresis, so what is
+/// left of the fast parts after the cut cannot re-trigger either.
+const TRIGGER_HYSTERESIS: f32 = 0.2;
+
 /// Frames the ring holds. Twice the window, so the copy being read is never
 /// the part being written unless the reader stalls for a whole window.
 const CAPACITY: usize = WINDOW * 2;
@@ -312,6 +324,8 @@ pub struct Analyser {
     left: Vec<f32>,
     right: Vec<f32>,
     mono: Vec<f32>,
+    /// The scope trigger's low-passed copy of `mono`.
+    trigger: Vec<f32>,
     re: Vec<f32>,
     im: Vec<f32>,
     /// Which FFT bins make up each band, for `band_rate`.
@@ -347,6 +361,7 @@ impl Analyser {
             left: vec![0.0; WINDOW],
             right: vec![0.0; WINDOW],
             mono: vec![0.0; WINDOW],
+            trigger: vec![0.0; WINDOW],
             re: vec![0.0; WINDOW / 2 + 1],
             im: vec![0.0; WINDOW / 2 + 1],
             bands: Vec::new(),
@@ -390,7 +405,7 @@ impl Analyser {
                 *m = 0.5 * (self.left[i] + self.right[i]);
             }
             // The scope takes the window raw, before the FFT's taper.
-            waveform(&self.mono, &mut self.frame.waveform);
+            waveform(&self.mono, rate, &mut self.trigger, &mut self.frame.waveform);
             for (m, h) in self.mono.iter_mut().zip(&self.hann) {
                 *m *= h;
             }
@@ -460,16 +475,47 @@ fn ballistic(current: f32, target: f32, dt: f32, up: f32, down: f32) -> f32 {
 ///
 /// It starts on the newest rising zero crossing that leaves room for the
 /// whole span, so a steady tone is drawn in the same phase every frame and
-/// the trace is as recent as it can be. Each mean is centred on its point,
-/// so the first one sits on the crossing itself. With no crossing at all --
-/// silence, a DC offset -- it takes the newest span as it is.
-fn waveform(mono: &[f32], out: &mut [f32]) {
+/// the trace is as recent as it can be.
+///
+/// The crossing is chosen on `trigger`, a low-passed copy of the window, and
+/// counts only once that copy has been below `-TRIGGER_HYSTERESIS` of its
+/// peak since the last one, so busy music triggers on its slow wave's rising
+/// edge. The copy lags, so the trace then starts on the raw signal's last
+/// rising crossing within that lag. Each mean is centred on its point, so the
+/// first one sits on the crossing itself. With no armed crossing it takes
+/// the newest raw one, and with no crossing at all -- silence, a DC offset --
+/// the newest span as it is.
+fn waveform(mono: &[f32], rate: u32, trigger: &mut [f32], out: &mut [f32]) {
     let half = WAVEFORM_STRIDE / 2;
+    let first = half.max(1);
     let latest = mono.len() - WAVEFORM_SPAN;
-    let start = (half.max(1)..=latest)
-        .rev()
-        .find(|&s| mono[s - 1] < 0.0 && mono[s] >= 0.0)
-        .unwrap_or(latest);
+    let rising = |signal: &[f32], s: usize| signal[s - 1] < 0.0 && signal[s] >= 0.0;
+
+    let corner = std::f32::consts::TAU * TRIGGER_CUTOFF_HZ / rate.max(1) as f32;
+    let pull = 1.0 - (-corner).exp();
+    let mut held = 0.0;
+    for (copy, &sample) in trigger.iter_mut().zip(mono) {
+        held += pull * (sample - held);
+        *copy = held;
+    }
+    let floor = -TRIGGER_HYSTERESIS * trigger.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    let (mut armed, mut edge) = (false, None);
+    for s in first..=latest {
+        armed |= trigger[s - 1] < floor;
+        if armed && rising(trigger, s) {
+            edge = Some(s);
+            armed = false;
+        }
+    }
+
+    let start = match edge {
+        // A one-pole low-pass lags by at most 1 / corner samples; twice that is room enough.
+        Some(at) => (at.saturating_sub((2.0 / corner) as usize).max(first)..=at)
+            .rev()
+            .find(|&s| rising(mono, s))
+            .unwrap_or(at),
+        None => (first..=latest).rev().find(|&s| rising(mono, s)).unwrap_or(latest),
+    };
     for (k, point) in out.iter_mut().enumerate() {
         let from = (start + k * WAVEFORM_STRIDE).saturating_sub(half);
         let mean = mono[from..from + WAVEFORM_STRIDE].iter().sum::<f32>() / WAVEFORM_STRIDE as f32;
@@ -878,6 +924,34 @@ mod tests {
             assert!(close(wave[k], wave[k + 12], 0.01), "point {k} does not repeat: {wave:?}");
         }
         assert!((20..=22).contains(&cycles(wave)), "{} cycles: {wave:?}", cycles(wave));
+    }
+
+    /// Music is a slow wave with fast ones riding on it, and near the slow
+    /// wave's falling edge the fast ones cross zero going up as well. The
+    /// trigger must ignore those, or the trace flips between the slow wave's
+    /// two edges from frame to frame: every frame starts on its rising half.
+    #[test]
+    fn a_busy_signal_triggers_on_its_slow_rising_edge() {
+        let feed = feed_at(RATE);
+        let mut analyser = primed(&feed);
+        let per_frame = RATE as usize / FPS;
+        let mut i = 0usize;
+        for _ in 0..WINDOW * 2 / per_frame + 12 {
+            for _ in 0..per_frame {
+                let t = i as f32 / RATE as f32;
+                let s = 0.5 * (std::f32::consts::TAU * 200.0 * t).sin()
+                    + 0.15 * (std::f32::consts::TAU * 5_000.0 * t).sin();
+                feed.tap().push(s, s);
+                i += 1;
+            }
+            let frame = feed.frame(&mut analyser, Duration::from_millis(33));
+            if i < WINDOW * 2 {
+                continue;
+            }
+            // A 200 Hz cycle is 60 points; its rising half is the first 30.
+            let head = frame.waveform[..25].iter().sum::<f32>() / 25.0;
+            assert!(head > 0.15, "frame at sample {i} starts on a falling edge: {:?}", &frame.waveform[..30]);
+        }
     }
 
     /// Mono is the mean of the two channels, so one channel alone is drawn at

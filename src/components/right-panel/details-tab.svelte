@@ -4,6 +4,7 @@
     import CoverArt from "$components/cover-art.svelte";
     import { ago, daysSince, playedAgo } from "$components/library/when";
     import { coverSeed } from "$lib/cover";
+    import { covers } from "$lib/covers.svelte";
     import { player } from "$lib/player.svelte";
     import { queueStore } from "$lib/queue.svelte";
     import { trackStore, type Track } from "$lib/tracks.svelte";
@@ -62,8 +63,14 @@
     });
 
     const track = $derived(row ?? queued);
-    const coverKey = $derived(row?.coverKey ?? queued?.coverKey ?? null);
+    const coverKey = $derived(covers.latest(player.trackId, row?.coverKey ?? queued?.coverKey));
     const remoteThumbnail = $derived(row?.remoteThumbnailUrl ?? queued?.remoteThumbnailUrl ?? null);
+
+    // A saved song's stored cover may predate the larger copies; the core
+    // fetches and stores a sharper one, and `coverKey` follows once it lands.
+    $effect(() => {
+        if (track) covers.upgrade(player.trackId, { coverKey, remoteThumbnailUrl: remoteThumbnail, source: track.source });
+    });
 
     /** "YouTube · in your library"; a local file is always in it, so it says only where it is. */
     const origin = $derived.by(() => {
