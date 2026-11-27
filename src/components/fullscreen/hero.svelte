@@ -64,7 +64,7 @@
 
         <div class="frame relative size-full overflow-hidden shadow-[0_24px_60px_-12px_oklch(0_0_0/0.65)]">
             {#if track}
-                <CoverArt seed={coverSeed(track)} src={art} class="size-full rounded-none" />
+                <CoverArt seed={coverSeed(track)} src={art} large class="size-full rounded-none" />
             {:else}
                 <div class="bg-muted grid size-full place-items-center">
                     <ListMusicIcon class="text-muted-foreground size-1/4" />

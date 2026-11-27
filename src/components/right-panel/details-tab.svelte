@@ -87,6 +87,7 @@
             seed={coverSeed(track)}
             coverKey={coverKey}
             src={remoteThumbnail}
+            large
             class="aspect-square w-full rounded-xl"
         />
 
