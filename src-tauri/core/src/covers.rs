@@ -26,11 +26,12 @@ use crate::paths::AppPaths;
 
 /// The longest edge of a stored cover, in pixels.
 ///
-/// Sized for the largest place one is drawn (a 104px header tile) on a 3x
-/// display, with room to spare. Tags routinely embed 3000x3000 originals;
-/// keeping those would mean decoding six megapixels to paint forty pixels
-/// every time a row scrolls past.
-const MAX_EDGE: u32 = 600;
+/// Sized for the largest place one is drawn: the fullscreen hero and the song
+/// details panel, where a 600px cap was visibly soft. 1200 is still far under
+/// the 3000x3000 originals tags routinely embed; keeping those would mean
+/// decoding nine megapixels to paint forty pixels every time a row scrolls
+/// past.
+const MAX_EDGE: u32 = 1200;
 
 /// Quality of the stored JPEG.
 ///
@@ -174,7 +175,7 @@ fn normalise(bytes: &[u8]) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("That image could not be read: {e}"))?;
 
     // `thumbnail` rather than `resize`: it is markedly faster and the
-    // difference is invisible on the way down to 600px.
+    // difference is invisible on the way down to `MAX_EDGE`.
     let shrunk = if image.width() > MAX_EDGE || image.height() > MAX_EDGE {
         image.thumbnail(MAX_EDGE, MAX_EDGE)
     } else {
@@ -309,6 +310,141 @@ pub async fn fetch_remote_cover(
         .map_err(|e| e.to_string())?
 }
 
+/// What a saved track asks Google's image host for, in pixels.
+const GOOGLE_LARGE: u32 = 1200;
+
+/// SoundCloud's largest fixed size; `-original` can be any size at all.
+const SOUNDCLOUD_LARGE: &str = "t500x500";
+
+/// YouTube's missing-image placeholder, which it can serve in place of a
+/// larger copy it does not have.
+const PLACEHOLDER: (u32, u32) = (120, 90);
+
+/// Larger copies of a provider thumbnail, best first, ending with the URL itself.
+///
+/// A search keeps the thumbnail a list needs, which is soft once a stored
+/// cover fills the fullscreen hero or the details panel. Every provider here
+/// serves bigger copies of the same image at a predictable address, so the
+/// stored copy asks for those and falls back down the list when one does not
+/// exist.
+///
+/// Mirrors `largeArtCandidates` in `src/lib/large-art.ts`, which does the same
+/// for what the frontend draws straight from the URL.
+pub(crate) fn large_variants(url: &str) -> Vec<String> {
+    let mut variants = Vec::new();
+
+    if let Ok(parsed) = url::Url::parse(url) {
+        let host = parsed.host_str().unwrap_or_default();
+        if host.ends_with("googleusercontent.com") || host.ends_with("ggpht.com") {
+            variants.extend(google_sized(url));
+        } else if host.ends_with("sndcdn.com") {
+            variants.extend(soundcloud_sized(url));
+        } else if is_video_thumbnail_host(host) {
+            // `/vi/<id>/hqdefault.jpg?sqp=…` or `/vi_webp/<id>/…`. maxres is
+            // missing for many videos, so sd and hq follow it.
+            if let Some(id) = video_id(parsed.path()) {
+                for name in ["maxresdefault", "sddefault", "hqdefault"] {
+                    variants.push(format!("https://i.ytimg.com/vi/{id}/{name}.jpg"));
+                }
+            }
+        }
+    }
+
+    variants.push(url.to_string());
+
+    let mut seen = HashSet::new();
+    variants.retain(|variant| seen.insert(variant.clone()));
+    variants
+}
+
+/// `…=w120-h120-l90-rj` or `…=s120` with the size fields enlarged, flags kept.
+fn google_sized(url: &str) -> Option<String> {
+    let (base, params) = url.rsplit_once('=')?;
+    let mut changed = false;
+    let sized: Vec<String> = params
+        .split('-')
+        .map(|part| match part.split_at_checked(1) {
+            Some((field @ ("w" | "h" | "s"), digits))
+                if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) =>
+            {
+                changed = true;
+                format!("{field}{GOOGLE_LARGE}")
+            }
+            _ => part.to_string(),
+        })
+        .collect();
+
+    changed.then(|| format!("{base}={}", sized.join("-")))
+}
+
+/// `-large.jpg`, `-t300x300.png` and the other sized names SoundCloud uses,
+/// rewritten to its largest fixed size. The first such name in the URL wins.
+fn soundcloud_sized(url: &str) -> Option<String> {
+    url.match_indices('-').find_map(|(at, _)| {
+        let rest = &url[at + 1..];
+        let token = soundcloud_size_len(rest)?;
+        let after_dot = rest[token..].strip_prefix('.')?;
+        let ext = ["jpg", "jpeg", "png"]
+            .into_iter()
+            .find(|ext| after_dot.starts_with(ext))?;
+        let end = at + 1 + token + 1 + ext.len();
+        Some(format!(
+            "{}-{SOUNDCLOUD_LARGE}.{ext}{}",
+            &url[..at],
+            &url[end..]
+        ))
+    })
+}
+
+/// Length of the size name `rest` starts with: one of the named sizes, or
+/// `t<digits>x<digits>`.
+fn soundcloud_size_len(rest: &str) -> Option<usize> {
+    for name in ["large", "crop", "small", "tiny", "badge", "mini"] {
+        if rest.starts_with(name) {
+            return Some(name.len());
+        }
+    }
+
+    let digits = |s: &str| s.bytes().take_while(u8::is_ascii_digit).count();
+    let width = rest.strip_prefix('t')?;
+    let width_len = digits(width);
+    if width_len == 0 {
+        return None;
+    }
+    let height = width[width_len..].strip_prefix('x')?;
+    let height_len = digits(height);
+    (height_len > 0).then_some(1 + width_len + 1 + height_len)
+}
+
+/// `i.ytimg.com` or one of its numbered mirrors, `i9.ytimg.com`.
+fn is_video_thumbnail_host(host: &str) -> bool {
+    let Some(prefix) = host.strip_suffix(".ytimg.com") else {
+        return false;
+    };
+    match prefix.as_bytes() {
+        [b'i'] => true,
+        [b'i', digit] => digit.is_ascii_digit(),
+        _ => false,
+    }
+}
+
+/// The video id in `/vi/<id>/…` or `/vi_webp/<id>/…`.
+fn video_id(path: &str) -> Option<&str> {
+    let rest = path
+        .strip_prefix("/vi/")
+        .or_else(|| path.strip_prefix("/vi_webp/"))?;
+    let (id, _) = rest.split_once('/')?;
+    (!id.is_empty()).then_some(id)
+}
+
+/// Whether a stored cover is YouTube's missing-image placeholder.
+///
+/// Read from the stored file's header, which is cheap; normalising never
+/// touches an image that small, so its size survives the store.
+fn is_placeholder(covers: &CoverStore, key: &str) -> bool {
+    image::image_dimensions(covers.path(key)).is_ok_and(|size| size == PLACEHOLDER)
+}
+
 /// The announcement that a track's artwork has landed.
 ///
 /// Lives here rather than with the provider search that used to own it: the
@@ -378,12 +514,30 @@ pub async fn ensure_for_track(
         return;
     };
 
-    let key = match fetch_remote_cover(ffmpeg.path, url, covers).await {
-        Ok(key) => key,
-        Err(e) => {
-            eprintln!("cover art skipped for track {track_id}: {e}");
-            return;
+    // Largest first. A copy the provider does not have fails the fetch (a
+    // missing YouTube maxres is a 404) or comes back as the placeholder, and
+    // either way the next one down is tried. The original URL, last, is kept
+    // whatever it is: it is the thumbnail the search already chose.
+    let variants = large_variants(&url);
+    let last = variants.len() - 1;
+    let mut found = None;
+    let mut failure = String::new();
+    for (index, variant) in variants.into_iter().enumerate() {
+        match fetch_remote_cover(ffmpeg.path.clone(), variant, covers.clone()).await {
+            Ok(key) if index < last && is_placeholder(&covers, &key) => {
+                failure = "the larger copy was only a placeholder".to_string();
+            }
+            Ok(key) => {
+                found = Some(key);
+                break;
+            }
+            Err(e) => failure = e,
         }
+    }
+
+    let Some(key) = found else {
+        eprintln!("cover art skipped for track {track_id}: {failure}");
+        return;
     };
 
     if sqlx::query("UPDATE tracks SET cover_key = ? WHERE id = ?")
@@ -510,6 +664,87 @@ mod tests {
         );
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // The cases below are the ones `src/lib/large-art.test.ts` pins for the
+    // frontend half, so both sides ask for the same addresses.
+
+    #[test]
+    fn a_youtube_music_cover_is_asked_for_at_1200px_flags_kept() {
+        let url = "https://lh3.googleusercontent.com/abc=w544-h544-l90-rj";
+        assert_eq!(
+            large_variants(url),
+            ["https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj", url]
+        );
+    }
+
+    #[test]
+    fn a_square_sized_google_url_is_enlarged_too() {
+        let url = "https://yt3.ggpht.com/abc=s88-c-k-c0x00ffffff-no-rj";
+        assert_eq!(
+            large_variants(url)[0],
+            "https://yt3.ggpht.com/abc=s1200-c-k-c0x00ffffff-no-rj"
+        );
+    }
+
+    #[test]
+    fn a_soundcloud_thumbnail_becomes_its_500px_copy() {
+        for size in ["large", "t300x300"] {
+            let url = format!("https://i1.sndcdn.com/artworks-000123-abc-{size}.jpg");
+            assert_eq!(
+                large_variants(&url),
+                [
+                    "https://i1.sndcdn.com/artworks-000123-abc-t500x500.jpg".to_string(),
+                    url.clone()
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn a_youtube_video_thumbnail_falls_back_from_maxres_to_sd_to_hq() {
+        let url = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg?sqp=-oaymwE&rs=AOn4";
+        assert_eq!(
+            large_variants(url),
+            [
+                "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg",
+                "https://i.ytimg.com/vi/dQw4w9WgXcQ/sddefault.jpg",
+                "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+                url,
+            ]
+        );
+    }
+
+    #[test]
+    fn a_webp_video_thumbnail_is_found_by_its_id() {
+        let url = "https://i9.ytimg.com/vi_webp/dQw4w9WgXcQ/mqdefault.webp";
+        assert_eq!(
+            large_variants(url)[0],
+            "https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg"
+        );
+    }
+
+    #[test]
+    fn anything_else_is_left_exactly_as_it_is() {
+        for url in [
+            "asset://localhost/covers/ab12.jpg",
+            "https://example.com/cover.jpg",
+            "https://lh3.googleusercontent.com/no-size-here",
+            "not a url",
+        ] {
+            assert_eq!(large_variants(url), [url]);
+        }
+    }
+
+    #[test]
+    fn only_the_120x90_placeholder_counts_as_one() {
+        let store = store("placeholder");
+        let placeholder = store.store(&png(120, 90)).unwrap();
+        let square = store.store(&png(120, 120)).unwrap();
+
+        assert!(is_placeholder(&store, &placeholder));
+        assert!(!is_placeholder(&store, &square));
+        assert!(!is_placeholder(&store, "missing.jpg"));
     }
 
     /// ffmpeg is optional, so this test reports rather than fails without it.
